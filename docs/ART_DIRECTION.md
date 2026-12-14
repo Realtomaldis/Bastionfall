@@ -21,7 +21,15 @@ The mark of the Bound combines an eclipse, a gate and one spire. Repeat those sh
 | Binding | `#93C7CF` | Control transfer, owned selection and focus |
 | Wax | `#EFE8D9` | Legible text, pale linen and funerary wax |
 
-Use Cormorant Garamond for the wordmark, place names and oaths. Use Inter for prices, health, orders and key prompts. The swatches guide art and UI. Test contrast against moving scenery. Pair colour with a shape, icon, text or motion cue. Avoid large glows and decorative framing around routine controls.
+Use the world swatches for the environment and its fittings. Test contrast against moving scenery. Pair colour with a shape, icon, text or motion cue.
+
+## Village interface
+
+The supplied [Becastled UX/UI boards](https://www.behance.net/gallery/240132011/Becastled-Game-UXUI-Design) guide the left-hand title menu, cut corners, gold selection, circular portraits, bars and resource counters. Use midnight violet `#030017` under milk text `#FFFAF2`, graphite `#464552` for dim edges, rusty gold `#99733B` for trim and saffron `#FFBF4A` for the selected action. Health uses `#70DB49`. Use warm red for warnings and keep a readable reason on unavailable offers.
+
+- The [interface](../Source/Bastionfall/Blackthorn/VillageDraw.cpp) uses the original [icon sheet](../Tools/Blackthorn/VillageIcons.svg) and [border sheet](../Tools/Blackthorn/VillageTrim.svg). Export at their native sizes with Inkscape to `Icons.png` and `Trim.png`. Keep the tile positions stable.
+- The portraits are Blender renders of the [Footman and Archer poses](../Source/Bastionfall/Blackthorn/VillagePose.h) in their class colours. They identify a class. Individual trim and equipment can differ in the world. The title scene is a night render of the [village layout](../Tools/Blackthorn/hollow.py). The illustrations and renders were made for Bastionfall. No artwork from the reference boards is included.
+- Alegreya SC Bold for titles and Andika Regular for text come from [Google Fonts](https://github.com/google/fonts/tree/main/ofl). Both allow redistribution under the SIL Open Font License 1.1. Ship the [Alegreya SC notice](../Resources/Village/alegreyasc-OFL.txt) and [Andika notice](../Resources/Village/andika-OFL.txt) with the unchanged fonts. [Build rules](../Source/Bastionfall/Bastionfall.Build.cs) stage the files in `Resources/Village`.
 
 ## Build one coherent place
 

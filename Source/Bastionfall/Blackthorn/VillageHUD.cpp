@@ -4,69 +4,150 @@
 #include "Blackthorn/VillageLedger.h"
 #include "Blackthorn/VillageCycle.h"
 #include "Engine/Canvas.h"
-#include "Engine/Engine.h"
+#include "Engine/Font.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
+#include "Fonts/CompositeFont.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "ImageUtils.h"
+#include "Misc/Paths.h"
 
-namespace
+void AVillageHUD::BeginPlay()
 {
-	const FLinearColor Ink(.006f, .012f, .021f, .95f);
-	const FLinearColor SlateBlue(.028f, .051f, .068f, .97f);
-	const FLinearColor Gold(.88f, .59f, .23f);
-	const FLinearColor Linen(.97f, .9f, .72f);
-	const FLinearColor MistBlue(.53f, .73f, .83f);
-	const FLinearColor WaxRed(1.f, .43f, .29f);
-
-	FString KeyLabel(const ABlackthornSurvey& Map, FName Action)
+	Super::BeginPlay();
+	const FString Root = FPaths::ProjectDir() / TEXT("Resources/Village");
+	auto LoadFace = [this, &Root](const TCHAR* File, int32 Size)
 	{
-		const FKey* Key = Map.ReviewKeys.Find(Action);
-		return Key ? Key->GetDisplayName().ToString() : TEXT("Unbound");
-	}
+		UFont* Face = NewObject<UFont>(this);
+		Face->FontCacheType = EFontCacheType::Runtime;
+		Face->LegacyFontSize = Size;
+		Face->CompositeFont.DefaultTypeface.Fonts.Emplace(FName(TEXT("Regular")),
+			FFontData(Root / File, EFontHinting::Default, EFontLoadingPolicy::LazyLoad));
+		return Face;
+	};
+	Heading = LoadFace(TEXT("AlegreyaSC-Bold.ttf"), 56);
+	Body = LoadFace(TEXT("Andika-Regular.ttf"), 28);
+	Cover = FImageUtils::ImportFileAsTexture2D(Root / TEXT("Hollow.jpg"));
+	Icons = FImageUtils::ImportFileAsTexture2D(Root / TEXT("Icons.png"));
+	Ornament = FImageUtils::ImportFileAsTexture2D(Root / TEXT("Trim.png"));
+	Footman = FImageUtils::ImportFileAsTexture2D(Root / TEXT("Footman.png"));
+	Archer = FImageUtils::ImportFileAsTexture2D(Root / TEXT("Archer.png"));
+}
 
-	const TCHAR* Purpose(EVillageSite Site)
-	{
-		switch (Site)
-		{
-		case EVillageSite::Castle: return TEXT("Review progression");
-		case EVillageSite::Barracks: return TEXT("Recruit a defender");
-		case EVillageSite::Food: return TEXT("Buy a meal to heal");
-		case EVillageSite::Chapel: return TEXT("Equip charms");
-		case EVillageSite::Smith: return TEXT("Upgrade weapons and gear");
-		default: return TEXT("");
-		}
-	}
+void AVillageHUD::EndPlay(const EEndPlayReason::Type Reason)
+{
+	SetMenuInput(false);
+	Super::EndPlay(Reason);
+}
 
-	FString Benefit(EVillageSite Site, int32 Choice, const FVillageDefender& Member)
+void AVillageHUD::SetMenuInput(bool bEnable)
+{
+	if (bMenuInput == bEnable || !IsValid(PlayerOwner)) return;
+	bMenuInput = bEnable;
+	PlayerOwner->bShowMouseCursor = bEnable;
+	// Survey bindings are on a separate input component. Suppress the template
+	// pawn (including jump) without touching the host clock or another player.
+	APawn* Walker = PlayerOwner->GetPawn();
+	if (bEnable)
 	{
-		switch (Site)
-		{
-		case EVillageSite::Barracks:
-			return Choice == 0 ? TEXT("Front line") : TEXT("Ranged");
-		case EVillageSite::Food:
-			return FString::Printf(TEXT("+%d HP"), FMath::Min(Member.Healing(Choice), Member.MaxHealth() - Member.Health));
-		case EVillageSite::Chapel:
-			return Choice == 0 ? TEXT("+20 max HP") : TEXT("+15 HP per meal");
-		case EVillageSite::Smith:
-			return Choice == 0 ? TEXT("+2 power") : TEXT("+3 armour");
-		default:
-			return FString();
-		}
+		if (Walker) Walker->DisableInput(PlayerOwner);
+		FInputModeGameAndUI Mode;
+		Mode.SetHideCursorDuringCapture(false);
+		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		PlayerOwner->SetInputMode(Mode);
 	}
+	else
+	{
+		if (Walker && Walker == PlayerOwner->GetViewTarget()) Walker->EnableInput(PlayerOwner);
+		PlayerOwner->SetInputMode(FInputModeGameOnly());
+	}
+}
+
+bool AVillageHUD::Mouse(float& X, float& Y) const
+{
+	if (!bMenuInput || !PlayerOwner->GetMousePosition(X, Y)) return false;
+	X = (X - Left) / Unit;
+	Y = (Y - Top) / Unit;
+	return true;
+}
+
+bool AVillageHUD::Control(FName Action, float X, float Y, float W, float H)
+{
+	const FControl Item{Action, X, Y, W, H};
+	Controls.Add(Item);
+	return Item.Contains(CursorX, CursorY);
+}
+
+void AVillageHUD::Open(EVillageSite Site, UVillageLedger& Ledger)
+{
+	OpenSite = Site;
+	Choice = 0;
+	ShownRevision = INDEX_NONE;
+	Controls.Reset();
+	Ledger.Receipt.Reset();
+}
+
+void AVillageHUD::TitleKey(FName Action)
+{
+	if (Page != EPage::Title)
+	{
+		if (Action == TEXT("Menu") || Action == TEXT("Confirm") || Action == TEXT("Interact"))
+			Page = EPage::Title;
+		return;
+	}
+	if (Action == TEXT("Previous") || Action == TEXT("TurnLeft")) MenuIndex = (MenuIndex + 2) % 3;
+	if (Action == TEXT("Next") || Action == TEXT("TurnRight")) MenuIndex = (MenuIndex + 1) % 3;
+	if (Action == TEXT("EnterVillage") || (Action == TEXT("Menu") && bEntered)) MenuIndex = 0;
+	else if (Action == TEXT("GuidePage")) MenuIndex = 1;
+	else if (Action == TEXT("CreditsPage")) MenuIndex = 2;
+	else if (Action != TEXT("Confirm")) return;
+	if (MenuIndex == 0)
+	{
+		bEntered = true;
+		Page = EPage::Village;
+		SetMenuInput(false);
+	}
+	else Page = MenuIndex == 1 ? EPage::Guide : EPage::Credits;
 }
 
 void AVillageHUD::HandleKey(FName Action)
 {
 	UVillageLedger* Ledger = PlayerOwner->FindComponentByClass<UVillageLedger>();
-	if (!Ledger)
+	if (!Ledger) return;
+	if (Action == TEXT("Select"))
 	{
+		float X, Y;
+		if (!Mouse(X, Y)) return;
+		for (const FControl& Item : Controls)
+		{
+			if (Item.Contains(X, Y))
+			{
+				Action = Item.Action;
+				break;
+			}
+		}
+		if (Action == TEXT("Select")) return;
+	}
+	if (ShowingTitle())
+	{
+		TitleKey(Action);
+		Controls.Reset();
 		return;
 	}
-	const EVillageSite Nearby = Ledger->Nearby();
+	if (Action == TEXT("Menu"))
+	{
+		if (OpenSite != EVillageSite::None) Open(EVillageSite::None, *Ledger);
+		else
+		{
+			Page = EPage::Title;
+			MenuIndex = 0;
+		}
+		return;
+	}
 	if (Action == TEXT("Interact"))
 	{
-		OpenSite = OpenSite == EVillageSite::None ? Nearby : EVillageSite::None;
-		Ledger->Receipt.Reset();
+		Open(OpenSite == EVillageSite::None ? Ledger->Nearby() : EVillageSite::None, *Ledger);
 		return;
 	}
 	if (OpenSite == EVillageSite::None)
@@ -78,66 +159,92 @@ void AVillageHUD::HandleKey(FName Action)
 		}
 		return;
 	}
-	if (Nearby != OpenSite)
+	if (Ledger->Nearby() != OpenSite)
 	{
-		OpenSite = EVillageSite::None;
+		Open(EVillageSite::None, *Ledger);
 		return;
 	}
+
 	const FVillageRoster& Roster = Ledger->GetRoster();
+	if (!Roster.Defenders.IsValidIndex(Slot) || Ledger->bAwaitingReply || Ledger->bShowRecruit) return;
 	const int32 Count = Roster.Defenders.Num();
-	if (!Roster.Defenders.IsValidIndex(Slot))
+	const bool bPrevious = Action == TEXT("TurnLeft") || Action == TEXT("Previous");
+	const bool bNext = Action == TEXT("TurnRight") || Action == TEXT("Next");
+	if (OpenSite == EVillageSite::Castle)
 	{
+		if (Action == TEXT("Confirm"))
+		{
+			Open(EVillageSite::None, *Ledger);
+			return;
+		}
+		if (bPrevious || bNext) Slot = (Slot + Count + (bNext ? 1 : -1)) % Count;
+		for (int32 Index = 0; Index < Count; ++Index)
+		{
+			if (Action == FName(FVillageRoster::Name(Index))) Slot = Index;
+		}
 		return;
 	}
-	if (Action == TEXT("TurnLeft") || Action == TEXT("TurnRight"))
+	if (Action == TEXT("Confirm"))
 	{
-		Slot = (Slot + Count + (Action == TEXT("TurnRight") ? 1 : -1)) % Count;
+		// Only buy a quote already displayed for this exact selection and revision.
+		if (ShownRevision != Roster.Revision || Roster.Quote(OpenSite, Choice, Slot).Blocked) return;
+		ShownRevision = INDEX_NONE;
+		Ledger->bAwaitingReply = true;
 		Ledger->Receipt.Reset();
+		Ledger->ServerOrder(static_cast<uint8>(OpenSite), Choice, Slot, Roster.Revision);
+		return;
 	}
-	else if (OpenSite != EVillageSite::Castle && (Action == TEXT("BuyFirst") || Action == TEXT("BuySecond")))
+	if (Action == TEXT("BuyFirst") || Action == TEXT("BuySecond"))
+		Choice = Action == TEXT("BuyFirst") ? 0 : 1;
+	else if (bPrevious || bNext)
 	{
-		Ledger->ServerOrder(static_cast<uint8>(OpenSite), Action == TEXT("BuyFirst") ? 0 : 1, Slot, Roster.Revision);
+		if (OpenSite == EVillageSite::Barracks || Action == TEXT("Previous") || Action == TEXT("Next"))
+			Choice = 1 - Choice;
+		else Slot = (Slot + Count + (bNext ? 1 : -1)) % Count;
 	}
-}
-
-void AVillageHUD::Panel(float X, float Y, float W, float H, FLinearColor Colour)
-{
-	DrawRect(Colour, Left + X * Unit, Top + Y * Unit, W * Unit, H * Unit);
-}
-
-void AVillageHUD::Label(const FString& Text, float X, float Y, float Size, FLinearColor Colour, float MaxWidth)
-{
-	UFont* Font = GEngine->GetLargeFont();
-	float Width = 0.f;
-	float Height = 0.f;
-	GetTextSize(Text, Width, Height, Font, 1.f);
-	if (Width > 0.f && Height > 0.f)
-	{
-		const float Factor = FMath::Min(Size / Height, MaxWidth / Width);
-		DrawText(Text, Colour, Left + X * Unit, Top + (Y - Height * Factor * .5f) * Unit, Font, Factor * Unit);
-	}
+	else return;
+	ShownRevision = INDEX_NONE;
+	Ledger->Receipt.Reset();
 }
 
 void AVillageHUD::DrawHUD()
 {
 	Super::DrawHUD();
-	if (!Canvas || !PlayerOwner || !PlayerOwner->GetPawn() || PlayerOwner->GetViewTarget() != PlayerOwner->GetPawn())
+	Controls.Reset();
+	if (!Canvas || !PlayerOwner || !PlayerOwner->GetPawn())
 	{
 		OpenSite = EVillageSite::None;
+		SetMenuInput(false);
 		return;
 	}
 	UVillageLedger* Ledger = PlayerOwner->FindComponentByClass<UVillageLedger>();
 	const ABlackthornSurvey* Map = Ledger ? Ledger->GetSurvey() : nullptr;
-	if (!Map || !Ledger->GetRoster().Defenders.IsValidIndex(Slot))
+	if (!Map || !Ledger->GetRoster().Defenders.IsValidIndex(Slot) || Canvas->SizeX <= 0 || Canvas->SizeY <= 0)
 	{
+		SetMenuInput(false);
 		return;
 	}
 	Unit = FMath::Min(Canvas->SizeX / 1440.f, Canvas->SizeY / 810.f);
 	Left = (Canvas->SizeX - 1440.f * Unit) * .5f;
 	Top = (Canvas->SizeY - 810.f * Unit) * .5f;
+	if (PlayerOwner->GetViewTarget() != PlayerOwner->GetPawn())
+	{
+		OpenSite = EVillageSite::None;
+		SetMenuInput(false);
+		// The north and gate bookmarks remain unobstructed for visual comparisons.
+		if (Map->InCommandView() && PlayerOwner->GetViewTarget() == Map)
+			DrawGuide(*Map, *Ledger, EVillageSite::None);
+		return;
+	}
+	if (!Mouse(CursorX, CursorY)) CursorX = CursorY = -1.f;
+	if (ShowingTitle())
+	{
+		SetMenuInput(true);
+		DrawTitle(*Map);
+		return;
+	}
 	const EVillageSite Nearby = Ledger->Nearby();
-	// Crossing is edge-triggered. Dismissing the panel or buying a recruit
-	// while standing inside must not reopen it on the following frame.
+	// Edge-triggered so closing or hiring while inside never immediately reopens.
 	EVillageSite Entered = EVillageSite::None;
 	if (Nearby != EVillageSite::None)
 	{
@@ -148,144 +255,26 @@ void AVillageHUD::DrawHUD()
 		{
 			const FVector Delta = PlayerOwner->GetPawn()->GetActorLocation() - *Door;
 			if (HollowCycle::Inside(FVector::DotProduct(Delta, *In), Delta.X * In->Y - Delta.Y * In->X,
-				Delta.Z, InsideSite == Nearby))
-			{
-				Entered = Nearby;
-			}
+				Delta.Z, InsideSite == Nearby)) Entered = Nearby;
 		}
 	}
-	if (InsideSite != Entered)
+	if (Ledger->bShowRecruit)
 	{
 		InsideSite = Entered;
-		OpenSite = Entered;
-		Ledger->Receipt.Reset();
-	}
-	if (OpenSite != Nearby || Ledger->bShowRecruit)
-	{
-		OpenSite = EVillageSite::None;
 		Ledger->bShowRecruit = false;
+		OpenSite = EVillageSite::None;
 	}
-	if (OpenSite == EVillageSite::None)
+	else if (InsideSite != Entered)
 	{
-		DrawGuide(*Map, Nearby);
-		if (GetWorld()->GetTimeSeconds() < Ledger->MusterUntil && !Ledger->Receipt.IsEmpty())
-		{
-			Panel(454, 634, 532, 50, Ink);
-			Label(Ledger->Receipt, 484, 659, 23, Gold, 472);
-		}
+		InsideSite = Entered;
+		Open(Entered, *Ledger);
 	}
-	else
+	if (OpenSite != Nearby) OpenSite = EVillageSite::None;
+	SetMenuInput(OpenSite != EVillageSite::None);
+	if (bMenuInput)
 	{
 		DrawPanel(*Map, *Ledger);
+		ShownRevision = Ledger->GetRoster().Revision;
 	}
-}
-
-void AVillageHUD::DrawGuide(const ABlackthornSurvey& Map, EVillageSite Nearby)
-{
-	const FString GuideKey = KeyLabel(Map, TEXT("GuideSite"));
-	const FVector* Target = Map.ServicePoints.Find(FName(UVillageLedger::Title(Destination)));
-	if (Target)
-	{
-		const FVector Offset = *Target - PlayerOwner->GetPawn()->GetActorLocation();
-		const double Angle = FMath::DegreesToRadians(Offset.Rotation().Yaw - PlayerOwner->GetControlRotation().Yaw);
-		const float DX = static_cast<float>(FMath::Sin(Angle));
-		const float DY = -static_cast<float>(FMath::Cos(Angle));
-		Panel(513, 28, 414, 53, Ink);
-		Panel(513, 79, 414, 2, Gold);
-		for (float Side : {-1.f, 1.f})
-		{
-			DrawLine(Left + (546 + DX * 11) * Unit, Top + (54 + DY * 11) * Unit,
-				Left + (546 - DX * 8 + Side * DY * 9) * Unit, Top + (54 - DY * 8 - Side * DX * 9) * Unit, Gold, 3 * Unit);
-		}
-		Label(FString::Printf(TEXT("%s   /   %.0f m"), UVillageLedger::Title(Destination), Offset.Size2D() / 100.),
-			578, 54, 24, Linen, 202);
-		Label(FString::Printf(TEXT("[%s] Next"), *GuideKey), 804, 54, 20, Gold, 105);
-	}
-	else
-	{
-		Panel(38, 727, 207, 44, Ink);
-		Label(FString::Printf(TEXT("[%s] Village guide"), *GuideKey), 54, 749, 21, Gold, 177);
-	}
-	if (Nearby != EVillageSite::None)
-	{
-		Panel(454, 699, 532, 74, Ink);
-		Panel(454, 699, 4, 74, Gold);
-		Label(FString::Printf(TEXT("[%s]   %s"), *KeyLabel(Map, TEXT("Interact")), UVillageLedger::Title(Nearby)),
-			484, 736, 25, Gold, 200);
-		Label(Purpose(Nearby), 698, 736, 22, Linen, 268);
-	}
-}
-
-void AVillageHUD::DrawPanel(const ABlackthornSurvey& Map, const UVillageLedger& Ledger)
-{
-	const FVillageRoster& Roster = Ledger.GetRoster();
-	const FVillageDefender& Member = Roster.Defenders[Slot];
-	const bool bCastle = OpenSite == EVillageSite::Castle;
-	const int32 Count = Roster.Defenders.Num();
-	Panel(49, 115, 560, 580, Ink);
-	Panel(49, 115, 560, 4, Gold);
-	Label(TEXT("BLACKTHORN HOLLOW    /    THIS SESSION"), 79, 154, 18, Gold, 360);
-	Label(FString::Printf(TEXT("%d Crowns"), Roster.Crowns), 453, 154, 23, Gold, 132);
-	Label(UVillageLedger::Title(OpenSite), 79, 202, 42, Linen, 500);
-	Label(Purpose(OpenSite), 79, 242, 23, MistBlue, 500);
-
-	Panel(76, 271, 505, 126, SlateBlue);
-	Label(FString::Printf(TEXT("%s    /    %s"), FVillageRoster::Name(Slot), Member.Definition().Name),
-		92, 295, 26, Linen, 316);
-	Label(FString::Printf(TEXT("%d / %d HP"), Member.Health, Member.MaxHealth()), 420, 295, 21, Linen, 141);
-	Panel(92, 316, 471, 5, Ink);
-	Panel(92, 316, 471.f * Member.Health / Member.MaxHealth(), 5, WaxRed);
-	Label(FString::Printf(TEXT("Power %d    Armour %d    Weapon +%d    Gear +%d"),
-		Member.Power(), Member.Armour(), Member.Weapon, Member.Gear), 92, 342, 20, Linen, 468);
-	const FString Charms = Member.bLocket && Member.bHearthstone ? TEXT("Iron locket  /  Hearthstone")
-		: Member.bLocket ? TEXT("Iron locket") : Member.bHearthstone ? TEXT("Hearthstone") : TEXT("None");
-	Label(FString::Printf(TEXT("Charms    %s"), *Charms), 92, 373, 20, MistBlue, 468);
-
-	if (bCastle)
-	{
-		int32 Upgrades = 0;
-		int32 Equipped = 0;
-		int32 Healthy = 0;
-		for (const FVillageDefender& Defender : Roster.Defenders)
-		{
-			Upgrades += Defender.Weapon + Defender.Gear;
-			Equipped += int32(Defender.bLocket) + int32(Defender.bHearthstone);
-			Healthy += Defender.Health == Defender.MaxHealth() ? 1 : 0;
-		}
-		Label(TEXT("GARRISON READINESS"), 79, 426, 19, Gold, 480);
-		Label(FString::Printf(TEXT("%d / %d troops     %d at full health"), Count, FVillageRoster::Capacity, Healthy),
-			79, 463, 24, Linen, 497);
-		for (int32 Index = 0; Index < FVillageRoster::Capacity; ++Index)
-		{
-			Panel(79 + Index * 84, 485, 78, 7, Index < Count ? Gold : SlateBlue);
-		}
-		Label(FString::Printf(TEXT("Upgrades  %d     Charms  %d     Spent  %d Crowns"),
-			Upgrades, Equipped, FVillageRoster::StartingCrowns - Roster.Crowns), 79, 524, 22, Linen, 497);
-		Label(FString::Printf(TEXT("%s    /    %s"), FVillageRoster::Name(Slot), Ledger.ActivityFor(Slot)),
-			79, 581, 20, MistBlue, 497);
-	}
-	else
-	{
-		for (int32 Choice = 0; Choice < 2; ++Choice)
-		{
-			const FVillageOffer Offer = Roster.Quote(OpenSite, Choice, Slot);
-			const float Y = 444.f + 64.f * Choice;
-			Panel(76, Y - 27, 505, 54, SlateBlue);
-			const FString Key = KeyLabel(Map, Choice == 0 ? TEXT("BuyFirst") : TEXT("BuySecond"));
-			Label(FString::Printf(TEXT("[%s]  %s"), *Key, Offer.Label), 92, Y, 22, Linen, 165);
-			Label(Benefit(OpenSite, Choice, Member), 268, Y, 19, MistBlue, 145);
-			FString Price = FString::Printf(TEXT("%d Crowns"), Offer.Price);
-			if (Offer.Blocked)
-			{
-				Price = Offer.Blocked;
-			}
-			Label(Price, 427, Y, 20, Offer.Blocked ? WaxRed : Gold, 135);
-		}
-		Label(Ledger.Receipt.IsEmpty() ? TEXT("Press the listed key to purchase.") : Ledger.Receipt,
-			79, 581, 21, Gold, 497);
-	}
-	Panel(79, 618, 500, 2, SlateBlue);
-	Label(FString::Printf(TEXT("[%s / %s]   Defender %d of %d"), *KeyLabel(Map, TEXT("TurnLeft")),
-		*KeyLabel(Map, TEXT("TurnRight")), Slot + 1, Count), 79, 656, 21, Linen, 320);
-	Label(FString::Printf(TEXT("[%s] Close"), *KeyLabel(Map, TEXT("Interact"))), 453, 656, 21, Linen, 127);
+	else DrawGuide(*Map, *Ledger, Nearby);
 }

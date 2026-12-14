@@ -24,6 +24,20 @@ bool FBlackthornTradeTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("No charge for refused orders"), Party.Crowns, 600);
 	TestEqual(TEXT("No revision for refused orders"), Party.Revision, 0);
 
+	const FVillageOffer Footman = Party.Quote(Site::Barracks, 0, 0);
+	const FVillageOffer Archer = Party.Quote(Site::Barracks, 1, 0);
+	TestEqual(TEXT("Footman health at muster"), Footman.Preview.Health, 100);
+	TestEqual(TEXT("Footman armour"), Footman.Preview.Armour(), 6);
+	TestEqual(TEXT("Archer power"), Archer.Preview.Power(), 14);
+	TestEqual(TEXT("Stew shows actual capped health"), Party.Quote(Site::Food, 1, 0).Preview.Health, 100);
+	TestEqual(TEXT("Locket preserves missing health"), Party.Quote(Site::Chapel, 0, 0).Preview.Health, 75);
+	TestEqual(TEXT("Bonus applies to meals"), Party.Quote(Site::Chapel, 1, 0).Preview.Healing(1), 75);
+	TestEqual(TEXT("Gear projection"), Party.Quote(Site::Smith, 1, 0).Preview.Armour(), 9);
+	TestEqual(TEXT("Browsing costs nothing"), Party.Crowns, 600);
+	TestEqual(TEXT("Browsing does not heal"), Party.Defenders[0].Health, 55);
+	TestEqual(TEXT("Browsing cannot recruit"), Party.Defenders.Num(), 1);
+	TestEqual(TEXT("Browsing leaves revision alone"), Party.Revision, 0);
+
 	TestTrue(TEXT("Buy bread"), Buy(Site::Food, 0));
 	TestTrue(TEXT("Replay rejected"), Party.Purchase(Site::Food, Site::Food, 0, 0, 0) != nullptr);
 	TestEqual(TEXT("Healed once"), Party.Defenders[0].Health, 80);
@@ -33,6 +47,7 @@ bool FBlackthornTradeTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Archer cost and Footman cost"), Party.Crowns, 340);
 	TestEqual(TEXT("One new member per order"), Party.Defenders.Num(), 3);
 	TestEqual(TEXT("Archer class"), Party.Defenders[1].ClassId, 1);
+	TestEqual(TEXT("Archer matches preview"), Party.Defenders[1].Health, Archer.Preview.Health);
 	TestFalse(TEXT("Full health"), Buy(Site::Food, 1, 1));
 
 	TestTrue(TEXT("Equip Hearthstone"), Buy(Site::Chapel, 1));
@@ -51,10 +66,15 @@ bool FBlackthornTradeTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Archer power"), Party.Defenders[1].Power(), 14 + 2 * Tier);
 	}
 	TestFalse(TEXT("Weapon capped"), Buy(Site::Smith, 0, 1));
+	TestEqual(TEXT("No fictional fourth tier"), Party.Quote(Site::Smith, 0, 1).Preview.Weapon, 3);
+	TestEqual(TEXT("No price at max tier"), Party.Quote(Site::Smith, 0, 1).Price, 0);
 	TestTrue(TEXT("Armour upgrade"), Buy(Site::Smith, 1, 2));
 	TestEqual(TEXT("Armour changed"), Party.Defenders[2].Armour(), 9);
 	TestEqual(TEXT("First Footman separate"), Party.Defenders[0].Armour(), 6);
 	TestFalse(TEXT("Insufficient funds"), Buy(Site::Smith, 1, 2));
+	TestEqual(TEXT("Can inspect unaffordable gear"), Party.Quote(Site::Smith, 1, 2).Preview.Gear, 2);
+	TestEqual(TEXT("Price shortfall"), Party.Quote(Site::Smith, 1, 2).Shortfall, 45);
+	TestEqual(TEXT("Owned charm takes precedence"), Party.Quote(Site::Chapel, 0, 1).Shortfall, 0);
 	TestEqual(TEXT("Underfunded order did not charge"), Party.Crowns, 15);
 	TestEqual(TEXT("Underfunded order did not grant"), Party.Defenders[2].Gear, 1);
 	TestEqual(TEXT("Separate purse"), Other.Crowns, 600);

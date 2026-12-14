@@ -23,7 +23,8 @@ public class Bastionfall : ModuleRules
 			"Slate"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] { });
+		PrivateDependencyModuleNames.Add("SlateCore");
+		RuntimeDependencies.Add("$(ProjectDir)/Resources/Village/*", StagedFileType.UFS);
 
 		PublicIncludePaths.AddRange(new string[] {
 			"Bastionfall",
@@ -41,9 +42,6 @@ public class Bastionfall : ModuleRules
 			"Bastionfall/Variant_SideScrolling/Interfaces",
 			"Bastionfall/Variant_SideScrolling/UI"
 		});
-
-		// Uncomment if you are using Slate UI
-		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
 
 		// Uncomment if you are using online features
 		// PrivateDependencyModuleNames.Add("OnlineSubsystem");

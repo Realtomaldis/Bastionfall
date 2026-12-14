@@ -32,6 +32,7 @@ public:
 	FString Receipt;
 	double MusterUntil = 0.;
 	bool bShowRecruit = false;
+	bool bAwaitingReply = false;
 
 private:
 	UFUNCTION(Client, Reliable)

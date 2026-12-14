@@ -142,6 +142,9 @@ public:
 	TArray<TObjectPtr<UStaticMesh>> TroopShapes;
 
 	FVector ViewLocation() const;
+	int32 MinuteOfDay() const;
+	bool InCommandView() const { return bOrbit; }
+	uint8 CurrentWeather() const { return bLivingVillage ? WeatherId : (bStorm ? 4 : 0); }
 	bool IsRaining() const { return bStorm; }
 	const HollowPaths::Streets& GetStreets() const { return Streets; }
 
@@ -149,6 +152,7 @@ private:
 	HollowPaths::Streets Streets;
 	void RegisterVisitors();
 	void VillageKey(FName Name);
+	bool ShowingTitle() const;
 	float VisitorCheck = 0.f;
 	virtual void BeginPlay() override;
 	void AttachControls(APlayerController* Player, ABastionfallCharacter* Walker);

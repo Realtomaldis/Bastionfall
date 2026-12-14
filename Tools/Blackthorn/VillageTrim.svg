@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="cloth" cy=".7" r=".85">
+      <stop stop-color="#b1723e"/><stop offset=".68" stop-color="#453347"/><stop offset="1" stop-color="#181835"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="0" x2=".2" y2="1">
+      <stop stop-color="#fff3bd"/><stop offset=".5" stop-color="#99733b"/><stop offset="1" stop-color="#ffbf4a"/>
+    </linearGradient>
+    <linearGradient id="shade">
+      <stop stop-color="#030017" stop-opacity=".93"/><stop offset=".3" stop-color="#030017" stop-opacity=".64"/><stop offset=".77" stop-color="#030017" stop-opacity="0"/>
+    </linearGradient>
+    <path id="cut" d="M36 4H92Q94 34 124 36V92Q94 94 92 124H36Q34 94 4 92V36Q34 34 36 4Z"/>
+    <g id="vine" fill="#fff">
+      <path d="M3 65 30 63H96L110 65 96 67H30Z"/>
+      <path d="M19 65Q58 62 89 40Q67 61 19 65M66 65Q81 67 93 82Q86 70 83 69Z"/>
+      <path d="M62 56Q72 33 99 32Q76 37 62 56M38 61Q46 47 59 49Q54 59 38 61M50 67Q67 69 77 84Q60 79 50 67M86 57Q92 49 107 51Q97 61 86 57M102 82 97 77 102 72 107 77Z"/>
+    </g>
+  </defs>
+  <circle cx="128" cy="128" r="126" fill="url(#cloth)"/>
+  <path fill="#19182e" fill-rule="evenodd" d="M256 0H512V256H256ZM384 8A120 120 0 1 1 383.99 8Z"/>
+  <circle cx="384" cy="128" r="120" fill="none" stroke="url(#ring)" stroke-width="4"/>
+  <circle cx="384" cy="128" r="112" fill="none" stroke="#ffbf4a" stroke-width="1.5" opacity=".35"/>
+  <use xlink:href="#cut" y="256" fill="white"/>
+  <use xlink:href="#cut" x="128" y="256" stroke="white" stroke-width="4" fill="none"/>
+  <path d="M256 256H512V512H256Z" fill="url(#shade)"/>
+  <g transform="translate(0 384)">
+    <use xlink:href="#vine"/>
+    <use xlink:href="#vine" transform="translate(256 0) scale(-1 1)"/>
+    <path fill="#fff" d="M128 38 133 59 144 65 133 71 128 92 123 71 112 65 123 59Z"/>
+  </g>
+</svg>

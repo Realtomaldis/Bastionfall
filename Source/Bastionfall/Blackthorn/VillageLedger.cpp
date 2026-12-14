@@ -142,6 +142,7 @@ void UVillageLedger::ServerOrder_Implementation(uint8 Site, int32 Choice, int32 
 void UVillageLedger::ClientReceipt_Implementation(const FString& Text, bool bRecruited)
 {
 	Receipt = Text;
+	bAwaitingReply = false;
 	bShowRecruit = bRecruited;
 	MusterUntil = bRecruited ? GetWorld()->GetTimeSeconds() + 3.5 : 0.;
 }

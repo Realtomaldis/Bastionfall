@@ -35,6 +35,8 @@ FVillageOffer FVillageRoster::Quote(EVillageSite Site, int32 Choice, int32 Slot)
 	{
 	case EVillageSite::Barracks:
 		Offer = {Classes[Choice].Name, Classes[Choice].Cost};
+		Offer.Preview.ClassId = Choice;
+		Offer.Preview.Health = Offer.Preview.MaxHealth();
 		if (Defenders.Num() >= Capacity)
 		{
 			Offer.Blocked = TEXT("Roster full");
@@ -42,6 +44,8 @@ FVillageOffer FVillageRoster::Quote(EVillageSite Site, int32 Choice, int32 Slot)
 		break;
 	case EVillageSite::Food:
 		Offer = Choice == 0 ? FVillageOffer{TEXT("Rye loaf"), 10} : FVillageOffer{TEXT("Hearth stew"), 20};
+		Offer.Preview = Member;
+		Offer.Preview.Health = FMath::Min(Member.MaxHealth(), Member.Health + Member.Healing(Choice));
 		if (Member.Health >= Member.MaxHealth())
 		{
 			Offer.Blocked = TEXT("Full health");
@@ -49,18 +53,34 @@ FVillageOffer FVillageRoster::Quote(EVillageSite Site, int32 Choice, int32 Slot)
 		break;
 	case EVillageSite::Chapel:
 		Offer = Choice == 0 ? FVillageOffer{TEXT("Iron locket"), 60} : FVillageOffer{TEXT("Hearthstone"), 35};
+		Offer.Preview = Member;
 		if (Choice == 0 ? Member.bLocket : Member.bHearthstone)
 		{
 			Offer.Blocked = TEXT("Equipped");
+		}
+		else if (Choice == 0)
+		{
+			Offer.Preview.bLocket = true;
+			Offer.Preview.Health += Offer.Preview.MaxHealth() - Member.MaxHealth();
+		}
+		else
+		{
+			Offer.Preview.bHearthstone = true;
 		}
 		break;
 	case EVillageSite::Smith:
 		{
 			const int32 Tier = Choice == 0 ? Member.Weapon : Member.Gear;
 			Offer = {Choice == 0 ? TEXT("Weapon") : TEXT("Armour"), 40 + 20 * Tier};
+			Offer.Preview = Member;
 			if (Tier >= MaxTier)
 			{
+				Offer.Price = 0;
 				Offer.Blocked = TEXT("Max tier");
+			}
+			else
+			{
+				++(Choice == 0 ? Offer.Preview.Weapon : Offer.Preview.Gear);
 			}
 			break;
 		}
@@ -70,6 +90,7 @@ FVillageOffer FVillageRoster::Quote(EVillageSite Site, int32 Choice, int32 Slot)
 	if (!Offer.Blocked && Crowns < Offer.Price)
 	{
 		Offer.Blocked = TEXT("Need Crowns");
+		Offer.Shortfall = Offer.Price - Crowns;
 	}
 	return Offer;
 }
@@ -93,35 +114,11 @@ const TCHAR* FVillageRoster::Purchase(EVillageSite Nearby, EVillageSite Requeste
 
 	if (Requested == EVillageSite::Barracks)
 	{
-		FVillageDefender& Recruit = Defenders.AddDefaulted_GetRef();
-		Recruit.ClassId = Choice;
-		Recruit.Health = Recruit.MaxHealth();
+		Defenders.AddDefaulted_GetRef() = Offer.Preview;
 	}
 	else
 	{
-		FVillageDefender& Member = Defenders[Slot];
-		switch (Requested)
-		{
-		case EVillageSite::Food:
-			Member.Health = FMath::Min(Member.MaxHealth(), Member.Health + Member.Healing(Choice));
-			break;
-		case EVillageSite::Chapel:
-			if (Choice == 0)
-			{
-				Member.bLocket = true;
-				Member.Health += 20;
-			}
-			else
-			{
-				Member.bHearthstone = true;
-			}
-			break;
-		case EVillageSite::Smith:
-			++(Choice == 0 ? Member.Weapon : Member.Gear);
-			break;
-		default:
-			return TEXT("No purchases here");
-		}
+		Defenders[Slot] = Offer.Preview;
 	}
 	Crowns -= Offer.Price;
 	++Revision;

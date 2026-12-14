@@ -17,13 +17,6 @@ struct FVillageClass
 	int32 Armour;
 };
 
-struct FVillageOffer
-{
-	const TCHAR* Label;
-	int32 Price;
-	const TCHAR* Blocked = nullptr;
-};
-
 USTRUCT()
 struct FVillageDefender
 {
@@ -52,6 +45,16 @@ struct FVillageDefender
 	int32 Power() const { return Definition().Power + 2 * Weapon; }
 	int32 Armour() const { return Definition().Armour + 3 * Gear; }
 	int32 Healing(int32 Choice) const { return (Choice == 0 ? 25 : 60) + (bHearthstone ? 15 : 0); }
+};
+
+/** The same projection drives comparison cards and the validated host purchase. */
+struct FVillageOffer
+{
+	const TCHAR* Label;
+	int32 Price;
+	const TCHAR* Blocked = nullptr;
+	FVillageDefender Preview{};
+	int32 Shortfall = 0;
 };
 
 /** One play session, owned by one controller. Slots are append-only identity keys. */

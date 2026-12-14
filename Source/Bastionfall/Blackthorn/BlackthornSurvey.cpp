@@ -125,6 +125,8 @@ ABlackthornSurvey::ABlackthornSurvey()
 	Rain->SetStaticMesh(Drop.Object);
 
 	ReviewKeys = {
+		{TEXT("Confirm"), EKeys::Enter}, {TEXT("Menu"), EKeys::P}, {TEXT("Select"), EKeys::LeftMouseButton},
+		{TEXT("Previous"), EKeys::Up}, {TEXT("Next"), EKeys::Down},
 		{TEXT("Interact"), EKeys::F}, {TEXT("GuideSite"), EKeys::M},
 		{TEXT("BuyFirst"), EKeys::One}, {TEXT("BuySecond"), EKeys::Two},
 		{TEXT("AdvanceTime"), EKeys::Y}, {TEXT("AdvanceWeather"), EKeys::U},
@@ -166,6 +168,16 @@ void ABlackthornSurvey::BlendWeather()
 void ABlackthornSurvey::BeginPlay()
 {
 	Super::BeginPlay();
+	// Saved walkthroughs may have serialised the previous key map.
+	if (!ServicePoints.IsEmpty())
+	{
+		const auto& Defaults = GetDefault<ABlackthornSurvey>()->ReviewKeys;
+		for (const FName Key : {FName(TEXT("Confirm")), FName(TEXT("Menu")), FName(TEXT("Select")),
+			FName(TEXT("Previous")), FName(TEXT("Next"))})
+		{
+			if (!ReviewKeys.Contains(Key)) ReviewKeys.Add(Key, Defaults.FindChecked(Key));
+		}
+	}
 	for (const FVector& Cell : WalkCells)
 	{
 		Streets.Add({Cell.X, Cell.Y}, static_cast<float>(Cell.Z));
@@ -290,7 +302,8 @@ void ABlackthornSurvey::AttachControls(APlayerController* Player, ABastionfallCh
 	if (!ServicePoints.IsEmpty())
 	{
 		for (const FName Name : {FName(TEXT("Interact")), FName(TEXT("GuideSite")), FName(TEXT("BuyFirst")),
-			FName(TEXT("BuySecond")), FName(TEXT("TurnLeft")), FName(TEXT("TurnRight"))})
+			FName(TEXT("BuySecond")), FName(TEXT("TurnLeft")), FName(TEXT("TurnRight")),
+			FName(TEXT("Confirm")), FName(TEXT("Menu")), FName(TEXT("Select")), FName(TEXT("Previous")), FName(TEXT("Next"))})
 		{
 			if (const auto* Action = Held.Find(Name))
 			{
@@ -367,6 +380,12 @@ void ABlackthornSurvey::Walk()
 	}
 }
 
+bool ABlackthornSurvey::ShowingTitle() const
+{
+	const AVillageHUD* HUD = Viewer.IsValid() ? Cast<AVillageHUD>(Viewer->GetHUD()) : nullptr;
+	return HUD && HUD->ShowingTitle();
+}
+
 void ABlackthornSurvey::ToggleView()
 {
 	if (Viewer.IsValid() && Viewer->GetViewTarget() == this)
@@ -381,6 +400,7 @@ void ABlackthornSurvey::ToggleView()
 
 void ABlackthornSurvey::Overlook()
 {
+	if (ShowingTitle()) return;
 	Focus = FVector::ZeroVector;
 	const FRotator Heading = (-OverviewView).Rotation();
 	Yaw = Heading.Yaw;
@@ -393,6 +413,7 @@ void ABlackthornSurvey::Overlook()
 
 void ABlackthornSurvey::FrameNorth()
 {
+	if (ShowingTitle()) return;
 	bOrbit = false;
 	Lens->SetWorldLocationAndRotation(NorthView, FRotator(6.66, 180, 0));
 	Inspect();
@@ -400,6 +421,7 @@ void ABlackthornSurvey::FrameNorth()
 
 void ABlackthornSurvey::FrameGate()
 {
+	if (ShowingTitle()) return;
 	bOrbit = false;
 	Lens->SetWorldLocationAndRotation(GateView, FRotator(14, 0, 0));
 	Inspect();
@@ -526,6 +548,12 @@ double ABlackthornSurvey::Clock() const
 {
 	const AGameStateBase* State = GetWorld()->GetGameState();
 	return State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
+}
+
+int32 ABlackthornSurvey::MinuteOfDay() const
+{
+	const double Hours = StartHour + HourOffset + Clock() * .4 / FMath::Max(1.f, DayMinutes);
+	return static_cast<int32>(FMath::Fmod(Hours, 24.) * 60.);
 }
 
 void ABlackthornSurvey::SkipTime()

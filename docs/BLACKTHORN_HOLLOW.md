@@ -35,7 +35,7 @@ The launcher defaults to `Content/BlackthornHollow_Living`. If you have a previo
 
    The [launcher](../Tools/Open-Blackthorn.ps1) looks under `$env:USERPROFILE\Epic Games\UE_5.9`. For a different installation, append `-EngineRoot "D:\Epic Games\UE_5.9"` using the actual engine folder. The first run builds `BastionfallEditor`, starts an unattended editor with Unreal's Python scripting plugin, creates materials and the map, then reopens the saved level to count instances, lights, the survey actor and the player start. Allow the first editor to close by itself. The next editor opens for you. No separate Python installation is needed to generate the map.
 
-3. Check the tab says **L_BlackthornHollow**. Choose **Play → Selected Viewport** with **Default Player Start** and one local player. Click inside the view. Walk forward, look around, and stop before the inner door. The outer gate is open. Walk back out and check the cottage and both verges.
+3. Check the tab says **L_BlackthornHollow**. Choose **Play → Selected Viewport** with **Default Player Start** and one local player. Choose **Enter village** with the mouse or **Enter**. Walk forward, look around, and stop before the inner door. The outer gate is open. Walk back out and check the cottage and both verges.
 
 ### Repeat or recover
 
@@ -44,11 +44,19 @@ The launcher defaults to `Content/BlackthornHollow_Living`. If you have a previo
 - If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow_Living.pending` means the first run did not confirm success. A partially written map may exist.
 - The generated map and materials are local Unreal assets. Review them in the editor before adding them to Git. Keep the chosen map and its Materials folder together under Git LFS. Leave alternate drafts, logs and build output out of the commit.
 
+## Start screen and HUD
+
+On Living, press **Play** to open Bastionfall over a night view of Blackthorn Hollow. Click an option or use **Q** and **E** to move the gold selection and **Enter** to choose. **Field guide** shows the controls. **Credits** lists the art reference and typefaces. **P** on foot returns to the menu with **Resume**. Time, weather and other players keep moving. Stopping Play ends the session.
+
+The upper corners show your purse, roster size, weather and village time. **Tab** switches to a command overview with camera controls. The **N** and **G** viewpoints stay clear for screenshots. The [interface artwork](ART_DIRECTION.md#village-interface) and typefaces ship with the code. Rebuild the editor target to update an existing Living level. There is no map conversion or Windows font installation.
+
 ## Village services
 
-This walkthrough starts you with **600 Crowns** and **Mara**, a Footman at 55/100 HP. Press **M** while walking to cycle the five entrances and switch off the guide. The arrow points straight towards the entrance. Follow the roads around buildings. Approach the barracks, food shop, chapel or smithy. The two doors swing inwards. Walk through and the service panel opens once. Use **F** to dismiss or reopen it. Stepping out closes it, and the doors close when everyone moves clear. At the castle, press **F** by the ledger. The manual shortcut works within 2.8 metres of a clear service point. Switching cameras closes the panel.
+This walkthrough starts you with **600 Crowns** and **Mara**, a Footman at 55/100 HP. Press **M** while walking to cycle the five entrances and switch off the guide. The arrow points straight towards the entrance. Follow the roads around buildings. Approach the barracks, food shop, chapel or smithy. The two doors swing inwards. Walk through and the service panel opens once. Use **F** to dismiss or reopen it. Close the panel to resume walking. The doors close when everyone moves clear. At the castle, press **F** by the ledger. The manual shortcut works within 2.8 metres of a clear service point. Switching cameras closes the panel.
 
-Use **Q** and **E** to select a defender while the panel is open. Purchases apply immediately to the named defender at the top. New recruits join the roster at full health. The current selection stays put. Prices and the six-person roster limit are for this playtest.
+**Compare before buying.** Click a card or press **1** or **2** to select. Only the gold action button or **Enter** sends an order. The preview shows the cost and balance after purchase. An unavailable card shows the reason and stays readable. If the barracks yard is blocked, wait for space and retry.
+
+Both barracks cards show the class portrait, duty, starting health, power and armour. New recruits join at full health. At the other shops, the arrows or **Q** and **E** change the named defender. Compare the current and projected values for that person. For example, a stew offers up to 60 HP but heals the starting Mara by 45. A locket also raises current HP. The hearthstone affects both meals. At the castle, click a roster row or use **Q** and **E** to review a defender's equipment and live duty. Prices and the six-person limit are for this playtest.
 
 | Building | Where to look | 1 | 2 |
 | --- | --- | --- | --- |
@@ -66,7 +74,7 @@ The [roster](../Source/Bastionfall/Blackthorn/VillageRoster.cpp) lasts for this 
 
 ## Watch the patrol
 
-1. From the starting view, press **M** twice to guide you to the red standards on the west road. Walk in, turn to face the yard and press **1** for a red Footman or **2** for a green Archer.
+1. From the starting view, press **M** twice to guide you to the red standards on the west road. Walk in and press **1** for a red Footman or **2** for a green Archer. Confirm with **Enter**.
 2. On success the panel closes. Look to either side of the steps for a salute and watch the receipt for the name. Press **F** again to hire another. Each new hire adds one [village guard](../Source/Bastionfall/Blackthorn/VillageGuard.cpp). Mara starts in the ledger and stays there. A blocked yard leaves the roster and purse unchanged.
 3. Follow on foot or press **Tab**, pan to the barracks and zoom in. Footmen favour gate duty and reading orders. Archers favour lookout points. Both can greet a visitor, stretch, eat, drink at the well, pray near the chapel and warm up at the forge. During showers and storms the forge and shelter are more attractive stops. These activities are visual and leave health and Crowns unchanged.
 4. Visit the castle. Use **Q** and **E** to check each recruit's current activity. A first armour upgrade adds metal knee guards and gold trim. The iron locket appears on the chest. Equipment changes follow the same individual.
@@ -88,7 +96,10 @@ The Living source plan has 16,551 placements in 190 batches. The prior Patrol pl
 | --- | --- |
 | M | Cycle through destinations while walking, then turn the guide off |
 | F | Open or close the nearby service |
-| Q / E, 1 / 2 | Change selected defender and purchase in a service panel |
+| P | Show the menu on foot, resume or back out of a panel |
+| Q / E | Change the recipient, switch recruit cards or browse the title menu |
+| 1 / 2 or click a card | Select an offer without spending |
+| Enter or click the gold button | Confirm the displayed offer or activate the menu selection |
 | Mouse, W A S D | Look and walk at defender height |
 | Tab | Enter the command view or resume walking where you left off |
 | Home | Restore the centred overview |
@@ -102,6 +113,9 @@ The Living source plan has 16,551 placements in 190 batches. The prior Patrol pl
 The markers are non-colliding scale references. Review keys and transition time are editable on **Blackthorn Survey** in the Outliner. The rain darkens exposed surfaces and lowers their roughness according to their material. At command height the drops are hidden to keep the roads visible.
 
 ## Windows review still needed
+
+- [ ] Open Living in Play, use the field guide, enter the village and reopen the menu with P. Check both typefaces, all portraits and icons, cursor visibility, action remapping and movement after closing. Check the command overlay and both clean viewpoints.
+- [ ] Try mouse and keyboard at 1280 × 720, 1920 × 1080 and an ultrawide resolution. Switch cards and recipients repeatedly. Expect no charge until confirmation. Check both meal previews against actual healing and a full-health refusal. Inspect the packaged resources and text in a Windows build.
 
 - [ ] Approach and enter all four shops. Dismiss the panel and stand still. Check it stays closed until you press F or leave and enter again. Have a second player hold the doorway open. Check the castle ledger separately.
 - [ ] Use Y and U from both cameras. Confirm the host and a late guest agree on the time, rain and open doors. Check the material colours on each troop, water at the bridge, fire at the forge, the chapel candles and shadows at night. Check the log for shader compile errors.
