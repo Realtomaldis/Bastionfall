@@ -11,9 +11,7 @@ def animate(master, mode, base, rough, glow, node, wire, scalar):
 
     def constant(value):
         if isinstance(value, tuple):
-            return node(
-                ue.MaterialExpressionConstant3Vector, -2600, 1800, constant=ue.LinearColor(*value, 1)
-            )
+            return node(ue.MaterialExpressionConstant3Vector, -2600, 1800, constant=ue.LinearColor(*value, 1))
         return node(ue.MaterialExpressionConstant, -2600, 1500, r=float(value))
 
     def pair(kind, a, b):
@@ -77,10 +75,19 @@ def animate(master, mode, base, rough, glow, node, wire, scalar):
                 raise RuntimeError("Missing river current")
             base = times(base, plus(times(pulse, -0.32), plus(times(wind, 0.16), 0.76)))
         else:
+            # Grade the river continuously from shallow green banks to the deep channel.
+            # A pair of overlapping ripples breaks up reflected lanterns at the banks.
+            banks = sway(plus(project((0.0, 0.001, 0.0)), -2.65))
+            depth = unary(ue.MaterialExpressionSaturate, plus(times(banks, 0.52), 0.53))
+            base = times(base, plus(times(depth, (-0.79, -0.67, -0.45)), 1.0))
             # Crossing ripples alter both reflections and colour without another water mesh.
             a = sway(plus(project((0.006, 0.016, 0)), times(time, 0.53)))
             b = sway(plus(project((0.013, -0.007, 0)), times(time, 1.08)))
             ripple = times(plus(a, b), plus(times(wind, 0.34), 0.22))
+            normal = plus(times(a, (0.073, 0.025, 0)), times(b, (-0.022, 0.058, 0)))
+            normal = unary(ue.MaterialExpressionNormalize, plus(times(normal, plus(wind, 0.54)), (0, 0, 1)))
+            if not MEL.connect_material_property(normal, "", ue.MaterialProperty.MP_NORMAL):
+                raise RuntimeError("Missing river normal")
             base = times(base, plus(times(ripple, 0.15), 1.0))
             rough = plus(rough, times(ripple, 0.085))
     else:
@@ -125,7 +132,7 @@ def uniform(master):
         (channels[3], ue.MaterialProperty.MP_ROUGHNESS),
     ):
         varying = MEL.create_material_expression(master, ue.MaterialExpressionVertexInterpolator, -360, 100)
-        if not MEL.connect_material_expressions(
-            value, "", varying, ""
-        ) or not MEL.connect_material_property(varying, "", prop):
+        if not MEL.connect_material_expressions(value, "", varying, "") or not MEL.connect_material_property(
+            varying, "", prop
+        ):
             raise RuntimeError("Could not connect uniform instance data")

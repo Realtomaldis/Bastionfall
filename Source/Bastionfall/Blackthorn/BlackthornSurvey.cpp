@@ -250,7 +250,7 @@ void ABlackthornSurvey::BeginPlay()
 		const FVector Scale(.006, .006, Random.FRandRange(.12, .31));
 		for (int32 Layer = bLivingVillage ? 0 : -1; Layer <= 1; ++Layer)
 		{
-			Drops.Emplace(FRotator(0, 0, -7), P + FVector(0, 147, 1200) * Layer, Scale);
+			Drops.Emplace(FRotator(0, 0, -7), P + FVector(0, -147, 1200) * Layer, Scale);
 		}
 	}
 	Rain->AddInstances(Drops, false, false, false);
@@ -481,7 +481,7 @@ void ABlackthornSurvey::UpdateWeather(float DeltaSeconds)
 	if (bShowDrops)
 	{
 		Fall = FMath::Fmod(Fall + DeltaSeconds * (880.f + RainAmount * 460.f), 1200.f);
-		Rain->SetWorldLocation(Anchor - FVector(0, Fall * .1225, Fall));
+		Rain->SetWorldLocation(Anchor + FVector(0, Fall * .1225, -Fall));
 	}
 }
 
@@ -678,6 +678,11 @@ void ABlackthornSurvey::UpdateVillage(float DeltaSeconds)
 
 bool ABlackthornSurvey::UnderRoof(const FVector& Location) const
 {
+	// The gatehouse and striped market canopy also shelter the player outside the halls.
+	if (bLivingVillage && Location.Z < 490. && Location.X > 495. && Location.X < 705.
+		&& FMath::Abs(Location.Y) < 200.) return true;
+	if (bLivingVillage && Location.Z < 258. && Location.X > 1085. && Location.X < 1744.
+		&& Location.Y > 454. && Location.Y < 669.) return true;
 	for (const auto& Pair : DoorInwards)
 	{
 		const FVector* Centre = ServicePoints.Find(Pair.Key);

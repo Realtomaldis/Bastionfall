@@ -30,6 +30,13 @@ class BASTIONFALL_API ABlackthornBatch : public AActor
 public:
 	ABlackthornBatch();
 
+#if WITH_EDITOR
+	/** Bake one reusable, non-colliding shape from the Hollow authoring tools. */
+	UFUNCTION(BlueprintCallable, Category="Hollow")
+	static UStaticMesh* BakeShape(const FString& PackagePath, const TArray<FVector>& Points,
+		const TArray<int32>& Indices, const TArray<FLinearColor>& Colours);
+#endif
+
 	/** Placements describe world-space centres and full extents in centimetres. */
 	UFUNCTION(BlueprintCallable, Category="Hollow")
 	int32 Populate(UStaticMesh* Shape, UMaterialInterface* Surface, const TArray<FTransform>& Placements, bool bSolid);

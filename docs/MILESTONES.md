@@ -29,7 +29,7 @@ Tested commit 328474f. Unreal Engine 5.9.0. Fresh Windows checkout compiled succ
 
 ## M1 Blackthorn Hollow
 
-**In progress.** The [level generator and walkthrough](BLACKTHORN_HOLLOW.md) cover the first layout and camera pass. The first Windows build and level generation were reported working. Editor screenshots show the daylight layout. The [Living level](BLACKTHORN_HOLLOW.md#time-weather-and-performance) adds hinged shop doors, automatic service panels, animated scenery, time and changing weather. The [village interface](BLACKTHORN_HOLLOW.md#start-screen-and-hud) adds a title menu, class and item previews, explicit payment and a garrison ledger. These changes, patrols, network behaviour, paving stability and frame times still need Windows verification.
+**In progress.** The [level generator and walkthrough](BLACKTHORN_HOLLOW.md) cover the first layout and camera pass. The first Windows build and level generation were reported working. Editor screenshots show the daylight layout. The [Living level](BLACKTHORN_HOLLOW.md#time-weather-and-performance) adds hinged shop doors, automatic service panels, animated scenery, time and changing weather. The [village interface](BLACKTHORN_HOLLOW.md#start-screen-and-hud) adds a title menu, class and item previews, explicit payment and a garrison ledger. The [Wilds walk](BLACKTHORN_HOLLOW.md#wilds-walk) adds six homes, planted verges, a continuous route around the keep, new riverbanks and a supported southern rise. Geometry and patrol checks pass in source. Unreal asset creation, movement, wet and clear captures, network behaviour and frame times still need Windows verification.
 
 **Outcome.** A player can read the village from above and walk one finished stretch of it in the rain.
 

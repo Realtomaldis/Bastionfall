@@ -7,15 +7,24 @@ def detail_range(part):
     """Metres. Zero preserves the silhouette at all command zooms."""
     if part.solid or part.leaf or part.group in {"Scale Guide", "Clearings", "Roads", "Threshold"}:
         return 0
+    if (
+        part.mesh == "Sett"
+        or part.surface == "rut"
+        or part.group in {"Forest floor", "Ford"}
+        and part.mesh == "Boulder"
+    ):
+        return 86
     if part.surface in {"fire", "amber", "glass", "flame", "ember", "flag", "banner", "awning"}:
         return 0
-    if part.surface in {"rush", "fern", "foam"}:
+    if part.mesh in {"Spruce", "Fir", "Thorn", "Rowan", "RimPine"}:
+        return 0
+    if part.surface in {"rush", "fern", "foam", "grass", "sedge"}:
         return 48
     if part.group in {"Setts", "Cart tracks", "Doorsteps", "Road shoulders", "Verge stones"}:
         return 86
-    if part.group == "Ground" and part.surface == "shale":
-        return 96
-    if max(part.size) < 0.48:
+    # Batch small joinery with adjacent pieces, reserving early culling
+    # for the numerous metal studs, bindings and other fine details.
+    if max(part.size) < 0.48 and part.surface in {"iron", "steel", "brass", "votive", "reed"}:
         return 44
     # Foliage detail drops away while full crowns and trunks remain visible.
     if part.group in {"Forest", "North Verge", "Distant ridge"} and max(part.size) < 2.8:
@@ -41,8 +50,10 @@ def batch_key(part):
 # Material motion is opt-in. A flag and an apple can use the same red dye
 # without the fruit being pushed around by the wind.
 MOVEMENT = {
-    "pine": "Crown",
-    "fir": "Crown",
+    "woodland": "Crown",
+    "copse": "Crown",
+    "grass": "Grass",
+    "sedge": "Grass",
     "rush": "Grass",
     "fern": "Grass",
     "standard": "Standard",

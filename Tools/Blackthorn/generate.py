@@ -26,6 +26,7 @@ from hollow import (
 from motion import animate, uniform
 from patrol import LIVERY, MUSTER, POSTS, walk_cells
 from village import SERVICES
+from wild_meshes import shapes
 
 TROOP_SHAPES = ("Sphere", "Cylinder", "Cube", "Cone")
 
@@ -106,6 +107,13 @@ def make_master(path, graph, mode):
         wire(base, toned, "A")
         wire(tone, toned, "B")
         base = toned
+
+    if mode in {"Crown", "Grass"} or graph == "Masonry":
+        # Leaf, bark and rock tones are authored in the reusable meshes.
+        painted = node(ue.MaterialExpressionMultiply, -720, -720)
+        wire(base, painted, "A")
+        wire(node(ue.MaterialExpressionVertexColor, -990, -810), painted, "B")
+        base = painted
 
     colour = base
     rough = scalar("DryRoughness", -880, 150, 0.85)
@@ -297,9 +305,7 @@ def check_saved_level(editor, package, layout):
         values = survey.get_editor_property(field)
         if len(values) != len(expected) or any(value is None for value in values):
             raise RuntimeError(f"Incomplete {field} on reload")
-    if not survey.get_editor_property("living_village") or not survey.get_editor_property(
-        "uniform_material"
-    ):
+    if not survey.get_editor_property("living_village") or not survey.get_editor_property("uniform_material"):
         raise RuntimeError("Missing village lighting or the guard material")
     if len(survey.get_editor_property("uniform_colours")) != len(LIVERY):
         raise RuntimeError("Missing uniform colours")
@@ -314,7 +320,11 @@ def check_saved_level(editor, package, layout):
             if side:
                 doors.add((str(actor.get_editor_property("door_site")), side))
             pieces = actor.get_editor_property("pieces")
-            if not pieces.get_material(0) or not pieces.get_instance_count():
+            if (
+                not pieces.get_editor_property("static_mesh")
+                or not pieces.get_material(0)
+                or not pieces.get_instance_count()
+            ):
                 raise RuntimeError(f"Empty batch on reload: {actor.get_actor_label()}")
             total += pieces.get_instance_count()
     if doors != {(name, side) for name in expected_doors for side in (-1, 1)}:
@@ -334,13 +344,26 @@ def main():
         raise FileExistsError(f"Refusing to replace {path}")
 
     layout = Hollow().build()
+    required = {part.mesh for part in layout.parts}.union(TROOP_SHAPES)
+    library = shapes()
     meshes = {
-        mesh: ue.load_asset("/Engine/BasicShapes/" + mesh)
-        for mesh in sorted({part.mesh for part in layout.parts}.union(TROOP_SHAPES))
+        mesh: ue.load_asset("/Engine/BasicShapes/" + mesh) for mesh in sorted(required.difference(library))
     }
     if not all(meshes.values()):
         raise RuntimeError("Missing engine basic shapes")
     palette = materials(path + "/Materials")
+    for name in sorted(required.intersection(library)):
+        data = library[name]
+        mesh = ue.BlackthornBatch.bake_shape(
+            f"{path}/Meshes/SM_{name}",
+            [cm(point) for point in data.points],
+            [i for face in data.faces for i in face],
+            [ue.LinearColor(*colour, 1) for colour in data.colours],
+        )
+        if not mesh:
+            raise RuntimeError(f"Could not bake {name}")
+        save(mesh)
+        meshes[name] = mesh
     editor = ue.get_editor_subsystem(ue.LevelEditorSubsystem)
     package = path + "/L_BlackthornHollow"
     if not editor.new_level(package):

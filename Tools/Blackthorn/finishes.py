@@ -64,7 +64,7 @@ FAMILIES = {
         "skin",
         "umber",
     ),
-    "Foliage": ("fern", "rush", "pine", "fir", "reed"),
+    "Foliage": ("fern", "rush", "reed", "grass", "sedge", "woodland", "copse"),
     "Meadow": ("turf", "moss"),
     "Earth": ("earth", "clay", "silt"),
     "Ruts": ("rut",),

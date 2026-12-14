@@ -20,7 +20,8 @@ from hollow import (
     Hollow,
 )
 from patrol import half_bounds
-from village import SERVICES
+from village import HOMES, THATCHED_HOMES, SERVICES
+from wild_meshes import shapes
 
 
 class LayoutTest(unittest.TestCase):
@@ -37,7 +38,7 @@ class LayoutTest(unittest.TestCase):
     def test_assets_and_transforms(self):
         for p in self.stage.parts:
             self.assertIn(p.surface, SURFACES)
-            self.assertIn(p.mesh, {"Sphere", "Cylinder", "Cube", "Cone"})
+            self.assertTrue(p.mesh in {"Sphere", "Cylinder", "Cube", "Cone"} or p.mesh in shapes(), p.mesh)
             self.assertTrue(all(isfinite(v) for v in p.centre + p.rotation + p.size))
             self.assertGreater(min(p.size), 0)
         bulbs = {p.centre for p in self.stage.parts if p.surface in {"fire", "flame"}}
@@ -72,7 +73,7 @@ class LayoutTest(unittest.TestCase):
 
     def test_thatch_and_slate(self):
         straw = [p for p in self.stage.parts if FAMILY[p.surface] == "Thatch"]
-        houses = {"Cottage", "West yard", "Bakehouse", "Far bank"}
+        houses = {"Cottage", "West yard", "Bakehouse", "Far bank"} | THATCHED_HOMES
         self.assertEqual({p.group for p in straw if p.surface == "thatch_base"}, houses)
         self.assertFalse(any(p.solid for p in straw))
         slate = {p.group for p in self.stage.parts if p.surface == "slate"}
@@ -101,9 +102,7 @@ class LayoutTest(unittest.TestCase):
         self.assertAlmostEqual(max(p.centre[2] + p.size[2] / 2 for p in guide if p.centre != WALL), 1.8)
         banks = [p for p in self.stage.parts if p.group == "Ground" and p.surface == "turf" and p.solid]
         self.assertEqual(len(banks), 2)
-        self.assertEqual(
-            tuple(p.centre[1] + sign * p.size[1] / 2 for p, sign in zip(banks, (1, -1))), RIVER
-        )
+        self.assertEqual(tuple(p.centre[1] + sign * p.size[1] / 2 for p, sign in zip(banks, (1, -1))), RIVER)
 
     def test_plots_are_open(self):
         self.assertEqual(len(PLOTS), 4)
@@ -154,9 +153,15 @@ class LayoutTest(unittest.TestCase):
             "Setts",
             "Threshold",
             "Doorsteps",
+            "Lanes",
         }
-        paving = [(p, bounds) for p, bounds in self.bounds if p.group in groups]
-        self.assertEqual({p.group for p, _ in paving}, groups)
+        # Include house paths and the road ends, excluding the upright boundary cairns.
+        paving = [
+            (p, bounds)
+            for p, bounds in self.bounds
+            if p.group in groups or p.mesh == "Sett" or (p.group == "Boundary" and p.surface == "silt")
+        ]
+        self.assertTrue((groups | {"Boundary"}).issubset({p.group for p, _ in paving}))
         active = []
         for p, (dx, dy, dz) in sorted(paving, key=lambda item: item[0].centre[0] - item[1][0]):
             x, y, z = p.centre
@@ -188,6 +193,7 @@ class LayoutTest(unittest.TestCase):
             "Far bank",
             "Well",
             "Carters yard",
+            *HOMES,
         )
         plots = {}
         for name in buildings:
@@ -225,9 +231,7 @@ class LayoutTest(unittest.TestCase):
             if not p.solid or z + dz < 0.25 or z - dz > 1.92:
                 continue
             for i in range(max(-96, ceil((x - dx - 0.42) * 4)), min(201, floor((x + dx + 0.42) * 4) + 1)):
-                for j in range(
-                    max(-160, ceil((y - dy - 0.42) * 4)), min(80, floor((y + dy + 0.42) * 4) + 1)
-                ):
+                for j in range(max(-160, ceil((y - dy - 0.42) * 4)), min(80, floor((y + dy + 0.42) * 4) + 1)):
                     blocked.add((i, j))
         start = (round(START[0] * 4), round(START[1] * 4))
         self.assertNotIn(start, blocked)
@@ -282,6 +286,7 @@ class LayoutTest(unittest.TestCase):
             "Barracks",
             "East Bridge",
             "Footbridge",
+            *HOMES,
         }
         planes = {}
         for part, extents in self.bounds:

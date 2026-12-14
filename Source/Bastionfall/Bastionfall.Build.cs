@@ -23,6 +23,10 @@ public class Bastionfall : ModuleRules
 			"Slate"
 		});
 
+		if (Target.bBuildEditor)
+		{
+			PrivateDependencyModuleNames.AddRange(new[] { "AssetRegistry", "MeshDescription", "StaticMeshDescription" });
+		}
 		PrivateDependencyModuleNames.Add("SlateCore");
 		RuntimeDependencies.Add("$(ProjectDir)/Resources/Village/*", StagedFileType.UFS);
 
