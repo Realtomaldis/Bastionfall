@@ -46,7 +46,7 @@ namespace HollowPose
 
 	template<class Emit>
 	void Draw(Emit Add, bool Archer, int Slot, Duty Task, double Seconds, double Phase, double Motion,
-		double Gesture, int Gear, bool Locket)
+		double Gesture, int Gear, bool Locket, int Enemy = 0, double AttackAge = 1.)
 	{
 		constexpr double Tau = 6.283185307179586;
 		constexpr double Degrees = 360 / Tau;
@@ -157,6 +157,26 @@ namespace HollowPose
 		}
 		Add(Part{Ball,Face,Local(21.1,0,-4),{6,5,6}});
 
+		// Wax death masks, mint eye slits and a crown of blackened votives.
+		if (Enemy)
+		{
+			Add(Part{Ball,Skin,Local(17,0,-5),{21,31,33},0,0,Look});
+			for (double Side : {-1.,1.})
+			{
+				Add(Part{Box,Shadow,Local(27,Side*6,-2),{4,11,8},Side*18,0,Look});
+				Add(Part{Ball,Gold,Local(29,Side*6,-2),{4,8,4},0,0,Look});
+				Add(Part{Peak,Skin,Local(22,Side*7,-17),{6,6,13},0,180,Look});
+				if (Enemy == 3)
+				{
+					Add(Part{Ball,Iron,{Lean,Sway+Side*31,Chest+13},{49,41,38}});
+					Add(Part{Peak,Gilt,{Lean,Sway+Side*37,Chest+37},{18,18,36},-Side*21});
+				}
+				else if (Enemy == 2)
+					Add(Part{Peak,Green,Local(-9,Side*12,25),{23,19,52},-Side*28,24,Look});
+			}
+			Add(Part{Round,Skin,Local(0,0,29),{12,12,22}});
+			Add(Part{Peak,Gold,Local(0,0,46),{11,11,18+3*Breath}});
+		}
 		if (Task == Duty::Read && Gesture > .8)
 		{
 			Add(Part{Box,Linen,{42,0,Chest+2},{1,30,23},0,-15});
@@ -190,6 +210,17 @@ namespace HollowPose
 			}
 			const double Reach = Gesture*Gesture*(3.-2.*Gesture);
 			Wrist = Wrist*(1-Reach)+Goal*Reach;
+			if (AttackAge < .64)
+			{
+				const double Pulse = std::sin(AttackAge * Tau / 1.28);
+				const V Aim{Archer ? 50. : 61.,Side*18,Chest+14+11*std::cos(AttackAge*8)};
+				Wrist = Wrist*(1-Pulse) + Aim*Pulse;
+			}
+			if (Enemy == 2 && Side > 0)
+			{
+				Link(Gilt,Wrist,Wrist+V{0,0,29},4);
+				Add(Part{Ball,Gold,Wrist+V{0,0,35},{16,16,16}});
+			}
 			const V Elbow = Joint(Shoulder,Wrist,{-1,Side*.74,-.5},30,29);
 			Link(Tunic,Shoulder,Elbow,14);
 			Link(Leather,Elbow,Wrist,12);

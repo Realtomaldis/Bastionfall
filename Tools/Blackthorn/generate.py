@@ -254,6 +254,7 @@ def place(layout, meshes, palette):
         "door_inwards", {name: ue.Vector(*inward(yaw)) for name, _, _, yaw in PORTALS.values()}
     )
     survey.set_editor_property("uniform_material", palette["Uniform"])
+    survey.set_editor_property("endless_ready", True)
     colours = []
     for name in LIVERY:
         value, roughness = SURFACES[name]

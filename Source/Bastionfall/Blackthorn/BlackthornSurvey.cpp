@@ -488,6 +488,7 @@ void ABlackthornSurvey::UpdateWeather(float DeltaSeconds)
 void ABlackthornSurvey::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (HasAuthority() && Wave && BastionHP > 0) AdvanceSiege(DeltaSeconds);
 	if (!ServicePoints.IsEmpty() && GetNetMode() != NM_Client)
 	{
 		VisitorCheck -= DeltaSeconds;
@@ -537,6 +538,10 @@ void ABlackthornSurvey::Tick(float DeltaSeconds)
 void ABlackthornSurvey::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ABlackthornSurvey, Wave);
+	DOREPLIFETIME(ABlackthornSurvey, BastionHP);
+	DOREPLIFETIME(ABlackthornSurvey, Remaining);
+	DOREPLIFETIME(ABlackthornSurvey, Countdown);
 	DOREPLIFETIME(ABlackthornSurvey, OpenDoors);
 	DOREPLIFETIME(ABlackthornSurvey, WeatherId);
 	DOREPLIFETIME(ABlackthornSurvey, WeatherFrom);

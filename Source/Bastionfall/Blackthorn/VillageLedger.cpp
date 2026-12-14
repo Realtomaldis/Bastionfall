@@ -98,6 +98,12 @@ EVillageSite UVillageLedger::Nearby()
 
 void UVillageLedger::ServerOrder_Implementation(uint8 Site, int32 Choice, int32 Slot, int32 Revision)
 {
+	if (!Roster.Defenders[0].Health ||
+		(Roster.Defenders.IsValidIndex(Slot) && !Roster.Defenders[Slot].Health && Site != uint8(EVillageSite::Barracks)))
+	{
+		ClientReceipt(TEXT("Wait for the defender to recover."), false);
+		return;
+	}
 	const EVillageSite Requested = static_cast<EVillageSite>(Site);
 	const FVillageOffer Item = Roster.Quote(Requested, Choice, Slot);
 	// Validate against a copy so a blocked yard never spends money or consumes a slot.

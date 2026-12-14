@@ -97,12 +97,21 @@ void AVillageHUD::TitleKey(FName Action)
 			Page = EPage::Title;
 		return;
 	}
-	if (Action == TEXT("Previous") || Action == TEXT("TurnLeft")) MenuIndex = (MenuIndex + 2) % 3;
-	if (Action == TEXT("Next") || Action == TEXT("TurnRight")) MenuIndex = (MenuIndex + 1) % 3;
+	auto* Book = PlayerOwner->FindComponentByClass<UVillageLedger>();
+	auto* WorldMap = Book ? Book->GetSurvey() : nullptr;
+	const int32 Options = WorldMap && WorldMap->bEndlessReady && WorldMap->HasAuthority() && !WorldMap->Wave ? 4 : 3;
+	if (Action == TEXT("Previous") || Action == TEXT("TurnLeft")) MenuIndex = (MenuIndex + Options - 1) % Options;
+	if (Action == TEXT("Next") || Action == TEXT("TurnRight")) MenuIndex = (MenuIndex + 1) % Options;
 	if (Action == TEXT("EnterVillage") || (Action == TEXT("Menu") && bEntered)) MenuIndex = 0;
+	else if (Action == TEXT("Endless") && Options == 4) MenuIndex = 3;
 	else if (Action == TEXT("GuidePage")) MenuIndex = 1;
 	else if (Action == TEXT("CreditsPage")) MenuIndex = 2;
 	else if (Action != TEXT("Confirm")) return;
+	if (MenuIndex == 3 && Options == 4)
+	{
+		WorldMap->StartEndless();
+		MenuIndex = 0;
+	}
 	if (MenuIndex == 0)
 	{
 		bEntered = true;
@@ -228,6 +237,13 @@ void AVillageHUD::DrawHUD()
 	Unit = FMath::Min(Canvas->SizeX / 1440.f, Canvas->SizeY / 810.f);
 	Left = (Canvas->SizeX - 1440.f * Unit) * .5f;
 	Top = (Canvas->SizeY - 810.f * Unit) * .5f;
+	if (Map->Wave && !Map->BastionHP)
+	{
+		OpenSite = EVillageSite::None;
+		SetMenuInput(false);
+		DrawGuide(*Map, *Ledger, EVillageSite::None);
+		return;
+	}
 	if (PlayerOwner->GetViewTarget() != PlayerOwner->GetPawn())
 	{
 		OpenSite = EVillageSite::None;

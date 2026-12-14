@@ -4,6 +4,14 @@
 
 The walk starts on the north road facing the Bastion. Look for a tall central spire between two gate towers, a lamp beside a timber cottage on the right and a clearing on the left. This pass tests scale, sightlines, camera movement and light in the rain. The game still uses the template character. Siege rules, placing structures and Binding belong to M2.
 
+## Endless
+
+Close the editor and use the launcher below. The new folder includes the Wilds layout, four screens of thorn and a material that fades figures into view. The host selects **Endless** on the title screen. **Enter village** keeps the peaceful walkthrough available.
+
+Use the first 25 seconds to hire guards. Defenders automatically strike visible enemies in range. The leader reaches 10.5 metres. Watch the four approaches in command view with Tab. Follow a raider from the southern rise and another over the wide bridge. Check the fade, foot contact, attack motion and hit flash. Confirm that the HUD counts down to each wave and shows remaining enemies and Bastion health.
+
+Waxbound march in from wave one. Fragile Wisps attack at range from wave two. Heavy Wardens join in wave three. Each cleared wave grants 75 crowns and 14 seconds to prepare. Downed recruits return at half health between waves. The leader recovers after seven seconds. At zero Bastion health the siege ends. Stop Play and start again to retry. The keep remains standing visually.
+
 ## Wilds walk
 
 The new map has six additional homes. They are residential exteriors with closed doors. The four shops and the castle still provide services.
@@ -21,7 +29,7 @@ From the north road, the cottage on the right has a thick straw roof with a roll
 
 Plaster, cloth and water have clean colours. Boards, tiles and straw bundles vary slightly from piece to piece. Grass has broad patches, soil has smaller patches and masonry has faint grain. Rain leaves straw mostly matte while slate and wheel tracks catch more light.
 
-The launcher defaults to `Content/BlackthornHollow_Wilds`. If you have a previous version, close the editor, check that you are on `m1/blackthorn-hollow`, run `git pull --ff-only` and continue at step 2. The maps share the same tab name. Check the Content Browser folder. Wilds includes the Living level’s shop doors, materials and clock. Opening the older saved level will show its original scenery. Earlier levels keep their original entrances. For fixed lighting comparisons, turn off **Living Village** on **Blackthorn Survey** and use **Dusk Lighting** before playing.
+The launcher defaults to `Content/BlackthornHollow_Endless`. If you have a previous version, close the editor, check that you are on `m1/blackthorn-hollow`, run `git pull --ff-only` and continue at step 2. The maps share the same tab name. Check the Content Browser folder. Wilds includes the Living level’s shop doors, materials and clock. Opening the older saved level will show its original scenery. Earlier levels keep their original entrances. For fixed lighting comparisons, turn off **Living Village** on **Blackthorn Survey** and use **Dusk Lighting** before playing.
 
 ## Open the level
 
@@ -50,9 +58,9 @@ The launcher defaults to `Content/BlackthornHollow_Wilds`. If you have a previou
 
 ### Repeat or recover
 
-- The launcher reuses an existing level. The normal project startup map remains Third Person. Open the saved map again through the launcher or the Content Browser under `Content/BlackthornHollow_Wilds`. For an existing earlier version, append `-Folder BlackthornHollow_Living`, `-Folder BlackthornHollow_Patrol`, `-Folder BlackthornHollow_Trades`, `-Folder BlackthornHollow_Thatch`, `-Folder BlackthornHollow_Dusk` or `-Folder BlackthornHollow`. An unused folder always generates the latest version.
-- The generator leaves occupied folders untouched. To test a revised generator or recover from a partial run, append `-Folder BlackthornHollow_Wilds2` to the launcher command. Use an unused suffix. Keep existing work until the new version is reviewed.
-- If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow_Wilds.pending` means the first run did not confirm success. A partially written map may exist.
+- The launcher reuses an existing level. The normal project startup map remains Third Person. Open the saved map again through the launcher or the Content Browser under `Content/BlackthornHollow_Endless`. For an existing earlier version, append `-Folder BlackthornHollow_Wilds`, `-Folder BlackthornHollow_Living`, `-Folder BlackthornHollow_Patrol`, `-Folder BlackthornHollow_Trades`, `-Folder BlackthornHollow_Thatch`, `-Folder BlackthornHollow_Dusk` or `-Folder BlackthornHollow`. An unused folder always generates the latest version.
+- The generator leaves occupied folders untouched. To test a revised generator or recover from a partial run, append `-Folder BlackthornHollow_Endless2` to the launcher command. Use an unused suffix. Keep existing work until the new version is reviewed.
+- If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow_Endless.pending` means the first run did not confirm success. A partially written map may exist.
 - The generated map and materials are local Unreal assets. Review them in the editor before adding them to Git. Keep the chosen map and its Materials folder together under Git LFS. Leave alternate drafts, logs and build output out of the commit.
 
 ## Start screen and HUD

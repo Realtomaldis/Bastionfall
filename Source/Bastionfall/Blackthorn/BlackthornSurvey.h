@@ -94,6 +94,19 @@ public:
 	UPROPERTY(EditAnywhere, Category="Village")
 	TArray<FLinearColor> UniformColours;
 
+	UPROPERTY(EditAnywhere, Category="Village")
+	bool bEndlessReady = false;
+	UPROPERTY(Replicated)
+	int32 Wave = 0;
+	UPROPERTY(Replicated)
+	int32 BastionHP = 500;
+	UPROPERTY(Replicated)
+	int32 Remaining = 0;
+	UPROPERTY(Replicated)
+	int32 Countdown = 0;
+	void StartEndless();
+	void AdvanceSiege(float DeltaSeconds);
+
 	// Host-only list. Avoid a world actor search per guard per frame.
 	TArray<TWeakObjectPtr<AVillageGuard>> Patrol;
 	virtual void OnConstruction(const FTransform& Transform) override;
@@ -156,6 +169,10 @@ public:
 	const HollowPaths::Streets& GetStreets() const { return Streets; }
 
 private:
+	TArray<TWeakObjectPtr<AVillageGuard>> Raiders;
+	float SiegeClock = 0.f;
+	float SpawnDelay = 0.f;
+	int32 Spawned = 0;
 	HollowPaths::Streets Streets;
 	void RegisterVisitors();
 	void VillageKey(FName Name);

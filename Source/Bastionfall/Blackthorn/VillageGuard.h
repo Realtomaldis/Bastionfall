@@ -29,6 +29,25 @@ public:
 	const TCHAR* Status() const;
 
 private:
+	friend class ABlackthornSurvey;
+	UPROPERTY(Replicated)
+	uint8 EnemyKind = 0;
+	UPROPERTY(Replicated)
+	bool bDown = false;
+	UPROPERTY(Replicated)
+	uint8 Swing = 0;
+	UPROPERTY(Replicated)
+	FVector Impact = FVector::ZeroVector;
+	uint8 SeenSwing = 0;
+	float AttackAge = 1.f;
+	float Fade = 0.f;
+	int32 Lane = 0;
+	UPROPERTY(Replicated)
+	int32 Life = 0;
+	int32 SeenLife = 0;
+	float Flash = 0.f;
+	double DistanceLeft = 0.;
+	double AttackAt = 0.;
 	void PlanRoute();
 	void Patrol(float DeltaSeconds);
 	void Pause(HollowPose::Duty Task, float Duration, double Facing);

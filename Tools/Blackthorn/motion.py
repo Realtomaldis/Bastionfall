@@ -112,8 +112,10 @@ def animate(master, mode, base, rough, glow, node, wire, scalar):
 
 def uniform(master):
     """One draw group per primitive. RGBA carries linear tint and roughness."""
+    master.set_editor_property("blend_mode", ue.BlendMode.BLEND_MASKED)
+    master.set_editor_property("dither_opacity_mask", True)
     channels = []
-    for index in range(4):
+    for index in range(5):
         channel = MEL.create_material_expression(
             master, ue.MaterialExpressionPerInstanceCustomData, -1000, index * 180
         )
@@ -130,6 +132,7 @@ def uniform(master):
     for value, prop in (
         (colour, ue.MaterialProperty.MP_BASE_COLOR),
         (channels[3], ue.MaterialProperty.MP_ROUGHNESS),
+        (channels[4], ue.MaterialProperty.MP_OPACITY_MASK),
     ):
         varying = MEL.create_material_expression(master, ue.MaterialExpressionVertexInterpolator, -360, 100)
         if not MEL.connect_material_expressions(value, "", varying, "") or not MEL.connect_material_property(

@@ -258,3 +258,15 @@ def plant(scene, plots):
                 mesh="Flowers" if flower else "Grass",
                 yaw=rng.uniform(-180, 180),
             )
+
+    # A low screen of thorn at each of the four processional roads.
+    scene.group = "Thickets"
+    for side in (-1, 1):
+        for axis in (0, 1):
+            for row in range(2):
+                for i in range(-5, 6):
+                    u, v = side * (72.9 + row * 1.3), i * 0.89
+                    h = grow.uniform(1.95, 3.3)
+                    ground = 4 if axis == 0 and side < 0 else 0
+                    scene.add("fern", (v if axis else u, u if axis else v, ground + h * .42),
+                              (2.2, 2.2, h), mesh="Bramble", yaw=grow.randrange(360))

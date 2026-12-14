@@ -74,6 +74,11 @@ AVillageGuard::AVillageGuard()
 void AVillageGuard::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AVillageGuard, Life);
+	DOREPLIFETIME(AVillageGuard, EnemyKind);
+	DOREPLIFETIME(AVillageGuard, bDown);
+	DOREPLIFETIME(AVillageGuard, Swing);
+	DOREPLIFETIME(AVillageGuard, Impact);
 	DOREPLIFETIME(AVillageGuard, RosterSlot);
 	DOREPLIFETIME(AVillageGuard, bArcher);
 	DOREPLIFETIME(AVillageGuard, bArmoured);
@@ -129,6 +134,7 @@ void AVillageGuard::UpdateOutfit(const FVillageDefender& Member)
 
 const TCHAR* AVillageGuard::Status() const
 {
+	if (bDown) return TEXT("Down until next wave");
 	using HollowPose::Duty;
 	switch (static_cast<Duty>(Activity))
 	{
@@ -340,7 +346,7 @@ void AVillageGuard::Tick(float DeltaSeconds)
 		}
 		if (!Survey.IsValid()) return;
 	}
-	if (HasAuthority())
+	if (HasAuthority() && !EnemyKind && !bDown && GetWorld()->GetTimeSeconds() >= AttackAt - .22)
 	{
 		Patrol(DeltaSeconds);
 	}
@@ -363,7 +369,7 @@ void AVillageGuard::Animate(float DeltaSeconds)
 {
 	using HollowPose::Duty;
 	const FVector Here = GetActorLocation();
-	const double Floor = FMath::Max(0.f, Survey->GetStreets().HeightAt(HollowPatrol::XY(Here)));
+	const double Floor = EnemyKind ? Here.Z - HollowPatrol::CentreHeight : FMath::Max(0.f, Survey->GetStreets().HeightAt(HollowPatrol::XY(Here)));
 	if (bFirstPose)
 	{
 		LastPosition = Here;
@@ -379,7 +385,14 @@ void AVillageGuard::Animate(float DeltaSeconds)
 	LastPosition = Here;
 	Phase = std::fmod(Phase + Travel / 120., 1.);
 	Ground = FMath::FInterpTo(Ground, Floor, DeltaSeconds, 18.);
-	const Duty Task = static_cast<Duty>(Activity);
+	if (SeenSwing != Swing) { SeenSwing = Swing; AttackAge = 0.f; }
+	AttackAge += DeltaSeconds;
+	const bool bRefreshHit = Flash > 0 || Life < SeenLife;
+	Flash = Life < SeenLife ? .18f : FMath::Max(0.f, Flash - DeltaSeconds);
+	SeenLife = Life;
+	const bool bFading = EnemyKind && Fade < 1.f;
+	Fade = EnemyKind ? FMath::Min(1.f, Fade + DeltaSeconds / 1.6f) : 1.f;
+	const Duty Task = bDown ? Duty::Pray : static_cast<Duty>(Activity);
 	Motion = FMath::FInterpConstantTo(Motion, Task == Duty::Walk ? 1.f : 0.f, DeltaSeconds, 6.f);
 	Gesture = FMath::FInterpConstantTo(Gesture, Pose == Task && Task != Duty::Walk ? 1.f : 0.f, DeltaSeconds, 4.f);
 	if (Gesture <= 0.f) Pose = Task;
@@ -395,13 +408,22 @@ void AVillageGuard::Animate(float DeltaSeconds)
 		const int32 Id = bPalette ? int32(Part.Form) : int32(Part.Form) * HollowPose::MaterialCount + Part.Tint;
 		if (bPalette) Tints[Id].Add(static_cast<uint8>(Part.Tint));
 		const FBox Bounds = Survey->TroopShapes[Part.Form]->GetBoundingBox();
-		const FVector Scale = FVector(Part.Size.X, Part.Size.Y, Part.Size.Z) / Bounds.GetSize();
+		const double Size = EnemyKind == 3 ? 1.32 : EnemyKind == 2 ? .91 : 1.;
+		const FVector Scale = Size * FVector(Part.Size.X, Part.Size.Y, Part.Size.Z) / Bounds.GetSize();
 		const FQuat Rotation = FRotator(Part.Pitch, Part.Yaw, Part.Roll).Quaternion();
-		const FVector Centre(Part.Centre.X, Part.Centre.Y, Part.Centre.Z + Ground - HollowPatrol::CentreHeight);
+		const FVector Centre(Part.Centre.X * Size, Part.Centre.Y * Size, Part.Centre.Z * Size + Ground - HollowPatrol::CentreHeight);
 		Poses[Id].Emplace(Rotation, Centre - Rotation.RotateVector(Bounds.GetCenter() * Scale), Scale);
 	};
 	HollowPose::Draw(Emit, bArcher, RosterSlot, Pose, GetWorld()->GetTimeSeconds(), Phase, Motion,
-		Gesture, bArmoured, bLocket);
+		Gesture, bArmoured, bLocket, EnemyKind, AttackAge);
+	if (bArcher && AttackAge < .46f)
+	{
+		const double T = AttackAge / .46;
+		const FVector End = GetActorTransform().InverseTransformPosition(Impact);
+		const FVector P = (FMath::Lerp(FVector(54,0,30), End, T) + FVector(0,0,180*T*(1-T)))
+			/ (EnemyKind ? .91 : 1.);
+		Emit({HollowPose::Ball, HollowPose::Gold, {P.X, P.Y, P.Z+106}, {19,19,19}});
+	}
 
 	for (int32 Id = 0; Id < Groups.Num(); ++Id)
 	{
@@ -419,7 +441,7 @@ void AVillageGuard::Animate(float DeltaSeconds)
 			Pieces->SetStaticMesh(Survey->TroopShapes[bPalette ? Id : Id / HollowPose::MaterialCount]);
 			if (bPalette)
 			{
-				Pieces->SetNumCustomDataFloats(4);
+				Pieces->SetNumCustomDataFloats(5);
 				Pieces->SetMaterial(0, Survey->UniformMaterial);
 			}
 			else
@@ -440,15 +462,25 @@ void AVillageGuard::Animate(float DeltaSeconds)
 		}
 		// Pose transforms change continuously. Colour streams only change when a
 		// prop, outfit or distance band changes the parts in this draw group.
-		if (bPalette && (bRebuild || Tints[Id] != Uploaded[Id]))
+		if (bPalette && (bRefreshHit || bFading || bRebuild || Tints[Id] != Uploaded[Id]))
 		{
 			for (int32 I = 0; I < Batch.Num(); ++I)
 			{
-				const FLinearColor& C = Survey->UniformColours[Tints[Id][I]];
+				const uint8 Dye = Tints[Id][I];
+				FLinearColor C = Survey->UniformColours[Dye];
+				if (EnemyKind)
+				{
+					if (Dye == HollowPose::Red || Dye == HollowPose::Green)
+						C = EnemyKind == 2 ? FLinearColor(.02f,.21f,.19f) : FLinearColor(.16f,.035f,.18f);
+					if (Dye == HollowPose::Gold) C = FLinearColor(.32f,1.f,.58f);
+					if (Dye == HollowPose::Skin || Dye == HollowPose::Umber) C = FLinearColor(.75f,.58f,.33f);
+				}
+				if (Flash > 0) C = FLinearColor(1.f,.25f,.09f);
 				Pieces->SetCustomDataValue(I, 0, C.R, false);
 				Pieces->SetCustomDataValue(I, 1, C.G, false);
 				Pieces->SetCustomDataValue(I, 2, C.B, false);
-				Pieces->SetCustomDataValue(I, 3, C.A, I + 1 == Batch.Num());
+				Pieces->SetCustomDataValue(I, 3, C.A, false);
+				Pieces->SetCustomDataValue(I, 4, Fade, I + 1 == Batch.Num());
 			}
 			Uploaded[Id] = Tints[Id];
 		}

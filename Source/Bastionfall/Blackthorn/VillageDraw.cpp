@@ -154,9 +154,11 @@ void AVillageHUD::DrawTitle(const ABlackthornSurvey& Map)
 		Label(TEXT("THE  SEVENTEENTH  WINTER"), 296, 235, 30, Saffron, 424, true, true);
 		Trim(166, 235, 260, 82, 0, 384, 255, 127, Brass);
 
-		Button(TEXT("EnterVillage"), bEntered ? TEXT("Resume") : TEXT("Enter village"), 78, 495, 330, MenuIndex == 0);
-		Button(TEXT("GuidePage"), TEXT("Field guide"), 78, 563, 330, MenuIndex == 1);
-		Button(TEXT("CreditsPage"), TEXT("Credits"), 78, 631, 330, MenuIndex == 2);
+		Button(TEXT("EnterVillage"), bEntered ? TEXT("Resume") : TEXT("Enter village"), 78, 427, 330, MenuIndex == 0);
+		Button(TEXT("GuidePage"), TEXT("Field guide"), 78, 495, 330, MenuIndex == 1);
+		Button(TEXT("CreditsPage"), TEXT("Credits"), 78, 563, 330, MenuIndex == 2);
+		if (Map.bEndlessReady && Map.HasAuthority() && !Map.Wave)
+			Button(TEXT("Endless"), TEXT("Endless"), 78, 631, 330, MenuIndex == 3);
 		Label(TEXT("Blackthorn Hollow"), 80, 738, 32, Milk, 386, false, true);
 		Frame(974, 726, 432, 52, Glass, Pewter);
 		Label(FString::Printf(TEXT("%s / %s   Navigate       %s   Select"), *KeyLabel(Map, TEXT("TurnLeft")),
@@ -203,6 +205,24 @@ void AVillageHUD::DrawTitle(const ABlackthornSurvey& Map)
 void AVillageHUD::DrawGuide(const ABlackthornSurvey& Map, const UVillageLedger& Ledger, EVillageSite Nearby)
 {
 	const FVillageRoster& Roster = Ledger.GetRoster();
+	if (Map.Wave)
+	{
+		if (!Map.BastionHP)
+		{
+			Frame(405,312,630,182,Night,Brass);
+			Label(TEXT("The Bastion has fallen"),720,365,49,Saffron,570,true,true);
+			Label(FString::Printf(TEXT("%d waves held    /    Stop Play to retry"),Map.Wave-1),
+				720,436,27,Milk,560,true);
+			return;
+		}
+		const int32 HP = Roster.Defenders[0].Health;
+		const FString State = !HP ? FString(TEXT("Downed   /   Recovering")) :
+			Map.Countdown ? FString::Printf(TEXT("Prepare   %ds"), Map.Countdown) :
+			FString::Printf(TEXT("%d enemies   /   %d HP"), Map.Remaining, HP);
+		Frame(391,104,658,48,Glass,Brass);
+		Label(FString::Printf(TEXT("Endless   /   Wave %d     Bastion %d / 500     %s"), Map.Wave, Map.BastionHP, *State),
+			720,128,25,Saffron,630,true);
+	}
 	Frame(35, 30, 254, 60, Glass, Brass);
 	Price(Roster.Crowns, 99, 60);
 	Icon(14, 183, 59, 31);
