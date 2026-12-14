@@ -1,0 +1,275 @@
+"""Hand-placed village buildings. A local gable faces +X, the street door faces -Y."""
+
+from contextlib import contextmanager
+from dataclasses import replace
+from math import cos, pi, radians, sin
+from random import Random
+
+
+@contextmanager
+def site(scene, group, x, y, yaw=0):
+    """Assemble around the local hearth, then turn the building and its lamps together."""
+    first, lamp = len(scene.parts), len(scene.lights)
+    previous = scene.group
+    scene.group = group
+    c, s = cos(radians(yaw)), sin(radians(yaw))
+
+    def world(location):
+        u, v, h = location
+        return (x + c * u - s * v, y + s * u + c * v, h)
+
+    yield
+    for i in range(first, len(scene.parts)):
+        part = scene.parts[i]
+        roll, pitch, angle = part.rotation
+        scene.parts[i] = replace(part, centre=world(part.centre), rotation=(roll, pitch, angle + yaw))
+    for i in range(lamp, len(scene.lights)):
+        position, radius = scene.lights[i]
+        scene.lights[i] = world(position), radius
+    scene.group = previous
+
+
+def barrel(scene, x, y, height=1.0):
+    for z, d, h in ((0.15, 0.67, 0.3), (0.5, 0.74, 0.42), (0.85, 0.67, 0.3)):
+        scene.add("oak", (x, y, height * z), (d, d, height * h), mesh="Cylinder")
+    for z, d in ((0.12, 0.7), (0.32, 0.78), (0.68, 0.78), (0.88, 0.7)):
+        scene.add("iron", (x, y, height * z), (d, d, 0.055), mesh="Cylinder")
+    scene.beam("timber", (x - 0.29, y, height), (x + 0.29, y, height), 0.06)
+
+
+def house(scene, length, width, tall=False, thatch=False, shop=False):
+    a, b = length / 2, width / 2
+    h = 5.16 if tall else 3.26
+    peak = width * (0.51 if thatch else 0.44)
+    wall = "plaster" if tall else "limewash"
+    scene.add(wall, (0, 0, h / 2), (length, width, h), solid=True)
+    scene.add("mortar", (0, 0, 0.29), (length + 0.21, width + 0.19, 0.58))
+    scene.gable(0, 0, h - 0.13, length + 1.18, width + 1.23, peak + 0.53, thatch=thatch)
+    gable_height = peak + 0.38
+    for i in range(15):
+        scene.add(
+            wall,
+            (0, 0, h + gable_height * (i + 0.5) / 15),
+            (length - 0.03, width * (1 - i / 15), gable_height / 15),
+        )
+    # String courses, boxed corners and braces continue round the back.
+    for side in (-1, 1):
+        for z in [0.61, 2.76, h + 0.091] + ([3.01] if tall else []):
+            scene.add("timber", (0, side * b, z), (length + 0.34, 0.22, 0.17))
+            scene.add("oak", (side * a, 0, z + 0.012), (0.21, width + 0.25, 0.18))
+        for i in range(-2, 3):
+            scene.add("timber", (a * i * 0.5, side * b, h / 2), (0.185, 0.235, h))
+        for sign in (-1, 1):
+            scene.beam(
+                "timber",
+                (side * (a + 0.02), 0, h + peak - 0.23),
+                (side * (a + 0.02), sign * b, h - 0.08),
+                0.19,
+            )
+            scene.beam(
+                "timber", (side * (a + 0.03), sign * b, 0.64), (side * (a + 0.03), sign * 0.96, 2.75), 0.15
+            )
+            if tall:
+                scene.beam("timber", (sign * a * 0.51, side * b, 3.1), (sign * a, side * b, 5.1), 0.16)
+            # Corbels below projecting eaves.
+            scene.beam("oak", (side * a, sign * b, h - 0.79), (side * a, sign * (b + 0.5), h + 0.04), 0.16)
+        scene.add("timber", (side * a, 0, (h + peak) / 2), (0.23, 0.21, h + peak))
+        for z in [1.72, 4.07] if tall else [1.72]:
+            scene.add("bark", (side * (a + 0.125), 0, z), (0.125, 1.52, 1.51))
+            scene.add("glass" if side == 1 else "amber", (side * (a + 0.197), 0, z), (0.045, 1.3, 1.29))
+            for v in (-0.32, 0, 0.32):
+                scene.add("timber", (side * (a + 0.24), v, z), (0.07, 0.061, 1.36))
+            scene.add("oak", (side * (a + 0.25), 0, z + 0.11), (0.08, 1.36, 0.073))
+            for sign in (-1, 1):
+                scene.add(
+                    "russet", (side * (a + 0.16), sign * 1.05, z), (0.09, 0.45, 1.31), yaw=sign * side * 11
+                )
+                for dz in (-0.41, 0.41):
+                    scene.add("iron", (side * (a + 0.25), sign * 1.05, z + dz), (0.075, 0.49, 0.065))
+        for u in (-0.73 * a, 0.73 * a):
+            for z in [1.67, 4.07] if tall else [1.67]:
+                scene.add("oak", (u, side * (b + 0.07), z), (1.13, 0.11, 1.39))
+                scene.add("amber" if side > 0 else "glass", (u, side * (b + 0.135), z), (0.93, 0.042, 1.18))
+                scene.add("timber", (u, side * (b + 0.18), z), (0.07, 0.08, 1.33))
+                scene.add("timber", (u, side * (b + 0.177), z + 0.04), (1.08, 0.076, 0.07))
+                scene.add("oak", (u, side * (b + 0.17), z - 0.72), (1.24, 0.39, 0.11))
+
+    scene.add("bark", (0, -b - 0.15, 1.23), (1.77, 0.14, 2.46))
+    for i in range(-3, 4):
+        scene.add("oak" if i % 3 else "timber", (i * 0.199, -b - 0.248, 1.18), (0.183, 0.08, 2.22))
+    for z in (0.54, 1.96):
+        scene.add("iron", (0, -b - 0.31, z), (1.39, 0.064, 0.11))
+    scene.add("brass", (0.44, -b - 0.39, 1.13), (0.13, 0.14, 0.13), mesh="Sphere")
+    scene.add("stone", (0, -b - 0.47, 0.097), (1.93, 1.05, 0.194), solid=True)
+    scene.lantern(1.23, -b - 0.54, 2.12, 4.35)
+    if shop:
+        # Oxblood and unbleached linen over the open counter.
+        for j in range(-5, 6):
+            fabric = "canvas" if j % 2 else "banner"
+            scene.add(fabric, (j * 0.47, -b - 1.03, 2.96), (0.468, 2.28, 0.079), roll=-18)
+            scene.add(fabric, (j * 0.47, -b - 2.08, 2.48), (0.46, 0.067, 0.29))
+        for u in (-2.45, 2.45):
+            scene.add("timber", (u, -b - 2.04, 1.34), (0.143, 0.14, 2.68), solid=True)
+            scene.beam("oak", (u, -b - 2.04, 1.95), (u, -b - 0.93, 2.87), 0.13)
+        scene.add("timber", (0, -b - 2.05, 2.64), (5.36, 0.126, 0.12))
+        scene.add("oak", (-0.9, -b - 1.68, 0.51), (2.9, 0.68, 1.02), solid=True)
+        scene.add("timber", (-0.9, -b - 1.68, 1.04), (3.06, 0.84, 0.117))
+        for i in range(4):
+            scene.add("reed", (-1.93 + i * 0.68, -b - 1.68, 1.31), (0.54, 0.58, 0.52), mesh="Sphere")
+
+    # Uneven chimney courses and a pair of clay pots.
+    for i in range(10):
+        scene.add(
+            "shale" if i % 3 else "stone",
+            (-a * 0.55, b * 0.56, h + peak * 0.42 + i * 0.224),
+            (0.89, 0.79, 0.221),
+            yaw=(i % 3 - 1) * 3,
+        )
+    z = h + peak * 0.42 + 2.21
+    scene.add("mortar", (-a * 0.55, b * 0.56, z), (1.04, 0.91, 0.21))
+    for dx in (-0.21, 0.21):
+        scene.add("russet", (-a * 0.55 + dx, b * 0.56, z + 0.31), (0.32, 0.32, 0.52), mesh="Cylinder")
+    if not shop:
+        barrel(scene, -a + 0.69, -b - 1, 0.9)
+        barrel(scene, -a + 1.47, -b - 0.82, 1.07)
+
+
+def well(scene):
+    # Alternating joints around a low stone well.
+    scene.add("deep", (0, 0, 0.48), (1.78, 1.78, 0.91), mesh="Cylinder", solid=True)
+    for row in range(4):
+        for i in range(14):
+            angle = (i + 0.5 * (row % 2)) * 360 / 14
+            scene.add(
+                "ash" if (row + 2 * i) % 5 == 0 else "stone",
+                (1.01 * cos(radians(angle)), 1.01 * sin(radians(angle)), 0.14 + 0.275 * row),
+                (0.42, 0.443, 0.269),
+                yaw=angle,
+            )
+    for x in (-1.13, 1.13):
+        scene.add("timber", (x, 0, 1.48), (0.19, 0.21, 2.96))
+    scene.add("oak", (0, 0, 1.92), (0.22, 0.22, 2.99), mesh="Cylinder", pitch=90)
+    scene.add("reed", (0, 0, 1.43), (0.043, 0.043, 0.91))
+    scene.gable(0, 0, 2.49, 3.46, 2.21, 0.92)
+    scene.lantern(1.14, 0.25, 2.1, 3.7)
+
+
+def handcart(scene):
+    scene.add("timber", (0, 0, 0.69), (2.13, 1.28, 0.2), solid=True)
+    for side in (-1, 1):
+        for i in range(3):
+            scene.add("oak", (0, side * 0.61, 0.91 + 0.22 * i), (2.14, 0.1, 0.19))
+        for u in (-0.95, 0.95):
+            scene.add("timber", (u, side * 0.69, 1.07), (0.1, 0.1, 0.83))
+        scene.beam("oak", (0.88, side * 0.5, 0.72), (2.74, side * 0.5, 0.07), 0.11)
+        for i in range(12):
+            angle = i * pi / 6
+            u = 0.595 * cos(angle)
+            h = 0.595 * sin(angle)
+            scene.add("iron", (u, side * 0.84, 0.64 + h), (0.328, 0.114, 0.082), pitch=90 + i * 30)
+            scene.beam("oak", (0, side * 0.84, 0.64), (u, side * 0.84, 0.64 + h), 0.063)
+        scene.add("timber", (0, side * 0.84, 0.64), (0.22, 0.22, 0.35), mesh="Cylinder", roll=90)
+    barrel(scene, -1.62, 0.41)
+    for i in range(3):
+        scene.add("reed", (-0.62 + 0.56 * i, 0, 1.19), (0.64, 1.06, 1.21 - 0.14 * i), mesh="Sphere")
+
+
+def sign(scene, x, y):
+    """A projecting sign with the brass eclipse used at the gate."""
+    scene.add("oak", (x, y - 0.88, 3.06), (0.16, 1.92, 0.16))
+    scene.beam("timber", (x, y, 2.46), (x, y - 0.72, 3.05), 0.14)
+    for offset in (-1.65, -0.92):
+        scene.add("iron", (x, y + offset, 2.87), (0.063, 0.064, 0.48))
+    scene.add("iron", (x, y - 1.28, 2.27), (0.19, 1.13, 1.18))
+    scene.add("russet", (x, y - 1.28, 2.27), (0.23, 0.96, 1.01))
+    for side in (-1, 1):
+        scene.add(
+            "brass", (x + 0.131 * side, y - 1.28, 2.30), (0.70, 0.70, 0.05), mesh="Cylinder", pitch=90
+        )
+        scene.add(
+            "russet", (x + 0.168 * side, y - 1.28, 2.35), (0.55, 0.55, 0.045), mesh="Cylinder", pitch=90
+        )
+
+
+def cottage_back(scene):
+    # The older cottage is also seen from the well and the chapel.
+    with site(scene, "Cottage", 20, -9):
+        for z in (0.78, 2.89, 3.45):
+            scene.add("oak", (-4, 0, z), (0.21, 6.36, 0.18))
+            scene.add("timber", (0, -3.02, z), (8.36, 0.19, 0.18))
+        for i in range(-2, 3):
+            scene.add("timber", (-4, 1.5 * i, 1.96), (0.25, 0.16, 3.92))
+            scene.add("timber", (2 * i, -3.04, 1.96), (0.17, 0.23, 3.92))
+        scene.add("timber", (-4.07, 0, 4.8), (0.17, 0.18, 2.73))
+        for side in (-1, 1):
+            scene.beam("oak", (-4.04, 0, 5.88), (-4.04, side * 2.68, 3.61), 0.15)
+            scene.beam("oak", (-4.03, side * 1.61, 0.84), (-4.03, side * 2.92, 2.79), 0.14)
+            scene.add("oak", (-4.1, side * 0.74, 1.86), (0.135, 1.27, 1.49))
+            scene.add("amber", (-4.19, side * 0.74, 1.87), (0.074, 1.04, 1.21))
+            scene.add("timber", (-4.24, side * 0.74, 1.97), (0.082, 1.11, 0.079))
+            scene.add("timber", (-4.245, side * 0.74, 1.87), (0.085, 0.071, 1.34))
+            scene.beam("oak", (side * 2.06, -3.06, 0.9), (side * 3.96, -3.06, 2.8), 0.16)
+        barrel(scene, -4.61, -2.02, 1.15)
+        barrel(scene, -4.74, -1.15, 0.89)
+    with site(scene, "Cottage", 20, -9, 180):
+        sign(scene, 1.96, -3.0)
+
+
+def doorsteps(scene):
+    # The last few stones of each short walk disappear into the grass.
+    rng = Random(735)
+    for x, y, yaw, rows in (
+        (19, -4.92, 90, 2),
+        (-5.64, -22.2, 0, 4),
+        (-5.99, -33.2, 0, 5),
+        (5.83, -11.15, 180, 4),
+        (5.91, 43, 180, 4),
+        (-11.1, 5.41, -90, 3),
+    ):
+        with site(scene, "Doorsteps", x, y, yaw):
+            for i in range(rows):
+                for j in (-1, 0, 1):
+                    scene.add(
+                        rng.choice(("rock", "cobble", "silt")),
+                        (0.17 + i * 0.411, j * 0.44, 0.006),
+                        (0.36, 0.384, rng.uniform(0.094, 0.124)),
+                        yaw=rng.uniform(-3, 3),
+                    )
+
+
+def village(scene):
+    cottage_back(scene)
+    doorsteps(scene)
+    with site(scene, "Draper", 14.85, 9.49):
+        house(scene, 6.38, 5.61, tall=True, shop=True)
+    with site(scene, "Bakehouse", 22.15, 18.65):
+        house(scene, 7.5, 5.98, thatch=True)
+    with site(scene, "Inn", -9.6, -22.2, 90):
+        house(scene, 9.4, 6.6, tall=True)
+        sign(scene, -1.94, -3.31)
+    with site(scene, "West yard", -9.5, -33.2, 90):
+        house(scene, 6.8, 5.64, thatch=True)
+    with site(scene, "Riverside", -11.1, 9.0):
+        house(scene, 6.61, 5.05)
+    with site(scene, "Far bank", 9.7, 43, -90):
+        house(scene, 7.85, 5.75, thatch=True)
+    with site(scene, "Well", 7.12, -11.15):
+        well(scene)
+    with site(scene, "Carters yard", 26.62, -6.33, 9):
+        handcart(scene)
+
+    # Low woven hurdles around the inn yard and chapel close.
+    rng = Random(217)
+    with site(scene, "Hurdles", 0, 0):
+        for x, y, count in ((-5, -40, 4), (-5, -18, 4), (4.29, -49, 8), (4.29, -29.8, 5), (30.95, 14.2, 5)):
+            for i in range(count + 1):
+                scene.add("bark", (x, y + 1.25 * i, 0.59), (0.126, 0.115, 1.26), roll=rng.uniform(-5, 5))
+            for row in range(6):
+                for i in range(count):
+                    offset = (-1) ** (row + i) * 0.088
+                    scene.beam(
+                        "oak" if row % 3 else "timber",
+                        (x + offset, y + 1.25 * i, 0.19 + 0.144 * row),
+                        (x - offset, y + 1.25 * (i + 1), 0.21 + 0.144 * row),
+                        0.102,
+                    )

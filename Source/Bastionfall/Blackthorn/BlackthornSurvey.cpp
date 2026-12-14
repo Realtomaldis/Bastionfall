@@ -73,23 +73,17 @@ ABlackthornSurvey::ABlackthornSurvey()
 	Sun = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("ColdSun"));
 	Sun->SetupAttachment(RootComponent);
 	Sun->SetMobility(EComponentMobility::Movable);
-	Sun->SetRelativeRotation(FRotator(-31, 136, 0));
-	Sun->SetLightColor(FLinearColor(.85f, .91f, 1.f));
-	Sun->SetIntensity(9.f);
 	Sun->SetAtmosphereSunLight(true);
 
 	USkyAtmosphereComponent* Sky = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("Sky"));
 	Sky->SetupAttachment(RootComponent);
-	USkyLightComponent* Fill = CreateDefaultSubobject<USkyLightComponent>(TEXT("SkyLight"));
+	Fill = CreateDefaultSubobject<USkyLightComponent>(TEXT("SkyLight"));
 	Fill->SetupAttachment(RootComponent);
 	Fill->SetMobility(EComponentMobility::Movable);
 	Fill->SetRealTimeCaptureEnabled(true);
-	Fill->SetIntensity(1.5f);
 	Mist = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("Mist"));
 	Mist->SetupAttachment(RootComponent);
-	Mist->SetFogDensity(.016f);
-	Mist->SetFogHeightFalloff(.24f);
-	Mist->SetFogInscatteringColor(FLinearColor(.31f, .43f, .56f));
+	ApplyLighting();
 
 	// Fix exposure between bookmarks so looking at a lantern won't change the next comparison.
 	UPostProcessComponent* Grade = CreateDefaultSubobject<UPostProcessComponent>(TEXT("Exposure"));
@@ -122,9 +116,36 @@ ABlackthornSurvey::ABlackthornSurvey()
 	};
 }
 
+void ABlackthornSurvey::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	ApplyLighting();
+}
+
+void ABlackthornSurvey::ApplyLighting()
+{
+	// A lower, colder key leaves the street lamps in charge of the doorways.
+	// Retain sky fill on roofs and a short clear foreground at walking height.
+	Sun->SetRelativeRotation(FRotator(bDuskLighting ? -23 : -31, 136, 0));
+	Sun->SetLightColor(bDuskLighting ? FLinearColor(.54f, .72f, 1.f) : FLinearColor(.85f, .91f, 1.f));
+	Fill->SetIntensity(bDuskLighting ? 2.1f : 1.5f);
+	Mist->SetStartDistance(bDuskLighting ? 440.f : 0.f);
+	Mist->SetFogHeightFalloff(bDuskLighting ? .42f : .24f);
+	Mist->SetFogInscatteringColor(bDuskLighting ? FLinearColor(.061f, .105f, .17f)
+		: FLinearColor(.31f, .43f, .56f));
+	BlendWeather();
+}
+
+void ABlackthornSurvey::BlendWeather()
+{
+	Sun->SetIntensity(bDuskLighting ? FMath::Lerp(3.6f, 1.95f, Wetness) : FMath::Lerp(9.f, 2.9f, Wetness));
+	Mist->SetFogDensity(bDuskLighting ? FMath::Lerp(.036f, .061f, Wetness) : FMath::Lerp(.016f, .043f, Wetness));
+}
+
 void ABlackthornSurvey::BeginPlay()
 {
 	Super::BeginPlay();
+	ApplyLighting();
 	TMap<UMaterialInterface*, UMaterialInstanceDynamic*> SharedMaterials;
 	for (TActorIterator<ABlackthornBatch> It(GetWorld()); It; ++It)
 	{
@@ -335,8 +356,7 @@ void ABlackthornSurvey::UpdateWeather(float DeltaSeconds)
 	if (Wetness != Target)
 	{
 		Wetness = FMath::FInterpConstantTo(Wetness, Target, DeltaSeconds, 1.f / FMath::Max(.1f, TransitionSeconds));
-		Sun->SetIntensity(FMath::Lerp(9.f, 2.9f, Wetness));
-		Mist->SetFogDensity(FMath::Lerp(.016f, .043f, Wetness));
+		BlendWeather();
 		for (UMaterialInstanceDynamic* Surface : WetSurfaces)
 		{
 			Surface->SetScalarParameterValue(TEXT("Wetness"), Wetness);

@@ -16,6 +16,7 @@ class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UStaticMesh;
+class USkyLightComponent;
 
 /** A movable editing unit, e.g. the slate on the cottage. Instances are saved in the level. */
 UCLASS()
@@ -48,11 +49,16 @@ class BASTIONFALL_API ABlackthornSurvey : public AActor
 
 public:
 	ABlackthornSurvey();
+	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Survey")
 	FVector NorthView;
+
+	/** Opt in per level. Earlier saves keep their daylight setup. */
+	UPROPERTY(EditAnywhere, Category="Survey")
+	bool bDuskLighting = false;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Survey")
 	FVector GateView;
@@ -89,6 +95,8 @@ private:
 	void ZoomIn();
 	void ZoomOut();
 	void PositionCamera();
+	void ApplyLighting();
+	void BlendWeather();
 	void UpdateWeather(float DeltaSeconds);
 
 	UPROPERTY(VisibleAnywhere, Category="Survey")
@@ -96,6 +104,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category="Survey")
 	TObjectPtr<UDirectionalLightComponent> Sun;
+
+	UPROPERTY(VisibleAnywhere, Category="Survey")
+	TObjectPtr<USkyLightComponent> Fill;
 
 	UPROPERTY(VisibleAnywhere, Category="Survey")
 	TObjectPtr<UExponentialHeightFogComponent> Mist;

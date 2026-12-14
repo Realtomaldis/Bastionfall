@@ -6,16 +6,18 @@ from dataclasses import dataclass
 from math import atan2, cos, degrees, hypot, pi, sin
 from random import Random
 
+from village import village
+
 # sRGB, dry roughness. Metalwork, roofs and soil get different wet responses.
 SURFACES = {
-    "turf": ("46533d", 0.93),
-    "moss": ("79804c", 0.95),
+    "turf": ("465241", 0.93),
+    "moss": ("616c48", 0.95),
     "rush": ("988451", 0.94),
     "fern": ("384638", 0.92),
     "pine": ("233831", 0.92),
     "fir": ("324d43", 0.91),
     "shale": ("465158", 0.84),
-    "stone": ("747975", 0.82),
+    "stone": ("74757a", 0.82),
     "ash": ("8b8b7e", 0.85),
     "mortar": ("45474a", 0.91),
     "roof": ("303e4b", 0.63),
@@ -23,22 +25,30 @@ SURFACES = {
     "timber": ("50392b", 0.82),
     "oak": ("79553a", 0.8),
     "bark": ("382e2c", 0.88),
-    "plaster": ("bdab87", 0.87),
+    "plaster": ("bda37e", 0.87),
     "clay": ("88684e", 0.92),
-    "earth": ("846b51", 0.95),
-    "rut": ("473c35", 0.76),
-    "grit": ("a18a6b", 0.86),
+    "earth": ("806550", 0.94),
+    "rut": ("574439", 0.76),
+    "grit": ("988775", 0.86),
     "rock": ("625e55", 0.85),
     "iron": ("191f25", 0.46),
     "brass": ("dfbe81", 0.38),
     "banner": ("963e34", 0.9),
     "river": ("315662", 0.21),
-    "foam": ("8fafad", 0.34),
+    "foam": ("587b80", 0.42),
     "deep": ("203f50", 0.18),
-    "fire": ("ffad50", 0.38),
-    "glass": ("fca44c", 0.45),
+    "fire": ("ffa04f", 0.38),
+    "glass": ("ff9b45", 0.45),
     "rain": ("93b5c6", 0.45),
     "chalk": ("cdc3aa", 0.86),
+    "cobble": ("706a63", 0.79),
+    "silt": ("65543f", 0.91),
+    "lichen": ("585c48", 0.92),
+    "limewash": ("a29378", 0.9),
+    "russet": ("744337", 0.84),
+    "reed": ("8a6742", 0.94),
+    "canvas": ("c9ad81", 0.96),
+    "amber": ("e88536", 0.58),
     "ridge": ("374651", 0.94),
 }
 
@@ -106,12 +116,12 @@ class Hollow:
         for left, right in ((-78, RIVER[0]), (RIVER[1], 78)):
             self.add("turf", (0, (left + right) / 2, -1), (156, right - left, 2), solid=True)
         self.add("river", (0, 29, -0.44), (156, 10, 0.2), solid=True)
-        self.add("deep", (0, 29, -0.337), (156, 5.8, 0.01))
+        self.add("deep", (0, 29, -0.345), (156, 5.8, 0.067))
         for _ in range(240):
             self.add(
                 "foam",
-                (self.rng.uniform(-69, 69), self.rng.uniform(24.3, 33.7), -0.320),
-                (self.rng.uniform(0.2, 1.6), 0.047, 0.012),
+                (self.rng.uniform(-69, 69), self.rng.uniform(24.3, 33.7), -0.288),
+                (self.rng.uniform(0.12, 0.64), 0.042, 0.018),
                 yaw=self.rng.uniform(-8, 8),
             )
         for y in (23.9, 34.1):
@@ -142,7 +152,28 @@ class Hollow:
                 x = -20 - 2.6 * i
                 h = min(RISE, (-x - 18) * 0.1)
                 self.add(
-                    "shale", (x, s * 6.4, h / 2), (3.6, 2.6, h + 1.3), yaw=x * 4, roll=12 * s, solid=True
+                    "shale",
+                    (x, s * 6.4, h / 2),
+                    (3.59, 2.52, h + 1.25),
+                    yaw=8 * sin(x),
+                    roll=s * (9 + 6 * cos(i)),
+                    pitch=11 * cos(2 * i),
+                    solid=True,
+                )
+                self.add(
+                    "lichen",
+                    (x + sin(x), s * 7.35, h * 0.19),
+                    (5.6, 4.92, h * 1.35 + 1.1),
+                    mesh="Sphere",
+                    pitch=9 * sin(x),
+                )
+                self.add(
+                    "rock",
+                    (x + 0.33, s * 5.1, h + 0.12),
+                    (2.53, 1.74, 0.76 + 0.42 * cos(x)),
+                    mesh="Sphere",
+                    roll=s * 12,
+                    yaw=27 * i,
                 )
             for x in (-55, -39, -23):
                 self.add("ash", (x, s * 4.35, (-x - 18) * 0.1 + 0.49), (0.43, 0.43, 1.1), solid=True)
@@ -154,57 +185,100 @@ class Hollow:
                 for j in (-b, b):
                     self.add("chalk", (x + i, y + j, 0.075), (0.28, 0.28, 0.18), yaw=9)
 
+    def paving(self):
+        # Keep the exposed faces in separate courses. At low camera angles even a
+        # few overlapping coplanar centimetres can sparkle as the camera moves.
+        rng = Random(730)
+        self.group = "Threshold"
+        for i in range(11):
+            self.add(
+                rng.choice(("stone", "rock", "cobble")),
+                (0.99 + i * 0.79, 0, 0.021),
+                (0.73, 3.47, 0.113),
+                yaw=rng.uniform(-0.45, 0.45),
+            )
+
+        self.group = "Setts"
+        # Stagger joints across the lane, preserving a corridor for each wheel.
+        # Each sett fits inside its own cell, including its small rotation.
+        for i in range(118):
+            x = 9.68 + i * 0.48
+            track = 0.095 * sin(0.39 * x)
+            for lo, hi in ((-2.79, -1.39 + track), (-0.78 + track, 0.78 + track), (1.39 + track, 2.79)):
+                count = 3 + (i % 2)
+                step = (hi - lo) / count
+                for j in range(count):
+                    if x > 14 and rng.random() < 0.48 + 0.25 * cos(x * 0.54):
+                        continue
+                    y = lo + step * (j + 0.5)
+                    # The lowest exposed face stands over 3 cm above the roadbed.
+                    self.add(
+                        rng.choice(("rock", "cobble", "clay", "rock", "grit", "cobble")),
+                        (x, y, 0.016),
+                        (
+                            rng.uniform(0.387, 0.428),
+                            step - rng.uniform(0.05, 0.082),
+                            rng.uniform(0.086, 0.112),
+                        ),
+                        yaw=rng.uniform(-2.3, 2.3),
+                    )
+
+        self.group = "Cart tracks"
+        for side in (-1, 1):
+            for i in range(39):
+                x = 10.15 + 1.45 * i
+                self.add(
+                    "rut",
+                    (x, 1.085 * side + 0.095 * sin(0.39 * x), 0.01),
+                    (1.392, rng.uniform(0.27, 0.385), 0.068),
+                    yaw=2.1 * cos(0.39 * x),
+                )
+        self.group = "Verge stones"
+        for side in (-1, 1):
+            for i in range(170):
+                x = 7.2 + 0.345 * i
+                if rng.random() < 0.25:
+                    continue
+                self.add(
+                    rng.choice(("rock", "grit", "clay")),
+                    (x, side * rng.uniform(3.06, 3.72), 0.025),
+                    (rng.uniform(0.13, 0.225), rng.uniform(0.10, 0.18), rng.uniform(0.087, 0.15)),
+                    mesh="Sphere",
+                    yaw=rng.uniform(0, 180),
+                )
+
     def roads(self):
         self.group = "Roads"
         for lo, hi in ((-SPAN, -3.5), (3.5, 24), (34, SPAN)):
-            self.add("earth", (0, (lo + hi) / 2, 0.011), (6.6, hi - lo, 0.022))
-        self.add("earth", (-5.5, 0, 0.014), (25, 7, 0.028))
-        self.add("earth", (36.5, 0, 0.01), (59, 6.9, 0.02))
+            self.add("earth", (0, (lo + hi) / 2, -0.015), (6.6, hi - lo, 0.08))
+        self.add("earth", (24, 0, -0.015), (84, 7, 0.08))
+
+        # Broken earth shoulders, including the lanes either side of the river.
+        self.group = "Road shoulders"
+        rng = Random(129)
+        for side in (-1, 1):
+            for i in range(55):
+                x = -17.22 + i * 1.51
+                self.add(
+                    rng.choice(("silt", "earth", "silt")),
+                    (x, side * 3.48, -0.012),
+                    (1.40, rng.uniform(0.39, 0.81), 0.11),
+                    yaw=rng.uniform(-4, 4),
+                )
+            for i in range(-43, 44):
+                y = i * 1.5
+                if abs(y) < 5 or 23 < y < 35:
+                    continue
+                self.add(
+                    "silt",
+                    (side * 3.28, y, -0.012),
+                    (rng.uniform(0.37, 0.76), 1.4, 0.11),
+                    yaw=rng.uniform(-4, 4),
+                )
+
+        self.paving()
         self.group = "North Road"
-        # Exposed paving, two worn wheel lines and a broken gravel shoulder.
-        rng = self.rng
-        for s in (-1, 1):
-            for i in range(40):
-                x = 7.65 + i * 1.48
-                self.add(
-                    "rut",
-                    (x, s * 1.04 + 0.15 * sin(x * 0.42), 0.024),
-                    (1.62, rng.uniform(0.22, 0.41), 0.014),
-                    yaw=3.5 * cos(x * 0.42),
-                )
-                self.add(
-                    rng.choice(["clay", "earth", "rock"]),
-                    (x, s * 3.41, 0.009),
-                    (1.84, rng.uniform(0.27, 0.95), 0.047),
-                    yaw=rng.uniform(-9, 9),
-                )
-            for _ in range(240):
-                x = rng.uniform(7, 65)
-                y = s * rng.uniform(2.95, 3.89)
-                if 19 < x < 31:
-                    y = min(y, 3.74)
-                self.add(
-                    rng.choice(["grit", "rock", "rut"]),
-                    (x, y, 0.035),
-                    (rng.uniform(0.09, 0.38), rng.uniform(0.05, 0.21), rng.uniform(0.03, 0.12)),
-                    yaw=rng.uniform(0, 180),
-                    roll=7,
-                )
-        for i in range(126):
-            x = 7.25 + i * 0.45
-            for j in range(-5, 6):
-                if x > 12 and rng.random() < 0.58 + 0.25 * cos(x * 0.54):
-                    continue
-                y = j * 0.5 + (0.22 if i % 2 else 0)
-                if x > 12 and 0.82 < abs(y) < 1.3:
-                    continue
-                self.add(
-                    rng.choice(["rock", "earth", "clay", "rock", "grit"]),
-                    (x, y, rng.uniform(0.023, 0.035)),
-                    (0.4, 0.45, 0.045),
-                    yaw=rng.uniform(-6, 6),
-                    roll=1,
-                )
+
         for x, y in ((13, 3.9), (33, -3.95), (48, 4.15)):
             side = 1 if y > 0 else -1
             self.add("timber", (x, y, 1.63), (0.22, 0.22, 3.3), solid=True)
@@ -221,22 +295,37 @@ class Hollow:
             for i in range(6):
                 self.add("timber", (x + s * (w / 2 - 0.09), 24 + i * 2, 0.04), (0.24, 0.28, 2.3))
                 self.add("iron", (x + s * (w / 2 - 0.09), 24 + i * 2, 1), (0.265, 0.29, 0.12))
-            self.add("oak", (x + s * (w / 2 - 0.09), 29, 0.87), (0.18, 10.48, 0.17))
-            self.add("timber", (x + s * (w / 2 - 0.09), 29, 0.43), (0.21, 10.45, 1.05), solid=True)
+            self.add("oak", (x + s * (w / 2 - 0.09), 29, 0.87), (0.18, 10.48, 0.17), solid=True)
+            self.add("timber", (x + s * (w / 2 - 0.09), 29, 0.42), (0.15, 10.43, 0.16), solid=True)
+            for i in range(5):
+                u = x + s * (w / 2 - 0.09)
+                v = 24 + i * 2
+                self.beam("timber", (u, v, 0.4), (u, v + 2, 0.87), 0.11)
+                self.beam("oak", (u + 0.06 * s, v, 0.87), (u + 0.06 * s, v + 2, 0.4), 0.10)
 
-    def gable(self, x, y, eave, length, width, height):
+    def gable(self, x, y, eave, length, width, height, thatch=False):
         slope = degrees(atan2(height, width / 2))
         run = hypot(height, width / 2)
         for s in (-1, 1):
-            self.add("roof", (x, y + s * width / 4, eave + height / 2), (length, run, 0.21), roll=s * slope)
+            self.add(
+                "silt" if thatch else "roof",
+                (x, y + s * width / 4, eave + height / 2),
+                (length, run, 0.21),
+                roll=s * slope,
+            )
+            # Split the roof into overlapping courses with staggered vertical seams.
             for i in range(10):
                 f = (i + 0.5) / 10
-                self.add(
-                    "slate" if i % 3 else "roof",
-                    (x, y + s * width * f / 2, eave + height * (1 - f) + 0.112),
-                    (length, run / 10 + 0.045, 0.092),
-                    roll=s * (slope + 5),
-                )
+                count = round(length / 1.09) + i % 2
+                for j in range(count):
+                    tile = x - length / 2 + length * (j + 0.5) / count
+                    finish = "reed" if thatch else ("slate" if (i * 3 + j * 5) % 7 < 3 else "roof")
+                    self.add(
+                        finish,
+                        (tile, y + s * width * f / 2, eave + height * (1 - f) + 0.155),
+                        (length / count - 0.015, run / 10 + 0.023, 0.095),
+                        roll=s * (slope + 7),
+                    )
             for side in (-1, 1):
                 self.add(
                     "timber",
@@ -389,14 +478,82 @@ class Hollow:
         self.add("ash", (0.39, 0, 4.12), (0.41, 2.71, 0.22))
         self.add("brass", (-3.05, 0, 23.72), (0.19, 0.19, 2.6), mesh="Cylinder")
         self.add("banner", (-3.05, 1.82, 24.17), (0.06, 3.55, 1.18), pitch=4, roll=9)
-        for i in range(12):
-            self.add(
-                "rock" if i % 2 else "stone", (8.9 - i * 0.81, 0, 0.042), (0.77, 3.49, 0.083), yaw=i % 3 - 1
-            )
         for x in (-5, 4):
             for s in (-1, 1):
                 self.add("timber", (x, s * 3.87, 0.94), (0.23, 0.23, 1.88))
                 self.lantern(x, s * 3.87, 2.03, 3.6)
+
+        self.ramparts()
+
+    def ramparts(self):
+        rng = Random(303)
+        for s in (-1, 1):
+            # Stagger block joints and darken the courses beside the damp ground.
+            for row in range(8):
+                count = 11 + row % 2
+                for i in range(count):
+                    x = -5.48 + (i + 0.5) * 10.72 / count
+                    stone = rng.choice(
+                        ("lichen", "shale", "stone")
+                        if row < 2
+                        else ("ash", "stone", "stone", "stone", "shale")
+                    )
+                    self.add(
+                        stone,
+                        (x, s * 7.64, 0.25 + row * 0.49),
+                        (10.72 / count - 0.035, rng.uniform(0.14, 0.23), 0.46),
+                    )
+            for x in (-3.14, 0, 3.14):
+                self.add("mortar", (x, 7.80 * s, 1.75), (0.62, 0.49, 3.51))
+                self.add("ash", (x, 7.82 * s, 3.58), (0.8, 0.66, 0.29))
+                self.add("shale", (x, 7.89 * s, 0.52), (0.86, 0.72, 1.04))
+            for x in (-1.58, 1.58):
+                self.add("iron", (x, s * 7.79, 2.57), (0.15, 0.082, 1.16))
+                self.add("ash", (x, s * 7.8, 3.25), (0.56, 0.14, 0.21))
+            # A lantern on each return makes the lane ends legible in mist.
+            self.add("oak", (0, s * 8.14, 3.43), (0.18, 1.24, 0.19))
+            self.lantern(0, s * 8.56, 2.95, 4.4)
+            self.add("banner", (-6.87, s * 3.55, 2.67), (0.1, 1.1, 2.56))
+            self.add("brass", (-6.96, s * 3.55, 2.94), (0.07, 0.5, 0.5), roll=45)
+            self.add("banner", (-7.01, s * 3.55, 2.94), (0.07, 0.3, 0.3), roll=45)
+        self.add("oak", (-6.97, 0, 4.14), (0.71, 9.27, 0.32))
+
+    def porch(self):
+        # Bell chapel. Recessed planks and a small lit quatrefoil above the door.
+        for i in range(11):
+            self.add("oak" if i % 3 else "timber", (4.15, -35.06 + i * 0.212, 1.66), (0.17, 0.197, 3.32))
+        for z in (0.78, 2.51):
+            self.add("iron", (4, -34, z), (0.15, 2.29, 0.137))
+        self.add("iron", (3.99, -34, 1.72), (0.15, 0.103, 3.42))
+        for side in (-1, 1):
+            y = -34 + 1.48 * side
+            for j in range(8):
+                self.add("ash" if j % 3 else "stone", (4.17, y, 0.234 + j * 0.465), (0.64, 0.46, 0.442))
+            self.beam("ash", (4.03, y, 3.65), (4.03, -34, 4.52), 0.35)
+            self.lantern(3.68, y, 2.4, 4.07)
+            self.add(
+                "amber", (3.815, -34 + 0.4 * side, 5.96), (0.61, 0.61, 0.12), mesh="Cylinder", pitch=90
+            )
+            self.add(
+                "amber", (3.815, -34, 5.96 + 0.4 * side), (0.61, 0.61, 0.12), mesh="Cylinder", pitch=90
+            )
+            for x in (5, 7.5, 10, 12.5, 15):
+                self.add("shale", (x, -34 + side * 3.12, 0.49), (0.74, 1.05, 1.0))
+        self.add("brass", (3.73, -34, 5.96), (0.11, 0.33, 0.33), roll=45)
+        self.add("shale", (3.80, -34, 0.079), (1.38, 3.28, 0.16))
+        self.add("timber", (14, -35.83, 12.17), (0.25, 2.88, 0.23))
+        self.add("brass", (14, -35.83, 10.89), (1.25, 1.25, 0.16), mesh="Cylinder")
+        self.add("iron", (14, -35.83, 10.74), (0.21, 0.21, 0.27), mesh="Sphere")
+        for i in range(4):
+            x = 6.23 + i * 2.5
+            self.add("iron", (x, -30.75, 3.14), (0.43, 0.076, 0.092))
+            if i < 3:
+                self.add("ash", (x - 1.23, -37.09, 2.45), (0.49, 0.61, 4.91))
+                self.add("iron", (x, -37.07, 3.06), (0.77, 0.19, 2.86))
+                self.add("amber", (x, -37.18, 3.10), (0.38, 0.09, 2.48))
+                self.add("iron", (x, -37.25, 3.14), (0.43, 0.076, 0.092))
+        for y in (-31, -37):
+            self.add("mortar", (10, y, 0.41), (11.08, 0.47, 0.8))
 
     def spire(self, x, y, radius, h, top):
         d = radius * 2
@@ -459,6 +616,7 @@ class Hollow:
             self.add("ash", (14, y, 11.14), (2, 0.59, 2.55))
         self.add("shale", (14, -35.83, 12.61), (2.21, 3.43, 0.49))
         self.add("brass", (14, -35.83, 11.65), (1.12, 1.12, 1.5), mesh="Cone")
+        self.porch()
         self.group = "Graveyard"
         for x in (7, 10, 13, 16):
             for y in (-41, -44, -47):
@@ -502,6 +660,26 @@ class Hollow:
                     roll=rng.uniform(-5, 5),
                     pitch=rng.uniform(-6, 6),
                 )
+            # Tilt the outer boughs down independently to break up the cone outlines.
+            # A separate seed preserves tree positions and open sightlines.
+            branches = Random(round((x + 79) * 301 + y))
+            for k in range(3):
+                for j in range(6 - k):
+                    angle = j * 2 * pi / (6 - k) + k * 2 + h
+                    radius = h * (0.154 - 0.026 * k) * branches.uniform(0.81, 1.12)
+                    d = h * (0.165 - k * 0.017)
+                    self.add(
+                        "fir" if (k + j) % 3 == 0 else "pine",
+                        (
+                            x + radius * cos(angle),
+                            y + radius * sin(angle),
+                            h * (0.346 + 0.118 * k) + branches.uniform(-0.35, 0.35),
+                        ),
+                        (d * 0.84, d, h * (0.255 - k * 0.026)),
+                        mesh="Cone",
+                        pitch=35,
+                        yaw=degrees(angle),
+                    )
             for i in range(9):
                 a = i * 2.4
                 self.beam(
@@ -520,13 +698,23 @@ class Hollow:
             h = rng.uniform(17, 48)
             self.add(
                 "ridge",
-                (r * cos(a), r * sin(a), h * 0.18),
-                (rng.uniform(32, 60), rng.uniform(30, 58), h * 1.7),
+                ((r + 15) * cos(a), (r + 15) * sin(a), -2),
+                (rng.uniform(39, 65), rng.uniform(46, 84), h * 1.65),
                 pitch=rng.uniform(-24, 24),
                 roll=8,
                 yaw=i * 17,
-                mesh="Cone",
+                mesh="Sphere",
             )
+            for j in range(3):
+                self.add(
+                    "ridge",
+                    ((r + 15) * cos(a) + j * 4, (r + 15) * sin(a) - j * 5, h * 0.24),
+                    (13 + j * 5, 18 + j * 4, h * (1.25 - 0.11 * j)),
+                    pitch=18 + j * 4,
+                    roll=9,
+                    yaw=61 * i,
+                    mesh="Sphere",
+                )
         # Rounded outcrops soften the sharp ridgeline and enclose the walking area.
         rim = Random(17)
         for side in (-1, 1):
@@ -538,12 +726,14 @@ class Hollow:
                     self.add("ridge", (x * 1.21, y * 1.21, 0), (26, 25, h * 2.7), mesh="Sphere")
                     for j in range(2):
                         u, v = rim.uniform(-4, 4), rim.uniform(-4, 4)
-                        height = rim.uniform(11, 24)
+                        height = rim.uniform(9, 20)
                         for k in range(3):
                             self.add(
                                 "pine" if k != 1 else "fir",
                                 (x + u, y + v, height * (0.4 + 0.16 * k)),
-                                (7 - k, 7 - k, height * 0.55),
+                                (8 - 1.7 * k, 8 - 1.7 * k, height * 0.48),
+                                pitch=4 * sin(height),
+                                roll=5 * cos(height),
                                 mesh="Cone",
                             )
         self.group = "Forest"
@@ -564,9 +754,9 @@ class Hollow:
                 trees.append((x, y))
         self.group = "North Verge"
         for x, y in [
-            (10, 15),
-            (13, -14),
-            (15.25, 12),
+            (9.8, 18),
+            (18.7, -20.6),
+            (14.25, 20.05),
             (29, -13),
             (32, -16),
             (35, 8),
@@ -583,21 +773,21 @@ class Hollow:
         for _ in range(161):
             x = rng.uniform(9, 63)
             y = rng.choice((-1, 1)) * rng.uniform(4.6, 17)
-            if (14 < x < 26 and -14 < y < -4) or (18 < x < 32 and 3 < y < 14):
+            if (14 < x < 30 and -14 < y < -4) or (10 < x < 32 and 3 < y < 16):
                 continue
             for j in range(rng.randrange(2, 6)):
                 self.add(
                     rng.choice(["fern", "moss", "rock", "fir"]),
                     (x + rng.uniform(-0.7, 0.7), y, 0.27),
                     (rng.uniform(0.55, 1.63), rng.uniform(0.7, 1.24), rng.uniform(0.49, 1.2)),
-                    mesh="Sphere" if j == 0 else "Cube",
+                    mesh="Sphere" if j < 3 else "Cube",
                     roll=28,
                     yaw=rng.randrange(180),
                 )
         for _ in range(360):
             x = rng.uniform(8.6, 64)
             y = rng.choice((-1, 1)) * rng.uniform(3.77, 5.15)
-            if (19 < x < 31 and y > 0) or (15 < x < 25 and y < 0):
+            if (10 < x < 31 and y > 0) or (15 < x < 31 and y < 0):
                 continue
             for _ in range(7):
                 h = rng.uniform(0.12, 0.46)
@@ -631,5 +821,6 @@ class Hollow:
         self.keep()
         self.cottage()
         self.chapel()
+        village(self)
         self.woods()
         return self

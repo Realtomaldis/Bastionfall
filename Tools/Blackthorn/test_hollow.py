@@ -104,6 +104,57 @@ class LayoutTest(unittest.TestCase):
                 gap_y = max(0, min(y0, y1) - y - dy, y - max(y0, y1) - dy)
                 self.assertGreaterEqual(hypot(gap_x, gap_y), 0.42, f"{(x0, y0)} to {(x1, y1)} meets {p}")
 
+    def test_paving_clearance(self):
+        # Identical or nearly flush tops sharing screen pixels can alternate
+        # under camera motion. Sweep in X, including the joints at the gate.
+        groups = {
+            "Roads",
+            "Cart tracks",
+            "Road shoulders",
+            "Verge stones",
+            "Setts",
+            "Threshold",
+            "Doorsteps",
+        }
+        paving = [(p, bounds) for p, bounds in self.bounds if p.group in groups]
+        self.assertEqual({p.group for p, _ in paving}, groups)
+        active = []
+        for p, (dx, dy, dz) in sorted(paving, key=lambda item: item[0].centre[0] - item[1][0]):
+            x, y, z = p.centre
+            active = [prior for prior in active if prior[0] > x - dx + 1e-6]
+            for _, other, half_width, top in active:
+                if abs(other.centre[1] - y) < dy + half_width - 1e-6:
+                    self.assertGreaterEqual(abs(z + dz - top), 0.012, f"Near-flush faces: {other} and {p}")
+            active.append((x + dx, p, dy, z + dz))
+
+    def test_setts_stay_above_roadbed(self):
+        road_top = max(p.centre[2] + dz for p, (_, _, dz) in self.bounds if p.group == "Roads")
+        for p, (_, _, dz) in self.bounds:
+            if p.group in {"Setts", "Threshold"}:
+                self.assertGreater(p.centre[2] + dz - road_top, 0.03)
+                self.assertFalse(p.solid, "Paving should not jolt the walking camera")
+
+    def test_village_clearances(self):
+        buildings = [
+            (p, extents) for p, extents in self.bounds if p.solid and p.surface in {"plaster", "limewash"}
+        ]
+        trunks = [(p, extents) for p, extents in self.bounds if p.solid and p.surface == "bark"]
+        self.assertGreaterEqual(len(buildings), 7)
+        for i, (p, (dx, dy, _)) in enumerate(buildings):
+            for other, (ox, oy, _) in buildings[:i] + trunks:
+                gap_x = abs(p.centre[0] - other.centre[0]) - dx - ox
+                gap_y = abs(p.centre[1] - other.centre[1]) - dy - oy
+                self.assertGreater(max(gap_x, gap_y), 1.0, f"Obstructed eaves: {p} near {other}")
+        hurdles = [(p, extents) for p, extents in self.bounds if p.group == "Hurdles"]
+        for p, (dx, dy, _) in self.bounds:
+            if p.group == "Doorsteps":
+                for rail, (ox, oy, _) in hurdles:
+                    self.assertTrue(
+                        abs(rail.centre[0] - p.centre[0]) > dx + ox
+                        or abs(rail.centre[1] - p.centre[1]) > dy + oy,
+                        "Blocked doorway",
+                    )
+
     def test_bridge_support(self):
         for group, x in (("East Bridge", 0), ("Footbridge", 27)):
             decks = [p for p in self.stage.parts if p.group == group and p.solid and p.centre[0] == x]

@@ -4,6 +4,12 @@
 
 The walk starts on the north road facing the Bastion. Look for a tall central spire between two gate towers, a lamp beside a timber cottage on the right and a clearing on the left. This pass tests scale, sightlines, camera movement and light in the rain. The game still uses the template character. Siege rules, placing structures and Binding belong to M2.
 
+## Dusk village
+
+The updated level adds a draper and striped awning opposite the cottage, a bakehouse by the river, the inn and its yard near the chapel, and two riverside homes. Look for the well, the handcart and the eclipse signs. Slate courses, thatched roofs, shutters and chimney pots give each building a purpose while preserving the simple rooflines from overhead.
+
+The launcher now defaults to `Content/BlackthornHollow_Dusk`. If you already have the earlier daylight version, close the editor, check that you are on `m1/blackthorn-hollow`, run `git pull --ff-only` and continue at step 2. Both maps have the same tab name. The striped awning on the left of the north road identifies the new one. To compare the same geometry under different lighting, toggle **Dusk Lighting** on **Blackthorn Survey** in the editor before playing.
+
 ## Open the level
 
 1. Use the M0 Windows checkout with Unreal Engine 5.9.0, the C++ toolchain and Git LFS. Close Unreal Editor. If the checkout is still on the M0 branch, run the following from PowerShell. Review any changes before switching. Leave your local Visual Studio files alone.
@@ -31,9 +37,9 @@ The walk starts on the north road facing the Bastion. Look for a tall central sp
 
 ### Repeat or recover
 
-- The launcher reuses an existing level. The normal project startup map remains Third Person. Open the saved map again through the launcher or the Content Browser under `Content/BlackthornHollow`.
-- The generator leaves occupied folders untouched. To test a revised generator or recover from a partial run, append `-Folder BlackthornHollow_B` to the launcher command. Use an unused suffix. Keep existing work until the new version is reviewed.
-- If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow.pending` means the first run did not confirm success. A partially written map may exist.
+- The launcher reuses an existing level. The normal project startup map remains Third Person. Open the saved map again through the launcher or the Content Browser under `Content/BlackthornHollow_Dusk`. To open an existing daylight copy append `-Folder BlackthornHollow` to the launcher command.
+- The generator leaves occupied folders untouched. To test a revised generator or recover from a partial run, append `-Folder BlackthornHollow_Dusk2` to the launcher command. Use an unused suffix. Keep existing work until the new version is reviewed.
+- If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow_Dusk.pending` means the first run did not confirm success. A partially written map may exist.
 - The generated map and materials are local Unreal assets. Review them in the editor before adding them to Git. Keep the chosen map and its Materials folder together under Git LFS. Leave alternate drafts, logs and build output out of the commit.
 
 ## Controls
@@ -53,13 +59,14 @@ The markers are non-colliding scale references. Review keys and transition time 
 ## Windows review still needed
 
 - [ ] Build and reopen the generated map. Stop and play twice. Check movement, the view height and the return from each bookmark. Confirm that reopening the project normally still allows the M0 map to run.
-- [ ] With the guide hidden, pick out the entrance, the road and an open plot. Rotate all the way round at the widest zoom. Check the west chapel and graveyard, both eastern crossings and the southern rise. These remain blockouts. Check all four plots at close range.
+- [ ] With the guide hidden, pick out the entrance, the road and an open plot. Rotate all the way round at the widest zoom. Check the west chapel and graveyard, both eastern crossings and the southern rise. The southern ridge and outer paths still use simplified geometry. Check all four plots at close range.
 - [ ] Press **N**, **G** and **Home** in turn. At each position capture clear and wet frames at the same 16:9 resolution. Wait for the transition to settle. Repeat on Medium and High. Compare lantern exposure, the roofline, surface reflections, sightlines and any near-camera clipping.
+- [ ] Look slightly down the north road, sidestep and turn slowly across the wheel tracks, stones, verges and gate threshold. Repeat in rain, then pan from above. Watch for flashing or crawling edges. If it persists, record a few seconds with the location and weather. The source test checks for overlapping surfaces within 12 mm of each other. It cannot rule out unstable shadows, reflections or temporal anti-aliasing.
 - [ ] Record a continuous walk from spawn along the verge, past the cottage and through the arch. Repeat in rain. Walk across both decks and the raised road. Use **V** to compare scale. The finished Footman model is still pending.
 - [ ] Once shaders have settled, open the console and run `stat unit`. Record frame, game, draw and GPU milliseconds on a repeatable stretch, including resolution, preset, CPU, GPU and whether VSync or a frame cap was active. Record editor and packaged measurements separately. Optional captures with `csvprofile start` and `csvprofile stop` go to `Saved/Profiling/CSV`.
 
 ## Source and asset origin
 
-[Layout](../Tools/Blackthorn/hollow.py) uses metres, with north along +X and east along +Y. The [editor script](../Tools/Blackthorn/generate.py) converts dimensions to centimetres. The [survey actor](../Source/Bastionfall/Blackthorn/BlackthornSurvey.cpp) handles the cameras, inspection controls and weather in this map. The [source tests](../Tools/Blackthorn/test_hollow.py) check bounds and projections independently of Unreal physics.
+[Layout](../Tools/Blackthorn/hollow.py) uses metres, with north along +X and east along +Y. The [village buildings](../Tools/Blackthorn/village.py) are assembled in local coordinates and rotated into place. The [editor script](../Tools/Blackthorn/generate.py) converts dimensions to centimetres. The [survey actor](../Source/Bastionfall/Blackthorn/BlackthornSurvey.cpp) handles the cameras, inspection controls and weather in this map. The [source tests](../Tools/Blackthorn/test_hollow.py) check bounds and projections independently of Unreal physics.
 
 The layout, structures, foliage arrangements, material graph and colour palette were authored for Bastionfall. The four primitive meshes reference Unreal Engine's built-in BasicShapes. Movement and the pawn come from the project's existing Epic Third Person template. Use those references under the project's Unreal Engine licence. No externally sourced art or additional attribution was introduced.

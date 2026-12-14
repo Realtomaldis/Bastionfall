@@ -26,6 +26,10 @@ ASSETS = ue.get_editor_subsystem(ue.EditorAssetSubsystem)
 WET = {
     "earth",
     "rut",
+    "cobble",
+    "silt",
+    "lichen",
+    "russet",
     "grit",
     "clay",
     "stone",
@@ -40,7 +44,7 @@ WET = {
     "bark",
     "iron",
 }
-GLOW = {"fire": 6.0, "glass": 2.2, "rain": 0.35}
+GLOW = {"fire": 3.8, "glass": 1.52, "amber": 0.68, "rain": 0.26}
 
 
 def save(asset):
@@ -72,18 +76,48 @@ def make_master(path):
 
     tint = node(
         ue.MaterialExpressionVectorParameter,
-        -900,
-        -440,
+        -1650,
+        -660,
         parameter_name="Tint",
         default_value=ue.LinearColor(1, 1, 1, 1),
     )
-    dark = node(ue.MaterialExpressionMultiply, -560, -340, const_b=0.64)
+    # Coarse world-space mottling stays the same size across a paving stone and
+    # a whole bank. Limit the octaves to avoid high-frequency shimmer at distance.
+    noise = node(
+        ue.MaterialExpressionNoise, -2050, -520, scale=0.016, levels=3, output_min=0.6, output_max=1.28
+    )
+    # Fade both colour and wet highlights to their average by 65 m. Otherwise a
+    # single command-view pixel samples a different patch every time we pan.
+    depth = node(ue.MaterialExpressionPixelDepth, -2550, -285)
+    distance = node(ue.MaterialExpressionMultiply, -2310, -285, const_b=1 / 6500)
+    fade = node(ue.MaterialExpressionSaturate, -2050, -285)
+    grain = node(ue.MaterialExpressionLinearInterpolate, -1650, -400, const_b=0.95)
+    wire(depth, distance, "A")
+    wire(distance, fade, "")
+    wire(noise, grain, "A")
+    wire(fade, grain, "Alpha")
+    patina = node(ue.MaterialExpressionMultiply, -1320, -560)
+    seed = node(ue.MaterialExpressionPerInstanceRandom, -1650, -140)
+    spread = node(ue.MaterialExpressionMultiply, -1360, -140, const_b=0.22)
+    shade = node(ue.MaterialExpressionAdd, -1110, -140, const_b=0.89)
+    weathered = node(ue.MaterialExpressionMultiply, -880, -540)
+    wire(tint, patina, "A")
+    wire(grain, patina, "B")
+    wire(seed, spread, "A")
+    wire(spread, shade, "A")
+    wire(patina, weathered, "A")
+    wire(shade, weathered, "B")
+    dark = node(ue.MaterialExpressionMultiply, -560, -340, const_b=0.67)
     colour = node(ue.MaterialExpressionLinearInterpolate, -280, -440)
     wet = node(ue.MaterialExpressionScalarParameter, -880, -80, parameter_name="Wetness", default_value=0.0)
     dry = node(
         ue.MaterialExpressionScalarParameter, -880, 150, parameter_name="DryRoughness", default_value=0.85
     )
-    rough = node(ue.MaterialExpressionLinearInterpolate, -280, 0, const_b=0.24)
+    # Vary the sheen with the same worn patches to break up specular highlights.
+    sheen = node(ue.MaterialExpressionMultiply, -570, 0, const_b=0.32)
+    wire(grain, sheen, "A")
+    rough = node(ue.MaterialExpressionLinearInterpolate, -280, 0)
+    wire(sheen, rough, "B")
     glow = node(
         ue.MaterialExpressionVectorParameter,
         -280,
@@ -91,8 +125,8 @@ def make_master(path):
         parameter_name="Glow",
         default_value=ue.LinearColor(0, 0, 0, 1),
     )
-    wire(tint, dark, "A")
-    wire(tint, colour, "A")
+    wire(weathered, dark, "A")
+    wire(weathered, colour, "A")
     wire(dark, colour, "B")
     wire(wet, colour, "Alpha")
     wire(dry, rough, "A")
@@ -177,6 +211,7 @@ def place(layout, meshes, palette):
         light.set_light_color(ue.LinearColor(1.0, 0.38, 0.09, 1.0))
 
     survey = spawn(ue.BlackthornSurvey, "Review", "Blackthorn Survey", (0, 0, 0))
+    survey.set_editor_property("dusk_lighting", True)
     survey.set_editor_property("north_view", cm(NORTH))
     survey.set_editor_property("gate_view", cm(GATE))
     survey.set_editor_property("overview_view", cm(OVERVIEW))
@@ -200,6 +235,9 @@ def check_saved_level(editor, package, layout):
         count = sum(isinstance(actor, kind) for actor in actors)
         if count != expected:
             raise RuntimeError(f"Expected {expected} {kind.__name__} actors, found {count}")
+    survey = next(actor for actor in actors if isinstance(actor, ue.BlackthornSurvey))
+    if not survey.get_editor_property("dusk_lighting"):
+        raise RuntimeError("The saved survey actor lost the dusk lighting setting")
     total = 0
     for actor in actors:
         if isinstance(actor, ue.BlackthornBatch):
