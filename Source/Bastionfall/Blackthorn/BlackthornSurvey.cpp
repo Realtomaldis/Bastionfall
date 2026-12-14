@@ -125,6 +125,7 @@ ABlackthornSurvey::ABlackthornSurvey()
 	Rain->SetStaticMesh(Drop.Object);
 
 	ReviewKeys = {
+		{TEXT("Run"), EKeys::LeftShift},
 		{TEXT("Confirm"), EKeys::Enter}, {TEXT("Menu"), EKeys::P}, {TEXT("Select"), EKeys::LeftMouseButton},
 		{TEXT("Previous"), EKeys::Up}, {TEXT("Next"), EKeys::Down},
 		{TEXT("Interact"), EKeys::F}, {TEXT("GuideSite"), EKeys::M},
@@ -173,7 +174,7 @@ void ABlackthornSurvey::BeginPlay()
 	{
 		const auto& Defaults = GetDefault<ABlackthornSurvey>()->ReviewKeys;
 		for (const FName Key : {FName(TEXT("Confirm")), FName(TEXT("Menu")), FName(TEXT("Select")),
-			FName(TEXT("Previous")), FName(TEXT("Next"))})
+			FName(TEXT("Run")), FName(TEXT("Previous")), FName(TEXT("Next"))})
 		{
 			if (!ReviewKeys.Contains(Key)) ReviewKeys.Add(Key, Defaults.FindChecked(Key));
 		}
@@ -516,6 +517,12 @@ void ABlackthornSurvey::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+
+	const auto* RunAction = Held.Find(TEXT("Run"));
+	const auto* VillageUI = Cast<AVillageHUD>(Viewer->GetHUD());
+	Character->SetVillageRun(RunAction && !bOrbit && Viewer->GetViewTarget() == Character.Get()
+		&& (!VillageUI || !VillageUI->BlocksRun()) && !Viewer->IsMoveInputIgnored()
+		&& Controls->GetBoundActionValue(RunAction->Get()).Get<bool>());
 
 	if (bOrbit)
 	{

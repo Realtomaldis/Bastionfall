@@ -50,7 +50,16 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Input")
 	UInputAction* MouseLookAction;
 
+private:
+	bool bVillageRunning = false;
+	float SavedWalkSpeed = 0.f;
+
+	UFUNCTION(Server, Reliable)
+	void ServerVillageRun(bool bHeld);
+
 public:
+	void SetVillageRun(bool bHeld);
+
 
 	/** Constructor */
 	ABastionfallCharacter();	

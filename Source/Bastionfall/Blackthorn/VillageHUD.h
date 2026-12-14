@@ -21,6 +21,7 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void DrawHUD() override;
 	void HandleKey(FName Action);
+	bool BlocksRun() const { return ShowingTitle() || bMenuInput; }
 	bool ShowingTitle() const { return Page != EPage::Village; }
 
 private:

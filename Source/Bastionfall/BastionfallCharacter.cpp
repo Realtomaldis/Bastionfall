@@ -132,3 +132,18 @@ void ABastionfallCharacter::DoJumpEnd()
 	// signal the character to stop jumping
 	StopJumping();
 }
+
+void ABastionfallCharacter::SetVillageRun(bool bHeld)
+{
+	if (bVillageRunning == bHeld) return;
+	bVillageRunning = bHeld;
+	auto* Movement = GetCharacterMovement();
+	if (bHeld) SavedWalkSpeed = Movement->MaxWalkSpeed;
+	Movement->MaxWalkSpeed = bHeld ? SavedWalkSpeed * 1.6f : SavedWalkSpeed;
+	if (!HasAuthority()) ServerVillageRun(bHeld);
+}
+
+void ABastionfallCharacter::ServerVillageRun_Implementation(bool bHeld)
+{
+	SetVillageRun(bHeld);
+}

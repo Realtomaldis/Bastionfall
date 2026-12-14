@@ -180,7 +180,7 @@ void AVillageHUD::DrawTitle(const ABlackthornSurvey& Map)
 	if (bGuide)
 	{
 		auto Key = [&Map](FName Name){ return KeyLabel(Map, Name); };
-		Row(0, TEXT("W A S D  /  Mouse"), TEXT("Walk and look around the hollow"));
+		Row(0, TEXT("W A S D  /  Mouse"), FString::Printf(TEXT("Walk and look    /    Hold %s to run"), *Key(TEXT("Run"))));
 		Row(1, Key(TEXT("GuideSite")), TEXT("Cycle destinations or hide the guide"));
 		Row(2, Key(TEXT("Interact")), TEXT("Use a counter or close its panel"));
 		Row(3, FString::Printf(TEXT("%s / %s"), *Key(TEXT("TurnLeft")), *Key(TEXT("TurnRight"))), TEXT("Change defender or compare recruits"));
