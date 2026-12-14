@@ -1,0 +1,58 @@
+# Bastionfall | Unreal Engine 5
+# Keep the project descriptor, Config, Content, Source, Build resources
+# and any original plugin source and content under version control.
+
+/Binaries/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+/Plugins/**/Intermediate/
+/Plugins/**/Binaries/
+# A binary-only plugin may need a reviewed exception to the line above.
+
+# Generated editor, compiler and project files
+.vs/
+.idea/
+.vscode/
+*.sln
+*.slnx
+*.suo
+*.user
+*.vcxproj
+*.vcxproj.filters
+*.VC.db
+*.VC.opendb
+*.opensdf
+*.sdf
+*.pdb
+*.ipch
+*.code-workspace
+*.xcodeproj/
+*.xcworkspace/
+/Makefile
+/compile_commands.json
+
+# Packaged output and transient files
+/Packaged/
+/Releases/
+/StagedBuilds/
+/Windows/
+/WindowsNoEditor/
+*.log
+*.dmp
+*.tmp
+*.swp
+*.bak
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Local credentials and signing material
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key
+*.pem
+*.keystore
