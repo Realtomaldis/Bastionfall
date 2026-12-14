@@ -3,6 +3,7 @@
 import unittest
 from math import cos, hypot, isfinite, radians, sin, tan
 
+from finishes import FAMILIES, FAMILY, FINISHES, GLOW, parameters
 from hollow import (
     FIELD_OF_VIEW,
     GATE,
@@ -54,6 +55,55 @@ class LayoutTest(unittest.TestCase):
         for position, radius in self.stage.lights:
             self.assertGreater(radius, 0)
             self.assertIn(position, bulbs)
+
+    def test_surface_finishes(self):
+        self.assertCountEqual([s for surfaces in FAMILIES.values() for s in surfaces], SURFACES.keys())
+        self.assertEqual(set(FAMILIES), set(FINISHES))
+        self.assertTrue(set(GLOW).issubset(FAMILIES["Clean"]))
+        spatial = {family: f.scale_cm for family, f in FINISHES.items() if f.scale_cm}
+        self.assertEqual(set(spatial), {"Meadow", "Earth", "Masonry"})
+        self.assertGreater(spatial["Meadow"], spatial["Earth"])
+        self.assertGreater(spatial["Earth"], spatial["Masonry"])
+        for surface, (_, dry) in SURFACES.items():
+            family = FAMILY[surface]
+            finish = FINISHES[family]
+            params = parameters(family, dry)
+            self.assertEqual(params["DryRoughness"], dry)
+            self.assertLessEqual(finish.contrast, 0.12)
+            self.assertLessEqual(finish.variation, 0.07)
+            if family == "Clean":
+                self.assertEqual(params, {"DryRoughness": dry})
+            if "MinTone" in params:
+                self.assertAlmostEqual(params["MinTone"] + params["MaxTone"], 2)
+            if finish.wet_roughness is not None:
+                self.assertTrue(0 < params["WetRoughness"] < dry)
+                self.assertTrue(0 < params["WetTint"] <= 1)
+        self.assertGreater(FINISHES["Thatch"].wet_roughness, FINISHES["Slate"].wet_roughness)
+        self.assertGreater(FINISHES["Earth"].wet_roughness, FINISHES["Ruts"].wet_roughness)
+
+    def test_thatch_and_slate(self):
+        straw = [p for p in self.stage.parts if FAMILY[p.surface] == "Thatch"]
+        houses = {"Cottage", "West yard", "Bakehouse", "Far bank"}
+        self.assertEqual({p.group for p in straw}, houses)
+        self.assertFalse(any(p.solid for p in straw))
+        slate = {p.group for p in self.stage.parts if p.surface == "slate"}
+        self.assertTrue(slate.isdisjoint(houses))
+        self.assertTrue({"Draper", "Inn", "Riverside", "West Chapel"}.issubset(slate))
+        for house in houses:
+            pieces = [p for p in straw if p.group == house]
+            caps = [p for p in pieces if p.mesh == "Cylinder" and p.rotation[1] == 90]
+            self.assertEqual(len(caps), 1, house)
+            eaves = [p for p in pieces if p.surface == "thatch_base"]
+            self.assertEqual(len(eaves), 2, house)
+            self.assertLess(eaves[0].rotation[0] * eaves[1].rotation[0], 0)
+            for eave in eaves:
+                self.assertGreater(caps[0].centre[2] - eave.centre[2], 2)
+                bundles = [
+                    p for p in pieces if p.rotation == eave.rotation and p.size[1] > 3 and p.size[0] > 0.3
+                ]
+                self.assertGreater(len(bundles), 10)
+                self.assertGreater(len({p.surface for p in bundles}), 1)
+                self.assertGreater(len({p.size[1] for p in bundles}), 1)
 
     def test_scale_guide_hides_only_wall_and_person(self):
         guide = [p for p in self.stage.parts if p.group == "Scale Guide"]
@@ -154,6 +204,38 @@ class LayoutTest(unittest.TestCase):
                         or abs(rail.centre[1] - p.centre[1]) > dy + oy,
                         "Blocked doorway",
                     )
+
+    def test_house_and_bridge_faces(self):
+        # Window bars, timbers and plank ends must not share vertical planes
+        # where they cross. Compare rectangles facing the same way on each axis.
+        groups = {
+            "Cottage",
+            "West yard",
+            "Bakehouse",
+            "Far bank",
+            "Riverside",
+            "Draper",
+            "Inn",
+            "East Bridge",
+            "Footbridge",
+        }
+        planes = {}
+        for part, extents in self.bounds:
+            if part.group not in groups or part.mesh != "Cube" or any(a % 90 for a in part.rotation):
+                continue
+            for axis in (0, 1):
+                for side in (-1, 1):
+                    plane = part.centre[axis] + side * extents[axis]
+                    rectangles = planes.setdefault((axis, side, round(plane, 5)), [])
+                    for other, bounds in rectangles:
+                        self.assertTrue(
+                            any(
+                                abs(part.centre[i] - other.centre[i]) >= extents[i] + bounds[i] - 1e-6
+                                for i in (1 - axis, 2)
+                            ),
+                            f"Coplanar faces on {part} and {other}",
+                        )
+                    rectangles.append((part, extents))
 
     def test_bridge_support(self):
         for group, x in (("East Bridge", 0), ("Footbridge", 27)):

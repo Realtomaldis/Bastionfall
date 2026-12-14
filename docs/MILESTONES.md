@@ -29,7 +29,7 @@ Tested commit 328474f. Unreal Engine 5.9.0. Fresh Windows checkout compiled succ
 
 ## M1 Blackthorn Hollow
 
-**In progress.** The [level generator and walkthrough](BLACKTHORN_HOLLOW.md) cover the first layout and camera pass. The first Windows build and level generation were reported working. Editor screenshots show the daylight layout. The revised dusk village, paving stability, clear and wet playthroughs and frame times still need Windows verification.
+**In progress.** The [level generator and walkthrough](BLACKTHORN_HOLLOW.md) cover the first layout and camera pass. The first Windows build and level generation were reported working. Editor screenshots show the daylight layout. The revised dusk village with mixed thatch and slate roofs, paving stability, clear and wet playthroughs and frame times still need Windows verification.
 
 **Outcome.** A player can read the village from above and walk one finished stretch of it in the rain.
 

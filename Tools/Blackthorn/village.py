@@ -43,7 +43,7 @@ def house(scene, length, width, tall=False, thatch=False, shop=False):
     peak = width * (0.51 if thatch else 0.44)
     wall = "plaster" if tall else "limewash"
     scene.add(wall, (0, 0, h / 2), (length, width, h), solid=True)
-    scene.add("mortar", (0, 0, 0.29), (length + 0.21, width + 0.19, 0.58))
+    scene.add("mortar", (0, 0, 0.29), (length + 0.16, width + 0.19, 0.58))
     scene.gable(0, 0, h - 0.13, length + 1.18, width + 1.23, peak + 0.53, thatch=thatch)
     gable_height = peak + 0.38
     for i in range(15):
@@ -196,7 +196,7 @@ def cottage_back(scene):
     with site(scene, "Cottage", 20, -9):
         for z in (0.78, 2.89, 3.45):
             scene.add("oak", (-4, 0, z), (0.21, 6.36, 0.18))
-            scene.add("timber", (0, -3.02, z), (8.36, 0.19, 0.18))
+            scene.add("timber", (0, -3.095, z), (8.36, 0.22, 0.14))
         for i in range(-2, 3):
             scene.add("timber", (-4, 1.5 * i, 1.96), (0.25, 0.16, 3.92))
             scene.add("timber", (2 * i, -3.04, 1.96), (0.17, 0.23, 3.92))

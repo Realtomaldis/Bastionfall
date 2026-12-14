@@ -47,6 +47,10 @@ SURFACES = {
     "limewash": ("a29378", 0.9),
     "russet": ("744337", 0.84),
     "reed": ("8a6742", 0.94),
+    "straw": ("c7974d", 0.96),
+    "wheat": ("d5ad65", 0.95),
+    "oat": ("b98945", 0.97),
+    "thatch_base": ("94652f", 0.98),
     "canvas": ("c9ad81", 0.96),
     "amber": ("e88536", 0.58),
     "ridge": ("374651", 0.94),
@@ -289,8 +293,9 @@ class Hollow:
     def bridge(self, x, w):
         self.group = "East Bridge" if x == 0 else "Footbridge"
         self.add("timber", (x, 29, -0.15), (w, 10.6, 0.44), solid=True)
+        # Let the planks overhang the deck so their edges never share its side face.
         for i in range(26):
-            self.add("oak" if i % 3 else "timber", (x, 24 + i * 0.4, 0.074), (w, 0.378, 0.048))
+            self.add("oak" if i % 3 else "timber", (x, 24 + i * 0.4, 0.074), (w + 0.1, 0.378, 0.048))
         for s in (-1, 1):
             for i in range(6):
                 self.add("timber", (x + s * (w / 2 - 0.09), 24 + i * 2, 0.04), (0.24, 0.28, 2.3))
@@ -303,12 +308,91 @@ class Hollow:
                 self.beam("timber", (u, v, 0.4), (u, v + 2, 0.87), 0.11)
                 self.beam("oak", (u + 0.06 * s, v, 0.87), (u + 0.06 * s, v + 2, 0.4), 0.10)
 
+    def thatch(self, x, y, eave, length, width, height):
+        """Lay bundles down each pitch, with a folded cap and paired hazel spars."""
+        # Independent of the forest/road stream. Re-roofing a house must not move a tree.
+        rng = Random(self.group)
+        run = hypot(height, width / 2)
+        slope = degrees(atan2(height, width / 2))
+        across, rise = width / (2 * run), height / run
+        peak = eave + height
+        count = round(length / 0.39)
+        spacing = length / count
+        for side in (-1, 1):
+            # Distance down the pitch and depth above it are measured in metres.
+            def on_slope(u, down, depth, side=side):
+                return (
+                    x + u,
+                    y + side * (across * down + rise * depth),
+                    peak - rise * down + across * depth,
+                )
+
+            self.add("reed", on_slope(0, run / 2, 0), (length, run, 0.24), roll=side * slope)
+            # A darker, packed edge below the long dress coat.
+            self.add(
+                "thatch_base",
+                on_slope(0, run - 0.12, 0.052),
+                (length + 0.04, 0.46, 0.38),
+                roll=side * slope,
+            )
+            for i in range(count):
+                u = (i + 0.5) * spacing - length / 2
+                tip = run + rng.uniform(0.165, 0.32)
+                top = rng.uniform(0.287, 0.345)
+                straw = rng.choice(("straw", "straw", "wheat", "oat"))
+                self.add(
+                    straw,
+                    on_slope(u, tip / 2, top - 0.152),
+                    (spacing - 0.006, tip, 0.304),
+                    roll=side * slope,
+                )
+                # Coarse, broken strands run parallel to the drainage direction.
+                # Keep their width visible from the street, without hairline geometry.
+                for sign in (-1, 1):
+                    start = rng.uniform(0.22, 1.21)
+                    end = tip + rng.uniform(-0.28, 0.06)
+                    self.add(
+                        rng.choice(("wheat", "straw", "oat")),
+                        on_slope(u + sign * 0.094, (start + end) * 0.5, top),
+                        (rng.uniform(0.061, 0.106), end - start, 0.055),
+                        roll=side * slope,
+                    )
+                fold = 0.93 + 0.063 * cos(i * 0.82)
+                self.add(
+                    "oat" if i % 3 else "straw",
+                    on_slope(u, fold / 2, 0.374),
+                    (spacing - 0.009, fold, 0.143),
+                    roll=side * slope,
+                )
+            # Round the verges at both ends, including where they face the north road.
+            for sign in (-1, 1):
+                u = sign * length / 2
+                self.add(
+                    "straw",
+                    on_slope(u, run * 0.508, 0.14),
+                    (0.32, 0.48, run + 0.24),
+                    roll=side * (90 + slope),
+                    mesh="Cylinder",
+                )
+                self.add(
+                    "timber", on_slope(u, run / 2, -0.11), (0.19, run + 0.18, 0.155), roll=side * slope
+                )
+            ties = round(length / 1.07)
+            for i in range(ties):
+                u = length * ((i + 0.5) / ties - 0.5)
+                self.beam("oak", on_slope(u - 0.33, -0.2, 0.475), on_slope(u + 0.33, 0.94, 0.475), 0.075)
+                self.beam("oak", on_slope(u + 0.33, -0.2, 0.502), on_slope(u - 0.33, 0.94, 0.502), 0.073)
+        self.add("wheat", (x, y, peak + 0.38), (0.54, 0.70, length + 0.25), mesh="Cylinder", pitch=90)
+
     def gable(self, x, y, eave, length, width, height, thatch=False):
+        if thatch:
+            self.thatch(x, y, eave, length, width, height)
+            return
         slope = degrees(atan2(height, width / 2))
         run = hypot(height, width / 2)
         for s in (-1, 1):
             self.add(
-                "silt" if thatch else "roof",
+                "roof",
                 (x, y + s * width / 4, eave + height / 2),
                 (length, run, 0.21),
                 roll=s * slope,
@@ -319,7 +403,7 @@ class Hollow:
                 count = round(length / 1.09) + i % 2
                 for j in range(count):
                     tile = x - length / 2 + length * (j + 0.5) / count
-                    finish = "reed" if thatch else ("slate" if (i * 3 + j * 5) % 7 < 3 else "roof")
+                    finish = "slate" if (i * 3 + j * 5) % 7 < 3 else "roof"
                     self.add(
                         finish,
                         (tile, y + s * width * f / 2, eave + height * (1 - f) + 0.155),
@@ -341,31 +425,32 @@ class Hollow:
         self.add("plaster", (20, -9, 1.98), (8, 6, 3.84), solid=True)
         self.add("mortar", (20, -9, 0.37), (8.23, 6.2, 0.74))
         for i in range(11):
-            self.add("plaster", (20, -9, 3.96 + 0.2 * i), (8, 5.95 - 0.5 * i, 0.21))
-        self.gable(20, -9, 3.48, 9.3, 7.65, 3)
+            self.add("plaster", (20, -9, 4 + 0.2 * i), (8, 5.95 - 0.5 * i, 0.2))
+        self.gable(20, -9, 3.48, 9.3, 7.65, 3, thatch=True)
         for x in (15.96, 18, 20, 22, 24.04):
             self.add("timber", (x, -5.98, 2), (0.19, 0.23, 4))
+        # Project rails past the posts so their crossing faces stay distinct in rain.
         for z in (0.76, 2.86, 3.48):
             self.add("oak", (20, -5.94, z), (8.35, 0.18, 0.18))
-            self.add("timber", (24.05, -9, z), (0.18, 6.28, 0.18))
-        for y in (-12, -10.48, -9, -7.52, -6):
+            self.add("timber", (24.074, -9, z), (0.18, 6.28, 0.14))
+        for y in (-12, -10.48, -7.52):
             self.add("timber", (24.045, y, 2), (0.19, 0.19, 4))
         for s in (-1, 1):
             self.beam("timber", (24.08, -9, 5.92), (24.08, -9 + s * 2.63, 3.65), 0.16)
             self.beam("oak", (24.09, -9 + s * 1.54, 0.84), (24.09, -9 + s * 2.88, 2.79), 0.15)
-        self.add("timber", (24.05, -9, 4.78), (0.18, 0.19, 2.6))
+        self.add("timber", (24.045, -9, 3.04), (0.19, 0.19, 6.08))
         self.add("bark", (24.12, -9, 1.84), (0.16, 1.95, 1.72))
         self.add("glass", (24.22, -9, 1.84), (0.08, 1.64, 1.45))
         for j in range(-2, 3):
             self.add("oak", (24.29, -9 + 0.34 * j, 1.84), (0.12, 0.055, 1.46))
         for z in (1.43, 1.96, 2.45):
-            self.add("timber", (24.3, -9, z), (0.09, 1.7, 0.066))
+            self.add("timber", (24.324, -9, z), (0.09, 1.7, 0.066))
         for x in (17, 21, 23):
             self.add("bark", (x, -5.93, 1.87), (1.49, 0.18, 1.51))
             self.add("glass", (x, -5.823, 1.87), (1.25, 0.04, 1.24))
             for offset in (-0.35, 0, 0.35):
                 self.add("timber", (x + offset, -5.779, 1.87), (0.064, 0.11, 1.28))
-                self.add("oak", (x, -5.778, 1.87 + offset), (1.32, 0.108, 0.064))
+                self.add("oak", (x, -5.756, 1.87 + offset), (1.32, 0.108, 0.064))
             self.add("oak", (x, -5.76, 1.08), (1.66, 0.46, 0.16))
         self.add("bark", (19, -5.86, 1.25), (1.63, 0.2, 2.58))
         for i in range(7):
@@ -376,14 +461,14 @@ class Hollow:
         self.add("stone", (19, -5.52, 0.1), (1.86, 0.84, 0.22), solid=True)
         self.add("roof", (19, -5.27, 2.9), (2.35, 1.6, 0.2), roll=21)
         self.lantern(20, -5.54, 2.29, 4)
-        for i in range(11):
+        for i in range(13):
             self.add(
                 ["ash", "shale", "stone"][i % 3],
                 (17, -10.8, 4.42 + i * 0.24),
                 (0.91, 0.86, 0.235),
                 yaw=i % 2,
             )
-        self.add("mortar", (17, -10.8, 7.01), (1.1, 1.05, 0.3))
+        self.add("mortar", (17, -10.8, 7.49), (1.1, 1.05, 0.3))
         for row in range(4):
             for i in range(8 - row):
                 self.add(
@@ -455,7 +540,7 @@ class Hollow:
         # Fill the spandrels between the round arch and the flat lintel.
         for side in (-1, 1):
             self.add("mortar", (6, side * 1.84, 4.53), (2.08, 0.42, 0.96))
-            self.add("stone", (6, side * 1.43, 4.77), (2.08, 0.44, 0.46))
+            self.add("stone", (6, side * 1.43, 4.77), (2.14, 0.44, 0.46))
         self.arch(7.12, 2.92, 2.02, 0.59)
         self.arch(4.91, 2.92, 2.02, 0.52)
         self.add("oak", (6, 0, 6.51), (2.91, 7.14, 0.34))
@@ -540,7 +625,7 @@ class Hollow:
             for x in (5, 7.5, 10, 12.5, 15):
                 self.add("shale", (x, -34 + side * 3.12, 0.49), (0.74, 1.05, 1.0))
         self.add("brass", (3.73, -34, 5.96), (0.11, 0.33, 0.33), roll=45)
-        self.add("shale", (3.80, -34, 0.079), (1.38, 3.28, 0.16))
+        self.add("shale", (3.77, -34, 0.079), (1.38, 3.28, 0.16))
         self.add("timber", (14, -35.83, 12.17), (0.25, 2.88, 0.23))
         self.add("brass", (14, -35.83, 10.89), (1.25, 1.25, 0.16), mesh="Cylinder")
         self.add("iron", (14, -35.83, 10.74), (0.21, 0.21, 0.27), mesh="Sphere")
@@ -602,7 +687,7 @@ class Hollow:
         self.add("stone", (10, -34, 2.93), (11, 6, 5.86), solid=True)
         self.gable(10, -34, 5.2, 12.31, 7.04, 4.08)
         for i in range(10):
-            self.add("stone", (10, -34, 6 + i * 0.32), (10.99, 5.55 - i * 0.55, 0.34))
+            self.add("stone", (10, -34, 6.02 + i * 0.32), (10.93, 5.55 - i * 0.55, 0.32))
         for x in (5, 7.5, 10, 12.5, 15):
             self.add("shale", (x, -30.98, 2.56), (0.53, 0.82, 5.12))
             if x < 15:
@@ -612,6 +697,8 @@ class Hollow:
         self.add("ash", (4.24, -34, 5.96), (0.54, 2.08, 2.08), roll=45)
         self.add("iron", (3.94, -34, 5.96), (0.17, 1.55, 1.55), roll=45)
         self.add("stone", (14, -35.83, 5), (3, 3, 10), solid=True)
+        # Face the join between the tower and nave without widening either collider.
+        self.add("stone", (15.51, -35.83, 5), (0.12, 2.99, 9.98))
         for y in (-37, -34.66):
             self.add("ash", (14, y, 11.14), (2, 0.59, 2.55))
         self.add("shale", (14, -35.83, 12.61), (2.21, 3.43, 0.49))

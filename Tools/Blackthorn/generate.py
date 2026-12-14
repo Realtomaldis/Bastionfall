@@ -10,6 +10,7 @@ import unreal as ue
 
 ROOT = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()))
 sys.path.insert(0, str(ROOT / "Tools" / "Blackthorn"))
+from finishes import FAMILY, FINISHES, GLOW, has_piece_tone, master_for, parameters
 from hollow import (
     FIELD_OF_VIEW,
     GATE,
@@ -23,28 +24,6 @@ from hollow import (
 
 MEL = ue.MaterialEditingLibrary
 ASSETS = ue.get_editor_subsystem(ue.EditorAssetSubsystem)
-WET = {
-    "earth",
-    "rut",
-    "cobble",
-    "silt",
-    "lichen",
-    "russet",
-    "grit",
-    "clay",
-    "stone",
-    "shale",
-    "rock",
-    "ash",
-    "slate",
-    "roof",
-    "oak",
-    "timber",
-    "mortar",
-    "bark",
-    "iron",
-}
-GLOW = {"fire": 3.8, "glass": 1.52, "amber": 0.68, "rain": 0.26}
 
 
 def save(asset):
@@ -59,9 +38,9 @@ def create(path, name, asset_type, factory):
     return asset
 
 
-def make_master(path):
+def make_master(path, graph):
     """Dry tint and roughness vary by surface. Wetness is driven in PIE."""
-    master = create(path, "M_Hollow", ue.Material, ue.MaterialFactoryNew())
+    master = create(path, "M_Hollow_" + graph, ue.Material, ue.MaterialFactoryNew())
     master.set_editor_property("used_with_instanced_static_meshes", True)
 
     def node(kind, x, y, **properties):
@@ -81,56 +60,71 @@ def make_master(path):
         parameter_name="Tint",
         default_value=ue.LinearColor(1, 1, 1, 1),
     )
-    # Coarse world-space mottling stays the same size across a paving stone and
-    # a whole bank. Limit the octaves to avoid high-frequency shimmer at distance.
-    noise = node(
-        ue.MaterialExpressionNoise, -2050, -520, scale=0.016, levels=3, output_min=0.6, output_max=1.28
-    )
-    # Fade both colour and wet highlights to their average by 65 m. Otherwise a
-    # single command-view pixel samples a different patch every time we pan.
-    depth = node(ue.MaterialExpressionPixelDepth, -2550, -285)
-    distance = node(ue.MaterialExpressionMultiply, -2310, -285, const_b=1 / 6500)
-    fade = node(ue.MaterialExpressionSaturate, -2050, -285)
-    grain = node(ue.MaterialExpressionLinearInterpolate, -1650, -400, const_b=0.95)
-    wire(depth, distance, "A")
-    wire(distance, fade, "")
-    wire(noise, grain, "A")
-    wire(fade, grain, "Alpha")
-    patina = node(ue.MaterialExpressionMultiply, -1320, -560)
-    seed = node(ue.MaterialExpressionPerInstanceRandom, -1650, -140)
-    spread = node(ue.MaterialExpressionMultiply, -1360, -140, const_b=0.22)
-    shade = node(ue.MaterialExpressionAdd, -1110, -140, const_b=0.89)
-    weathered = node(ue.MaterialExpressionMultiply, -880, -540)
-    wire(tint, patina, "A")
-    wire(grain, patina, "B")
-    wire(seed, spread, "A")
-    wire(spread, shade, "A")
-    wire(patina, weathered, "A")
-    wire(shade, weathered, "B")
-    dark = node(ue.MaterialExpressionMultiply, -560, -340, const_b=0.67)
-    colour = node(ue.MaterialExpressionLinearInterpolate, -280, -440)
-    wet = node(ue.MaterialExpressionScalarParameter, -880, -80, parameter_name="Wetness", default_value=0.0)
-    dry = node(
-        ue.MaterialExpressionScalarParameter, -880, 150, parameter_name="DryRoughness", default_value=0.85
-    )
-    # Vary the sheen with the same worn patches to break up specular highlights.
-    sheen = node(ue.MaterialExpressionMultiply, -570, 0, const_b=0.32)
-    wire(grain, sheen, "A")
-    rough = node(ue.MaterialExpressionLinearInterpolate, -280, 0)
-    wire(sheen, rough, "B")
+    # Only ground and stone have spatial detail. Fade that detail to neutral by
+    # 65 metres to keep the command view stable. Never use it to drive specular.
+    base = tint
+    if graph in FINISHES and FINISHES[graph].scale_cm:
+        recipe = FINISHES[graph]
+        noise = node(
+            ue.MaterialExpressionNoise,
+            -2050,
+            -530,
+            scale=1 / recipe.scale_cm,
+            levels=recipe.levels,
+            output_min=1 - recipe.contrast,
+            output_max=1 + recipe.contrast,
+        )
+        depth = node(ue.MaterialExpressionPixelDepth, -2550, -285)
+        distance = node(ue.MaterialExpressionMultiply, -2310, -285, const_b=1 / 6500)
+        fade = node(ue.MaterialExpressionSaturate, -2050, -285)
+        grain = node(ue.MaterialExpressionLinearInterpolate, -1650, -400, const_b=1.0)
+        wire(depth, distance, "A")
+        wire(distance, fade, "")
+        wire(noise, grain, "A")
+        wire(fade, grain, "Alpha")
+        base = node(ue.MaterialExpressionMultiply, -1320, -560)
+        wire(tint, base, "A")
+        wire(grain, base, "B")
+
+    def scalar(name, x, y, default):
+        return node(ue.MaterialExpressionScalarParameter, x, y, parameter_name=name, default_value=default)
+
+    if has_piece_tone(graph):
+        # One constant tint per board, tile, block or bundle, stable as the camera moves.
+        tone = node(ue.MaterialExpressionLinearInterpolate, -1150, -250)
+        wire(scalar("MinTone", -1450, -270, 1.0), tone, "A")
+        wire(scalar("MaxTone", -1450, -80, 1.0), tone, "B")
+        wire(node(ue.MaterialExpressionPerInstanceRandom, -1450, 120), tone, "Alpha")
+        toned = node(ue.MaterialExpressionMultiply, -880, -540)
+        wire(base, toned, "A")
+        wire(tone, toned, "B")
+        base = toned
+
+    colour = base
+    rough = scalar("DryRoughness", -880, 150, 0.85)
+    if graph != "Clean":
+        wet = scalar("Wetness", -880, -60, 0.0)
+        dark = node(ue.MaterialExpressionMultiply, -560, -340)
+        wire(base, dark, "A")
+        wire(scalar("WetTint", -880, -300, 1.0), dark, "B")
+        colour = node(ue.MaterialExpressionLinearInterpolate, -280, -440)
+        wire(base, colour, "A")
+        wire(dark, colour, "B")
+        wire(wet, colour, "Alpha")
+
+        sheen = node(ue.MaterialExpressionLinearInterpolate, -280, 0)
+        wire(rough, sheen, "A")
+        wire(scalar("WetRoughness", -580, 230, 0.5), sheen, "B")
+        wire(wet, sheen, "Alpha")
+        rough = sheen
+
     glow = node(
         ue.MaterialExpressionVectorParameter,
         -280,
-        250,
+        320,
         parameter_name="Glow",
         default_value=ue.LinearColor(0, 0, 0, 1),
     )
-    wire(weathered, dark, "A")
-    wire(weathered, colour, "A")
-    wire(dark, colour, "B")
-    wire(wet, colour, "Alpha")
-    wire(dry, rough, "A")
-    wire(wet, rough, "Alpha")
     for source, output in (
         (colour, ue.MaterialProperty.MP_BASE_COLOR),
         (rough, ue.MaterialProperty.MP_ROUGHNESS),
@@ -144,13 +138,17 @@ def make_master(path):
 
 
 def materials(path):
-    master = make_master(path)
+    masters = {}
     result = {}
     for name, (hex_colour, roughness) in SURFACES.items():
+        family = FAMILY[name]
+        graph = master_for(family)
+        if graph not in masters:
+            masters[graph] = make_master(path, graph)
         instance = create(
             path, "MI_" + name, ue.MaterialInstanceConstant, ue.MaterialInstanceConstantFactoryNew()
         )
-        MEL.set_material_instance_parent(instance, master)
+        MEL.set_material_instance_parent(instance, masters[graph])
         rgb = [(int(hex_colour[i : i + 2], 16) / 255) ** 2.2 for i in (0, 2, 4)]
         glow = [channel * GLOW.get(name, 0) for channel in rgb]
         for param, value in (("Tint", rgb), ("Glow", glow)):
@@ -158,8 +156,9 @@ def materials(path):
                 instance, param, ue.LinearColor(*value, 1)
             ):
                 raise RuntimeError(f"Could not assign {name} {param}")
-        if not MEL.set_material_instance_scalar_parameter_value(instance, "DryRoughness", roughness):
-            raise RuntimeError(f"Could not assign {name} roughness")
+        for param, value in parameters(family, roughness).items():
+            if not MEL.set_material_instance_scalar_parameter_value(instance, param, value):
+                raise RuntimeError(f"Could not assign {name} {param}")
         MEL.update_material_instance(instance)
         save(instance)
         result[name] = instance
@@ -195,7 +194,7 @@ def place(layout, meshes, palette):
     for (group, mesh, surface, solid), placements in batches.items():
         name = f"{group} {surface} {mesh}" + (" solid" if solid else "")
         batch = spawn(ue.BlackthornBatch, group, name, (0, 0, 0))
-        batch.set_editor_property("rain_sensitive", surface in WET)
+        batch.set_editor_property("rain_sensitive", FINISHES[FAMILY[surface]].wet_roughness is not None)
         batch.set_editor_property("scale_guide", group == "Scale Guide")
         if batch.populate(meshes[mesh], palette[surface], placements, solid) != len(placements):
             raise RuntimeError(f"Incomplete batch {name}")

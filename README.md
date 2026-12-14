@@ -55,7 +55,7 @@ Close Unreal Editor and run this from the repository root on the M1 branch after
 
     powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\Open-Blackthorn.ps1
 
-The launcher builds the editor target, creates the dusk village in `Content/BlackthornHollow_Dusk` on the first run and opens it. Your original `Content/BlackthornHollow` map stays in place. Append `-Folder BlackthornHollow` to open that version if you previously generated it. Press **Play** at the default Player Start. Use **Tab** to switch views and **T** for rain. See the [walkthrough, output paths and review checklist](docs/BLACKTHORN_HOLLOW.md) before saving or sharing any new assets.
+The launcher builds the editor target, creates the dusk village in `Content/BlackthornHollow_Thatch` on first run and opens it. Earlier daylight and dusk maps stay in place. Press **Play** at the default Player Start, then **N**. Look for the straw roof on the right and slate on the left. Use **Tab** to resume walking and **T** for rain. See the [walkthrough, output paths and review checklist](docs/BLACKTHORN_HOLLOW.md) to compare versions or share assets.
 
 ### Repository checks
 
