@@ -1,7 +1,7 @@
 """Source-level checks only. Play in Editor is still required for collision and lighting."""
 
 import unittest
-from math import cos, hypot, isfinite, radians, sin, tan
+from math import ceil, cos, floor, hypot, isfinite, radians, sin, tan
 
 from finishes import FAMILIES, FAMILY, FINISHES, GLOW, parameters
 from hollow import (
@@ -19,6 +19,7 @@ from hollow import (
     WALL,
     Hollow,
 )
+from village import SERVICES
 
 
 def half_bounds(part):
@@ -84,11 +85,11 @@ class LayoutTest(unittest.TestCase):
     def test_thatch_and_slate(self):
         straw = [p for p in self.stage.parts if FAMILY[p.surface] == "Thatch"]
         houses = {"Cottage", "West yard", "Bakehouse", "Far bank"}
-        self.assertEqual({p.group for p in straw}, houses)
+        self.assertEqual({p.group for p in straw if p.surface == "thatch_base"}, houses)
         self.assertFalse(any(p.solid for p in straw))
         slate = {p.group for p in self.stage.parts if p.surface == "slate"}
         self.assertTrue(slate.isdisjoint(houses))
-        self.assertTrue({"Draper", "Inn", "Riverside", "West Chapel"}.issubset(slate))
+        self.assertTrue({"Food shop", "Barracks", "Blacksmith", "West Chapel"}.issubset(slate))
         for house in houses:
             pieces = [p for p in straw if p.group == house]
             caps = [p for p in pieces if p.mesh == "Cylinder" and p.rotation[1] == 90]
@@ -184,6 +185,79 @@ class LayoutTest(unittest.TestCase):
                 self.assertGreater(p.centre[2] + dz - road_top, 0.03)
                 self.assertFalse(p.solid, "Paving should not jolt the walking camera")
 
+    def test_complete_building_clearance(self):
+        # Compare entire silhouettes including eaves, counters, projecting signs and towers.
+        # The former Riverside house missed the solid wall test but entered the turret.
+        buildings = (
+            "Bastion",
+            "Cottage",
+            "Food shop",
+            "Bakehouse",
+            "Barracks",
+            "West yard",
+            "West Chapel",
+            "Blacksmith",
+            "Far bank",
+            "Well",
+            "Carters yard",
+        )
+        plots = {}
+        for name in buildings:
+            parts = [(p, b) for p, b in self.bounds if p.group == name]
+            box = [
+                (min(p.centre[i] - b[i] for p, b in parts), max(p.centre[i] + b[i] for p, b in parts))
+                for i in range(2)
+            ]
+            for other, prior in plots.items():
+                gap = max(max(a - d, c - b) for (a, b), (c, d) in zip(box, prior))
+                self.assertGreaterEqual(gap, 0.90, f"{name} too close to {other}")
+            plots[name] = box
+            for p, b in self.bounds:
+                if p.group not in {
+                    "Forest",
+                    "North Verge",
+                    "North Road",
+                    "Hurdles",
+                    "Graveyard",
+                    "South Rise",
+                }:
+                    continue
+                if all(lo - b[i] < p.centre[i] < hi + b[i] for i, (lo, hi) in enumerate(box)):
+                    for q, d in parts:
+                        if all(abs(p.centre[i] - q.centre[i]) < b[i] + d[i] for i in range(3)):
+                            self.fail(f"{p} enters {q}")
+
+    def test_reachable_services(self):
+        # Flood the village floor from spawn on a quarter-metre grid. Inflate
+        # static obstacles by the walker's radius and leave headroom below arches.
+        self.assertEqual(set(SERVICES), {"Castle", "Food shop", "Chapel", "Barracks", "Blacksmith"})
+        blocked = set()
+        for p, (dx, dy, dz) in self.bounds:
+            x, y, z = p.centre
+            if not p.solid or z + dz < 0.25 or z - dz > 1.92:
+                continue
+            for i in range(max(-96, ceil((x - dx - 0.42) * 4)), min(201, floor((x + dx + 0.42) * 4) + 1)):
+                for j in range(
+                    max(-160, ceil((y - dy - 0.42) * 4)), min(80, floor((y + dy + 0.42) * 4) + 1)
+                ):
+                    blocked.add((i, j))
+        start = (round(START[0] * 4), round(START[1] * 4))
+        self.assertNotIn(start, blocked)
+        reached = {start}
+        frontier = [start]
+        while frontier:
+            x, y = frontier.pop()
+            for i, j in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+                if -96 <= i <= 200 and -160 <= j < 80 and (i, j) not in blocked and (i, j) not in reached:
+                    reached.add((i, j))
+                    frontier.append((i, j))
+        for name, (x, y, z) in SERVICES.items():
+            self.assertTrue((round(x * 4), round(y * 4)) in reached, f"Cannot reach {name}")
+            self.assertTrue(1 <= z <= 1.6)
+            for other, (u, v, _) in SERVICES.items():
+                if name != other:
+                    self.assertGreater(hypot(x - u, y - v), 5.6, "Ambiguous service prompts")
+
     def test_village_clearances(self):
         buildings = [
             (p, extents) for p, extents in self.bounds if p.solid and p.surface in {"plaster", "limewash"}
@@ -213,9 +287,9 @@ class LayoutTest(unittest.TestCase):
             "West yard",
             "Bakehouse",
             "Far bank",
-            "Riverside",
-            "Draper",
-            "Inn",
+            "Blacksmith",
+            "Food shop",
+            "Barracks",
             "East Bridge",
             "Footbridge",
         }

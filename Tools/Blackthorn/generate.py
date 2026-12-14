@@ -21,6 +21,7 @@ from hollow import (
     SURFACES,
     Hollow,
 )
+from village import SERVICES
 
 MEL = ue.MaterialEditingLibrary
 ASSETS = ue.get_editor_subsystem(ue.EditorAssetSubsystem)
@@ -211,6 +212,7 @@ def place(layout, meshes, palette):
 
     survey = spawn(ue.BlackthornSurvey, "Review", "Blackthorn Survey", (0, 0, 0))
     survey.set_editor_property("dusk_lighting", True)
+    survey.set_editor_property("service_points", {name: cm(point) for name, point in SERVICES.items()})
     survey.set_editor_property("north_view", cm(NORTH))
     survey.set_editor_property("gate_view", cm(GATE))
     survey.set_editor_property("overview_view", cm(OVERVIEW))
@@ -237,6 +239,8 @@ def check_saved_level(editor, package, layout):
     survey = next(actor for actor in actors if isinstance(actor, ue.BlackthornSurvey))
     if not survey.get_editor_property("dusk_lighting"):
         raise RuntimeError("The saved survey actor lost the dusk lighting setting")
+    if {str(name) for name in survey.get_editor_property("service_points")} != set(SERVICES):
+        raise RuntimeError("Village entrances missing on reload")
     total = 0
     for actor in actors:
         if isinstance(actor, ue.BlackthornBatch):

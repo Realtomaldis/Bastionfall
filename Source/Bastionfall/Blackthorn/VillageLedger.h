@@ -1,0 +1,39 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "Blackthorn/VillageRoster.h"
+#include "VillageLedger.generated.h"
+
+class ABlackthornSurvey;
+
+/** The host creates one ledger on each controller in a village map. Only its owner receives it. */
+UCLASS()
+class UVillageLedger : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UVillageLedger();
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	static const TCHAR* Title(EVillageSite Site);
+	ABlackthornSurvey* GetSurvey();
+	EVillageSite Nearby();
+	const FVillageRoster& GetRoster() const { return Roster; }
+
+	// No client-supplied prices, balances, positions or player IDs.
+	UFUNCTION(Server, Reliable)
+	void ServerOrder(uint8 Site, int32 Choice, int32 Slot, int32 Revision);
+
+	FString Receipt;
+
+private:
+	UFUNCTION(Client, Reliable)
+	void ClientReceipt(const FString& Text);
+
+	UPROPERTY(Replicated)
+	FVillageRoster Roster;
+
+	TWeakObjectPtr<ABlackthornSurvey> Survey;
+};

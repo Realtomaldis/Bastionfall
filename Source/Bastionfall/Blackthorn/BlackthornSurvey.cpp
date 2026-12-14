@@ -1,6 +1,8 @@
 #include "Blackthorn/BlackthornSurvey.h"
 
 #include "BastionfallCharacter.h"
+#include "Blackthorn/VillageHUD.h"
+#include "Blackthorn/VillageLedger.h"
 #include "Camera/CameraComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -107,6 +109,8 @@ ABlackthornSurvey::ABlackthornSurvey()
 	Rain->SetStaticMesh(Drop.Object);
 
 	ReviewKeys = {
+		{TEXT("Interact"), EKeys::F}, {TEXT("GuideSite"), EKeys::M},
+		{TEXT("BuyFirst"), EKeys::One}, {TEXT("BuySecond"), EKeys::Two},
 		{TEXT("View"), EKeys::Tab}, {TEXT("Weather"), EKeys::T}, {TEXT("Guide"), EKeys::V},
 		{TEXT("Overview"), EKeys::Home}, {TEXT("North"), EKeys::N}, {TEXT("Gate"), EKeys::G},
 		{TEXT("Closer"), EKeys::MouseScrollUp}, {TEXT("Farther"), EKeys::MouseScrollDown},
@@ -230,10 +234,47 @@ void ABlackthornSurvey::AttachControls(APlayerController* Player, ABastionfallCh
 	Bind(TEXT("Gate"), &ABlackthornSurvey::FrameGate);
 	Bind(TEXT("Closer"), &ABlackthornSurvey::ZoomIn);
 	Bind(TEXT("Farther"), &ABlackthornSurvey::ZoomOut);
+	if (!ServicePoints.IsEmpty())
+	{
+		for (const FName Name : {FName(TEXT("Interact")), FName(TEXT("GuideSite")), FName(TEXT("BuyFirst")),
+			FName(TEXT("BuySecond")), FName(TEXT("TurnLeft")), FName(TEXT("TurnRight"))})
+		{
+			if (const auto* Action = Held.Find(Name))
+			{
+				Controls->BindAction(Action->Get(), ETriggerEvent::Started, this, &ABlackthornSurvey::VillageKey, Name);
+			}
+		}
+	}
 	Player->PushInputComponent(Controls);
 	if (auto* Input = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(Player->GetLocalPlayer()))
 	{
 		Input->AddMappingContext(Keys, 1);
+	}
+}
+
+void ABlackthornSurvey::RegisterVisitors()
+{
+	// Controllers own the session state across view changes. Check late joins as well.
+	for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* Player = It->Get();
+		if (Player && Player->GetPawn() && !Player->FindComponentByClass<UVillageLedger>())
+		{
+			UVillageLedger* Ledger = NewObject<UVillageLedger>(Player);
+			Ledger->RegisterComponent();
+			Player->ClientSetHUD(AVillageHUD::StaticClass());
+		}
+	}
+}
+
+void ABlackthornSurvey::VillageKey(FName Name)
+{
+	if (Viewer.IsValid() && Character.IsValid() && Viewer->GetViewTarget() == Character.Get())
+	{
+		if (AVillageHUD* HUD = Cast<AVillageHUD>(Viewer->GetHUD()))
+		{
+			HUD->HandleKey(Name);
+		}
 	}
 }
 
@@ -377,6 +418,15 @@ void ABlackthornSurvey::UpdateWeather(float DeltaSeconds)
 void ABlackthornSurvey::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (!ServicePoints.IsEmpty() && GetNetMode() != NM_Client)
+	{
+		VisitorCheck -= DeltaSeconds;
+		if (VisitorCheck <= 0.f)
+		{
+			RegisterVisitors();
+			VisitorCheck = 1.f;
+		}
+	}
 	if (!Controls)
 	{
 		// PIE spawns the default pawn after level actors may have begun play.

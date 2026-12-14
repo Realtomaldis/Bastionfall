@@ -81,7 +81,14 @@ public:
 	UPROPERTY(EditAnywhere, Category="Survey", meta=(ClampMin="0.1"))
 	float TransitionSeconds = 4.f;
 
+	/** World-space counter positions in cm. Older walkthroughs have no services. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Survey")
+	TMap<FName, FVector> ServicePoints;
+
 private:
+	void RegisterVisitors();
+	void VillageKey(FName Name);
+	float VisitorCheck = 0.f;
 	virtual void BeginPlay() override;
 	void AttachControls(APlayerController* Player, ABastionfallCharacter* Walker);
 	void Inspect();

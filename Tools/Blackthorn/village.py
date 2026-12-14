@@ -114,8 +114,7 @@ def house(scene, length, width, tall=False, thatch=False, shop=False):
         scene.add("timber", (0, -b - 2.05, 2.64), (5.36, 0.126, 0.12))
         scene.add("oak", (-0.9, -b - 1.68, 0.51), (2.9, 0.68, 1.02), solid=True)
         scene.add("timber", (-0.9, -b - 1.68, 1.04), (3.06, 0.84, 0.117))
-        for i in range(4):
-            scene.add("reed", (-1.93 + i * 0.68, -b - 1.68, 1.31), (0.54, 0.58, 0.52), mesh="Sphere")
+        provisions(scene)
 
     # Uneven chimney courses and a pair of clay pots.
     for i in range(10):
@@ -129,7 +128,7 @@ def house(scene, length, width, tall=False, thatch=False, shop=False):
     scene.add("mortar", (-a * 0.55, b * 0.56, z), (1.04, 0.91, 0.21))
     for dx in (-0.21, 0.21):
         scene.add("russet", (-a * 0.55 + dx, b * 0.56, z + 0.31), (0.32, 0.32, 0.52), mesh="Cylinder")
-    if not shop:
+    if not shop and scene.group != "Blacksmith":
         barrel(scene, -a + 0.69, -b - 1, 0.9)
         barrel(scene, -a + 1.47, -b - 0.82, 1.07)
 
@@ -221,10 +220,10 @@ def doorsteps(scene):
     for x, y, yaw, rows in (
         (19, -4.92, 90, 2),
         (-5.64, -22.2, 0, 4),
-        (-5.99, -33.2, 0, 5),
+        (-5.99, -35.28, 0, 5),
         (5.83, -11.15, 180, 4),
         (5.91, 43, 180, 4),
-        (-11.1, 5.41, -90, 3),
+        (-17, 10.75, -90, 14),
     ):
         with site(scene, "Doorsteps", x, y, yaw):
             for i in range(rows):
@@ -237,31 +236,163 @@ def doorsteps(scene):
                     )
 
 
+# Interaction points are in metres, just outside the service counters. Each is
+# visible from the street and clear of the collision on the building itself.
+SERVICES = {
+    "Castle": (1.55, 0, 1.32),
+    "Barracks": (-5, -22.2, 1.32),
+    "Food shop": (13.95, 4.10, 1.32),
+    "Chapel": (2.85, -34, 1.32),
+    "Blacksmith": (-17, 10.25, 1.32),
+}
+
+
+def provisions(scene):
+    # Bread with split crusts and two shallow apple trays under the awning.
+    for u in (-1.78, -0.12):
+        for j in range(2):
+            scene.add("oak", (u, -4.5, 1.14 + j * 0.085), (1.22, 0.71, 0.074))
+        for edge in (-1, 1):
+            scene.add("timber", (u, -4.5 + edge * 0.35, 1.29), (1.26, 0.046, 0.16))
+            scene.add("timber", (u + edge * 0.6, -4.5, 1.29), (0.046, 0.67, 0.15))
+    for i in range(3):
+        u = -2.15 + i * 0.38
+        scene.add("straw", (u, -4.5, 1.38), (0.352, 0.62, 0.32), mesh="Sphere")
+        for j in (-1, 0, 1):
+            scene.add("oat", (u, -4.5 + j * 0.133, 1.53 - abs(j) * 0.024), (0.161, 0.041, 0.032), yaw=28)
+    for row in range(3):
+        for i in range(6):
+            u, v = -0.60 + i * 0.191, -4.69 + row * 0.19
+            scene.add(
+                "banner" if (row + i) % 4 else "moss", (u, v, 1.35), (0.192, 0.194, 0.207), mesh="Sphere"
+            )
+            scene.add("bark", (u, v, 1.47), (0.021, 0.021, 0.071), roll=16)
+    scene.lantern(-2.29, -5.08, 2.13, 3.4)
+    # A sheaf above the counter.
+    scene.add("timber", (0, -4.94, 2.81), (0.97, 0.13, 0.97), roll=0, pitch=45)
+    for i in (-1, 0, 1):
+        scene.beam("wheat", (0, -5.03, 2.38), (0.236 * i, -5.03, 3.14), 0.045)
+        scene.add("brass", (0.19 * i, -5.04, 3), (0.128, 0.06, 0.38), mesh="Sphere", pitch=-i * 18)
+    scene.add("russet", (0, -5.065, 2.64), (0.37, 0.054, 0.092))
+
+
+def barracks(scene):
+    # Twin standards and a brass boss on the garrison colours.
+    for side in (-1, 1):
+        u = 2.22 * side
+        scene.add("oak", (u, -3.69, 5.02), (1.56, 0.127, 0.13))
+        scene.add("banner", (u, -3.62, 3.81), (1.23, 0.067, 2.33))
+        for off in (-0.49, 0.49):
+            scene.add("brass", (u + off, -3.673, 3.81), (0.043, 0.035, 2.27))
+        for surf, d, v in (("brass", 0.79, -3.71), ("iron", 0.672, -3.78), ("brass", 0.235, -3.84)):
+            scene.add(surf, (u, v, 3.84), (d, d, 0.093), mesh="Cylinder", roll=90)
+        scene.add("brass", (u, -3.73, 3.19), (0.25, 0.08, 0.25), pitch=45)
+    # The muster board carries small pinned enlistment sheets.
+    scene.add("oak", (-2.18, -3.76, 1.71), (1.53, 0.21, 1.06))
+    for i in (-1, 0, 1):
+        scene.add("canvas", (-2.18 + i * 0.45, -3.88, 1.71), (0.382, 0.035, 0.68), pitch=6 * i)
+        scene.add("iron", (-2.18 + i * 0.45, -3.909, 1.98), (0.061, 0.041, 0.064))
+        for j in range(3):
+            scene.add(
+                "oak",
+                (-2.18 + i * 0.45, -3.91, 1.8 - j * 0.126),
+                (0.24 - 0.035 * j, 0.021, 0.027),
+                pitch=i * 6,
+            )
+
+
+def forge(scene):
+    # An open stone hearth with a stepped hood and a soot-dark stack.
+    u, v = 2.17, -3.46
+    scene.add("mortar", (u, v, 0.45), (2.0, 1.54, 0.9), solid=True)
+    for side in (-1, 1):
+        scene.add("shale", (u + side * 0.81, v, 1.36), (0.35, 1.49, 0.96))
+    scene.add("iron", (u, v + 0.54, 1.35), (1.35, 0.34, 0.95))
+    for i in range(6):
+        scene.add(
+            "shale" if i % 2 else "stone", (u, v, 1.9 + i * 0.19), (2.14 - i * 0.23, 1.62 - i * 0.14, 0.185)
+        )
+    scene.add("mortar", (u, v, 4.05), (0.84, 0.83, 2.3))
+    for i in range(3):
+        scene.add("iron" if i % 2 else "shale", (u, v, 3.25 + 0.93 * i), (0.99, 0.97, 0.167))
+    for i in range(-3, 4):
+        scene.add(
+            "amber" if i % 2 else "fire",
+            (u + i * 0.17, v - 0.12, 1.03),
+            (0.26, 0.38, 0.37 + 0.29 * cos(i * 4)),
+            mesh="Cone",
+            pitch=7 * i,
+        )
+    scene.lights.append(((u, v - 0.12, 1.03), 5.2))
+    scene.lantern(-0.93, -3.29, 2.36, 3.22)
+    # Low iron anvil on a ringed stump, beside the quench tub.
+    scene.add("bark", (-1.51, -4.05, 0.33), (0.78, 0.78, 0.66), mesh="Cylinder", solid=True)
+    for z in (0.14, 0.56):
+        scene.add("iron", (-1.51, -4.05, z), (0.822, 0.822, 0.071), mesh="Cylinder")
+    for z, w, d, h in ((0.718, 0.67, 0.5, 0.143), (0.89, 0.37, 0.33, 0.22), (1.071, 0.856, 0.391, 0.168)):
+        scene.add("iron", (-1.51, -4.05, z), (w, d, h))
+    scene.add("iron", (-0.909, -4.05, 1.055), (0.222, 0.367, 0.482), mesh="Cone", pitch=90)
+    barrel(scene, -2.71, -3.52, 0.9)
+    scene.add("deep", (-2.71, -3.52, 0.916), (0.631, 0.631, 0.055), mesh="Cylinder")
+
+
+def sacred_sites(scene):
+    with site(scene, "Bastion", 1.75, 1.21):
+        # A ledger beside the inner castle door, clear of the through path.
+        scene.add("timber", (0, 0, 0.49), (0.42, 0.43, 0.98))
+        scene.add("oak", (0, 0, 1.06), (0.72, 1.02, 0.12), pitch=-18)
+        for side in (-1, 1):
+            scene.add(
+                "canvas", (0.025, side * 0.206, 1.164), (0.54, 0.402, 0.061), pitch=-18, roll=-side * 8
+            )
+            for i in range(4):
+                scene.add(
+                    "oak",
+                    (0.141 - 0.068 * i, side * 0.201, 1.179 + 0.022 * i),
+                    (0.018, 0.249, 0.02),
+                    pitch=-18,
+                )
+        scene.add("banner", (0.058, 0, 1.176), (0.66, 0.05, 0.022), pitch=-18)
+    with site(scene, "West Chapel", 3.58, -36.39):
+        # Votive chains on the west porch.
+        scene.add("timber", (0, 0, 0.52), (0.52, 1.32, 1.04))
+        scene.add("banner", (0, 0, 1.081), (0.67, 1.43, 0.085))
+        for side in (-1, 1):
+            scene.add("brass", (0, side * 0.56, 1.61), (0.058, 0.059, 1.02))
+        scene.add("oak", (0, 0, 2.08), (0.094, 1.37, 0.092))
+        for i in (-1, 0, 1):
+            scene.add("brass", (0, i * 0.34, 1.87), (0.027, 0.024, 0.41))
+            scene.add("brass", (0, i * 0.34, 1.58), (0.085, 0.231, 0.231), roll=45)
+            scene.add("amber", (-0.061, i * 0.34, 1.58), (0.054, 0.148, 0.148), roll=45)
+
+
 def village(scene):
+    sacred_sites(scene)
     cottage_back(scene)
     doorsteps(scene)
-    with site(scene, "Draper", 14.85, 9.49):
+    with site(scene, "Food shop", 14.85, 9.49):
         house(scene, 6.38, 5.61, tall=True, shop=True)
     with site(scene, "Bakehouse", 22.15, 18.65):
         house(scene, 7.5, 5.98, thatch=True)
-    with site(scene, "Inn", -9.6, -22.2, 90):
+    with site(scene, "Barracks", -9.6, -22.2, 90):
         house(scene, 9.4, 6.6, tall=True)
-        sign(scene, -1.94, -3.31)
-    with site(scene, "West yard", -9.5, -33.2, 90):
+        barracks(scene)
+    with site(scene, "West yard", -9.5, -35.28, 90):
         house(scene, 6.8, 5.64, thatch=True)
-    with site(scene, "Riverside", -11.1, 9.0):
+    with site(scene, "Blacksmith", -17, 14.4):
         house(scene, 6.61, 5.05)
+        forge(scene)
     with site(scene, "Far bank", 9.7, 43, -90):
         house(scene, 7.85, 5.75, thatch=True)
     with site(scene, "Well", 7.12, -11.15):
         well(scene)
-    with site(scene, "Carters yard", 26.62, -6.33, 9):
+    with site(scene, "Carters yard", 27.88, -6.33, 9):
         handcart(scene)
 
-    # Low woven hurdles around the inn yard and chapel close.
+    # Low woven hurdles around the barracks and chapel close.
     rng = Random(217)
     with site(scene, "Hurdles", 0, 0):
-        for x, y, count in ((-5, -40, 4), (-5, -18, 4), (4.29, -49, 8), (4.29, -29.8, 5), (30.95, 14.2, 5)):
+        for x, y, count in ((-5, -42, 4), (-5, -18, 4), (4.29, -49, 8), (4.29, -29.8, 5), (30.95, 14.2, 5)):
             for i in range(count + 1):
                 scene.add("bark", (x, y + 1.25 * i, 0.59), (0.126, 0.115, 1.26), roll=rng.uniform(-5, 5))
             for row in range(6):

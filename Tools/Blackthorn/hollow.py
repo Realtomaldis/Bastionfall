@@ -283,7 +283,7 @@ class Hollow:
         self.paving()
         self.group = "North Road"
 
-        for x, y in ((13, 3.9), (33, -3.95), (48, 4.15)):
+        for x, y in ((11.32, 3.94), (33, -3.95), (48, 4.15)):
             side = 1 if y > 0 else -1
             self.add("timber", (x, y, 1.63), (0.22, 0.22, 3.3), solid=True)
             self.add("oak", (x, y - 0.34 * side, 3.05), (0.17, 1.23, 0.15))
@@ -843,7 +843,7 @@ class Hollow:
         for x, y in [
             (9.8, 18),
             (18.7, -20.6),
-            (14.25, 20.05),
+            (11.2, 21.03),
             (29, -13),
             (32, -16),
             (35, 8),
@@ -860,7 +860,7 @@ class Hollow:
         for _ in range(161):
             x = rng.uniform(9, 63)
             y = rng.choice((-1, 1)) * rng.uniform(4.6, 17)
-            if (14 < x < 30 and -14 < y < -4) or (10 < x < 32 and 3 < y < 16):
+            if (14 < x < 32 and -14 < y < -4) or (10 < x < 32 and 3 < y < 22):
                 continue
             for j in range(rng.randrange(2, 6)):
                 self.add(
@@ -886,7 +886,7 @@ class Hollow:
                     roll=rng.uniform(-35, 35),
                 )
         # Stands behind the chapel and beyond the river frame the long views.
-        for x0, y0 in [(-26, 18), (-26, -30), (28, 43), (-15, 48), (26, -29), (9, -56)]:
+        for x0, y0 in [(-35, 16), (-26, -30), (28, 43), (-15, 48), (26, -29), (9, -56)]:
             for i in range(6):
                 self.tree(x0 + 4 * (i % 3), y0 + 5 * (i // 3), rng.uniform(8, 15))
         for s in (-1, 1):
