@@ -9,12 +9,15 @@ The Unreal edition starts with Blackthorn Hollow. Alpha 0.15 remains a separate 
 | Work | State |
 | --- | --- |
 | Repository, design reference and agent guidance | Initial groundwork |
-| Windows project, editor build and first playable encounter | Pending |
+| M0 Windows project and editor build | Passed |
+| M1 Blackthorn Hollow and M2 first Incursion | Pending |
 | Windows frame rates, live LAN and internet sessions | Unverified |
 
 ## M0 Windows project
 
-**Outcome.** A second checkout can open the same Unreal project on Windows.
+**PASSED - 14 December 2026**
+
+Tested commit 328474f. Unreal Engine 5.9.0. Fresh Windows checkout compiled successfully. Repeated movement, camera and jumping tests passed. All 753 Git LFS assets independently verified in Codex Cloud.
 
 - Confirm the installed UE5 version and Windows C++ toolchain. Follow the [project setup](../README.md) and record the exact version in the README when established.
 - Open the standard Third Person C++ template, build the editor target and press Play. Confirm that the character can move, turn and jump. Stop and repeat.
