@@ -21,7 +21,10 @@ from hollow import (
     SURFACES,
     Hollow,
 )
+from patrol import LIVERY, MUSTER, POSTS, walk_cells
 from village import SERVICES
+
+TROOP_SHAPES = ("Sphere", "Cylinder", "Cube", "Cone")
 
 MEL = ue.MaterialEditingLibrary
 ASSETS = ue.get_editor_subsystem(ue.EditorAssetSubsystem)
@@ -213,6 +216,11 @@ def place(layout, meshes, palette):
     survey = spawn(ue.BlackthornSurvey, "Review", "Blackthorn Survey", (0, 0, 0))
     survey.set_editor_property("dusk_lighting", True)
     survey.set_editor_property("service_points", {name: cm(point) for name, point in SERVICES.items()})
+    survey.set_editor_property("walk_cells", [cm(point) for point in walk_cells(layout)])
+    survey.set_editor_property("muster_points", [cm((*point, 0)) for point in MUSTER])
+    survey.set_editor_property("patrol_posts", {name: cm((*point, 0)) for name, point in POSTS.items()})
+    survey.set_editor_property("troop_materials", [palette[name] for name in LIVERY])
+    survey.set_editor_property("troop_shapes", [meshes[name] for name in TROOP_SHAPES])
     survey.set_editor_property("north_view", cm(NORTH))
     survey.set_editor_property("gate_view", cm(GATE))
     survey.set_editor_property("overview_view", cm(OVERVIEW))
@@ -241,6 +249,17 @@ def check_saved_level(editor, package, layout):
         raise RuntimeError("The saved survey actor lost the dusk lighting setting")
     if {str(name) for name in survey.get_editor_property("service_points")} != set(SERVICES):
         raise RuntimeError("Village entrances missing on reload")
+    if {str(name) for name in survey.get_editor_property("patrol_posts")} != set(POSTS):
+        raise RuntimeError("Missing patrol destinations on reload")
+    for field, expected in (
+        ("walk_cells", walk_cells(layout)),
+        ("muster_points", MUSTER),
+        ("troop_materials", LIVERY),
+        ("troop_shapes", TROOP_SHAPES),
+    ):
+        values = survey.get_editor_property(field)
+        if len(values) != len(expected) or any(value is None for value in values):
+            raise RuntimeError(f"Incomplete {field} on reload")
     total = 0
     for actor in actors:
         if isinstance(actor, ue.BlackthornBatch):
@@ -265,7 +284,7 @@ def main():
     layout = Hollow().build()
     meshes = {
         mesh: ue.load_asset("/Engine/BasicShapes/" + mesh)
-        for mesh in sorted({part.mesh for part in layout.parts})
+        for mesh in sorted({part.mesh for part in layout.parts}.union(TROOP_SHAPES))
     }
     if not all(meshes.values()):
         raise RuntimeError("Missing engine basic shapes")

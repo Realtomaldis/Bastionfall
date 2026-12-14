@@ -149,6 +149,10 @@ void ABlackthornSurvey::BlendWeather()
 void ABlackthornSurvey::BeginPlay()
 {
 	Super::BeginPlay();
+	for (const FVector& Cell : WalkCells)
+	{
+		Streets.Add({Cell.X, Cell.Y}, static_cast<float>(Cell.Z));
+	}
 	ApplyLighting();
 	TMap<UMaterialInterface*, UMaterialInstanceDynamic*> SharedMaterials;
 	for (TActorIterator<ABlackthornBatch> It(GetWorld()); It; ++It)

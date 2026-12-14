@@ -10,7 +10,7 @@ From the north road, the cottage on the right has a thick straw roof with a roll
 
 Plaster, cloth and water have clean colours. Boards, tiles and straw bundles vary slightly from piece to piece. Grass has broad patches, soil has smaller patches and masonry has faint grain. Rain leaves straw mostly matte while slate and wheel tracks catch more light.
 
-The launcher defaults to `Content/BlackthornHollow_Trades`. If you have a previous version, close the editor, check that you are on `m1/blackthorn-hollow`, run `git pull --ff-only` and continue at step 2. The maps share the same tab name. Check the Content Browser folder or look for the gold sheaf over the striped awning. To compare lighting on the same buildings, toggle **Dusk Lighting** on **Blackthorn Survey** before playing.
+The launcher defaults to `Content/BlackthornHollow_Patrol`. If you have a previous version, close the editor, check that you are on `m1/blackthorn-hollow`, run `git pull --ff-only` and continue at step 2. The maps share the same tab name. Check the Content Browser folder. Older levels lack the patrol paths, so the barracks directs you to the Patrol level without charging you. To compare lighting on the same buildings, toggle **Dusk Lighting** on **Blackthorn Survey** before playing.
 
 ## Open the level
 
@@ -39,9 +39,9 @@ The launcher defaults to `Content/BlackthornHollow_Trades`. If you have a previo
 
 ### Repeat or recover
 
-- The launcher reuses an existing level. The normal project startup map remains Third Person. Open the saved map again through the launcher or the Content Browser under `Content/BlackthornHollow_Trades`. For an existing earlier version, append `-Folder BlackthornHollow_Thatch`, `-Folder BlackthornHollow_Dusk` or `-Folder BlackthornHollow`. An unused folder always generates the latest version.
-- The generator leaves occupied folders untouched. To test a revised generator or recover from a partial run, append `-Folder BlackthornHollow_Trades2` to the launcher command. Use an unused suffix. Keep existing work until the new version is reviewed.
-- If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow_Trades.pending` means the first run did not confirm success. A partially written map may exist.
+- The launcher reuses an existing level. The normal project startup map remains Third Person. Open the saved map again through the launcher or the Content Browser under `Content/BlackthornHollow_Patrol`. For an existing earlier version, append `-Folder BlackthornHollow_Trades`, `-Folder BlackthornHollow_Thatch`, `-Folder BlackthornHollow_Dusk` or `-Folder BlackthornHollow`. An unused folder always generates the latest version.
+- The generator leaves occupied folders untouched. To test a revised generator or recover from a partial run, append `-Folder BlackthornHollow_Patrol2` to the launcher command. Use an unused suffix. Keep existing work until the new version is reviewed.
+- If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow_Patrol.pending` means the first run did not confirm success. A partially written map may exist.
 - The generated map and materials are local Unreal assets. Review them in the editor before adding them to Git. Keep the chosen map and its Materials folder together under Git LFS. Leave alternate drafts, logs and build output out of the commit.
 
 ## Village services
@@ -60,9 +60,18 @@ Use **Q** and **E** to select a defender while the panel is open. Purchases appl
 
 A defender can wear both charms once each. Each upgrade track costs 40, 60 and 80 Crowns for successive tiers. Full health, duplicate charms, capped upgrades, full rosters and unaffordable orders leave your purse untouched.
 
-**Try a complete round.** Buy Mara a loaf, recruit an Archer, select Oswin with E and give him the locket. Upgrade his weapon and armour once each. At the castle, check for 300 Crowns remaining, Mara at 80/100 HP and Oswin at 100/100 HP, 16 power and 5 armour. Walk away and return to confirm both records. Stop Play and start again to reset.
+**Try a complete round.** Buy Mara a loaf, recruit an Archer, then open the chapel panel, select Oswin with E and give him the locket. Upgrade his weapon and armour once each. At the castle, check for 300 Crowns remaining, Mara at 80/100 HP and Oswin at 100/100 HP, 16 power and 5 armour. Walk away and return to confirm both records. Stop Play and start again to reset.
 
-The [roster](../Source/Bastionfall/Blackthorn/VillageRoster.cpp) lasts for this play session. The [ledger](../Source/Bastionfall/Blackthorn/VillageLedger.cpp) checks the order and range on the host. Each controller owns its own purse. The [panel](../Source/Bastionfall/Blackthorn/VillageHUD.cpp) presents the confirmed stats. Recruitment records a named troop for review. World deployment, combat, Binding and permanent campaign progression remain future milestones.
+The [roster](../Source/Bastionfall/Blackthorn/VillageRoster.cpp) lasts for this play session. The [ledger](../Source/Bastionfall/Blackthorn/VillageLedger.cpp) checks the order and range on the host. Each controller owns its own purse. The [panel](../Source/Bastionfall/Blackthorn/VillageHUD.cpp) presents the confirmed stats. Combat, Binding and permanent campaign progression remain future milestones.
+
+## Watch the patrol
+
+1. From the starting view, press **M** twice to guide you to the red standards on the west road. Stand a couple of metres back from the steps and face the door. Press **F**, then **1** for a red Footman or **2** for a green Archer.
+2. On success the panel closes. Look to either side of the steps for a salute and watch the receipt for the name. Press **F** again to hire another. Each new hire adds one [village guard](../Source/Bastionfall/Blackthorn/VillageGuard.cpp). Mara starts in the ledger and stays there. A blocked yard leaves the roster and purse unchanged.
+3. Follow on foot or press **Tab**, pan to the barracks and zoom in. Footmen favour gate duty and reading orders. Archers favour lookout points. Both can greet a visitor, stretch, eat, drink at the well, pray near the chapel and warm up at the forge. The host can press **T** to make sheltered stops more attractive. These activities are visual and leave health and Crowns unchanged.
+4. Visit the castle. Use **Q** and **E** to check each recruit's current activity. A first armour upgrade adds metal knee guards and gold trim. The iron locket appears on the chest. Equipment changes follow the same individual.
+
+The [generated street grid](../Tools/Blackthorn/patrol.py) has eight muster positions and 24 stops. It keeps troop centres away from structures and small scenery, including pieces without player collision. The [host route finder](../Source/Bastionfall/Blackthorn/VillagePaths.h) checks diagonal corners and avoids other walkers. Recruits take turns, step aside and use swept movement against physical obstacles. Moving scenery by hand after generation can invalidate those clearances. Regenerate from the edited layout in a fresh folder when changing streets.
 
 
 ## Controls
@@ -85,17 +94,19 @@ The markers are non-colliding scale references. Review keys and transition time 
 ## Windows review still needed
 
 - [ ] Run `Automation RunTests Bastionfall.Village.Trades` in the Unreal Editor console. Check the log for a passing result.
+- [ ] Hire three Footmen and two Archers in quick succession. Expect five salutes, six roster entries including Mara, zero Crowns and a refusal on the next attempt. Check traffic at the steps, gate towers, well and main bridge in both views. Stand in the path, step aside and watch recruits resume. Check feet against the paving and hands near signs and railings.
+- [ ] In listen-server play have a guest recruit, then join with another client. Confirm one shared figure per hire and matching activity at the owner's castle panel. Disconnect the guest and check that only their recruits disappear. Compare frame timings with an empty street and the busiest yard.
 - [ ] Walk the five stops in solo Play and verify the example balance above. Confirm that old maps keep their existing controls. Repeat in a listen-server session with a guest. Check separate purses, a denied purchase, closing the menu on leaving range and a guest disconnect. Reconnection persistence is outside this temporary walkthrough.
 - [ ] Build and reopen the generated map. Stop and play twice. Check movement, the view height and the return from each bookmark. Confirm that reopening the project normally still allows the M0 map to run.
 - [ ] With the guide hidden, pick out the entrance, the road and an open plot. Rotate all the way round at the widest zoom. Check the west chapel and graveyard, both eastern crossings and the southern rise. The southern ridge and outer paths still use simplified geometry. Check all four plots at close range.
 - [ ] Press **N**, **G** and **Home** in turn. At each position capture clear and wet frames at the same 16:9 resolution. Wait for the transition to settle. Repeat on Medium and High. Compare lantern exposure, the roofline, surface reflections, sightlines and any near-camera clipping.
 - [ ] Walk past the cottage and turn towards the food shop. Compare their roofs in dry weather and rain. Check that the plaster stays smooth, the straw keeps its warm colour and the ridge bindings stay still as you move. Compare both roofs from above.
 - [ ] Look slightly down the north road, sidestep and turn slowly across the wheel tracks, stones, verges and gate threshold. Repeat in rain, then pan from above. Watch for flashing or crawling edges. If it persists, record a few seconds with the location and weather. The source test checks for overlapping surfaces within 12 mm of each other. It cannot rule out unstable shadows, reflections or temporal anti-aliasing.
-- [ ] Record a continuous walk from spawn along the verge, past the cottage and through the arch. Repeat in rain. Walk across both decks and the raised road. Use **V** to compare scale. The finished Footman model is still pending.
+- [ ] Record a continuous walk from spawn along the verge, past the cottage and through the arch. Repeat in rain. Walk across both decks and the raised road. Use **V** to compare scale. The articulated patrol figures are prototypes.
 - [ ] Once shaders have settled, open the console and run `stat unit`. Record frame, game, draw and GPU milliseconds on a repeatable stretch, including resolution, preset, CPU, GPU and whether VSync or a frame cap was active. Record editor and packaged measurements separately. Optional captures with `csvprofile start` and `csvprofile stop` go to `Saved/Profiling/CSV`.
 
 ## Source and asset origin
 
 [Layout](../Tools/Blackthorn/hollow.py) uses metres, with north along +X and east along +Y. The [village buildings](../Tools/Blackthorn/village.py) are assembled in local coordinates and rotated into place. The [editor script](../Tools/Blackthorn/generate.py) converts dimensions to centimetres and builds the materials from the [surface finishes](../Tools/Blackthorn/finishes.py). The [survey actor](../Source/Bastionfall/Blackthorn/BlackthornSurvey.cpp) handles the cameras, inspection controls and weather in this map. The [source tests](../Tools/Blackthorn/test_hollow.py) check bounds and projections independently of Unreal physics.
 
-The layout, structures, foliage arrangements, material graphs and colour palette were authored for Bastionfall. The four primitive meshes reference Unreal Engine's built-in BasicShapes. Movement and the pawn come from the project's existing Epic Third Person template. Use those references under the project's Unreal Engine licence. No externally sourced art or additional attribution was introduced.
+The [articulated figures and poses](../Source/Bastionfall/Blackthorn/VillagePose.h), layout, structures, foliage arrangements, material graphs and colour palette were authored for Bastionfall. The four primitive meshes reference Unreal Engine's built-in BasicShapes. Movement and the pawn come from the project's existing Epic Third Person template. Use those references under the project's Unreal Engine licence. No externally sourced art or additional attribution was introduced.

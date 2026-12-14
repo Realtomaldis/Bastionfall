@@ -19,20 +19,8 @@ from hollow import (
     WALL,
     Hollow,
 )
+from patrol import half_bounds
 from village import SERVICES
-
-
-def half_bounds(part):
-    """Conservative world bounds of a rotated local box, in Unreal's axis convention."""
-    roll, pitch, yaw = map(radians, part.rotation)
-    cr, cp, cy = cos(roll), cos(pitch), cos(yaw)
-    sr, sp, sy = sin(roll), sin(pitch), sin(yaw)
-    axes = (
-        (cp * cy, cp * sy, sp),
-        (sr * sp * cy - cr * sy, sr * sp * sy + cr * cy, -sr * cp),
-        (-cr * sp * cy - sr * sy, -cr * sp * sy + sr * cy, cr * cp),
-    )
-    return tuple(sum(abs(axis[i]) * side / 2 for axis, side in zip(axes, part.size)) for i in range(3))
 
 
 class LayoutTest(unittest.TestCase):

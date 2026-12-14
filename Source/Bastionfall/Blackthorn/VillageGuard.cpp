@@ -1,0 +1,412 @@
+#include "Blackthorn/VillageGuard.h"
+
+#include "Blackthorn/BlackthornSurvey.h"
+#include "Blackthorn/VillageRoster.h"
+#include "CollisionShape.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "Materials/MaterialInterface.h"
+#include "Net/UnrealNetwork.h"
+
+namespace HollowPatrol
+{
+	using HollowPose::Duty;
+	constexpr double CentreHeight = 106.;
+	constexpr float HalfHeight = 92.f;
+	struct Stop
+	{
+		const TCHAR* Name;
+		Duty Action;
+		double Yaw;
+	};
+
+	constexpr Stop Stops[] = {
+		{TEXT("Board"), Duty::Read, 180}, {TEXT("Yard"), Duty::Stretch, 90},
+		{TEXT("Chapel"), Duty::Pray, -40}, {TEXT("Well"), Duty::Drink, 0},
+		{TEXT("Gate"), Duty::Salute, 180}, {TEXT("Colours"), Duty::Watch, 0},
+		{TEXT("Bakery"), Duty::Eat, 90}, {TEXT("Cottage"), Duty::Greet, -90},
+		{TEXT("North"), Duty::Watch, 0}, {TEXT("Bridge"), Duty::Watch, 0},
+		{TEXT("FarBank"), Duty::Stretch, 90}, {TEXT("Forge"), Duty::Warm, 110},
+		{TEXT("South"), Duty::Watch, 180}, {TEXT("Lantern"), Duty::Shelter, -90},
+		{TEXT("Crossing"), Duty::Greet, 90}, {TEXT("WestYard"), Duty::Greet, 180},
+		{TEXT("Orchard"), Duty::Stretch, 90}, {TEXT("Corner"), Duty::Read, 140},
+		{TEXT("WestWall"), Duty::Watch, -90}, {TEXT("EastWall"), Duty::Read, -45},
+		{TEXT("SouthWall"), Duty::Stretch, 0}, {TEXT("Riverbank"), Duty::Watch, 90},
+		{TEXT("Green"), Duty::Eat, 90}, {TEXT("Carters"), Duty::Greet, -90}
+	};
+
+	HollowPaths::Point XY(const FVector& Location) { return {Location.X, Location.Y}; }
+
+	bool Ready(const ABlackthornSurvey* Map)
+	{
+		return Map && !Map->WalkCells.IsEmpty() && !Map->PatrolPosts.IsEmpty()
+			&& Map->TroopMaterials.Num() == HollowPose::MaterialCount && Map->TroopShapes.Num() == 4
+			&& !Map->TroopShapes.Contains(nullptr) && !Map->TroopMaterials.Contains(nullptr);
+	}
+}
+
+AVillageGuard::AVillageGuard()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	bReplicates = true;
+	SetReplicateMovement(true);
+	UCapsuleComponent* Body = CreateDefaultSubobject<UCapsuleComponent>(TEXT("Body"));
+	SetRootComponent(Body);
+	// Clear cobbles and bridge planks. Never block the camera or a shop's line of sight.
+	Body->InitCapsuleSize(48.f, HollowPatrol::HalfHeight);
+	Body->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Body->SetCollisionObjectType(ECC_Pawn);
+	Body->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Body->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
+	Body->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Block);
+	Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+	Body->SetCanEverAffectNavigation(false);
+	Body->SetGenerateOverlapEvents(false);
+	Body->CanCharacterStepUpOn = ECB_No;
+}
+
+void AVillageGuard::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AVillageGuard, RosterSlot);
+	DOREPLIFETIME(AVillageGuard, bArcher);
+	DOREPLIFETIME(AVillageGuard, bArmoured);
+	DOREPLIFETIME(AVillageGuard, bLocket);
+	DOREPLIFETIME(AVillageGuard, Activity);
+}
+
+AVillageGuard* AVillageGuard::Muster(APlayerController* Player, ABlackthornSurvey* Map,
+	int32 Slot, const FVillageDefender& Member)
+{
+	if (!Player || !Player->HasAuthority() || !Player->GetPawn() || !HollowPatrol::Ready(Map))
+	{
+		return nullptr;
+	}
+	UWorld* World = Player->GetWorld();
+	FActorSpawnParameters Params;
+	Params.Owner = Player;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding;
+	for (const FVector& Pad : Map->MusterPoints)
+	{
+		const FVector Spot(Pad.X, Pad.Y, HollowPatrol::CentreHeight);
+		if (Map->GetStreets().HeightAt(HollowPatrol::XY(Spot)) < 0 ||
+			World->OverlapBlockingTestByChannel(Spot, FQuat::Identity, ECC_Pawn,
+				FCollisionShape::MakeCapsule(74.f, HollowPatrol::HalfHeight)))
+		{
+			continue;
+		}
+		const double Yaw = (Player->GetPawn()->GetActorLocation() - Spot).Rotation().Yaw;
+		AVillageGuard* Guard = World->SpawnActor<AVillageGuard>(StaticClass(), Spot, FRotator(0, Yaw, 0), Params);
+		if (Guard)
+		{
+			Guard->Survey = Map;
+			Guard->RosterSlot = Slot;
+			Guard->bArcher = Member.ClassId == 1;
+			Guard->UpdateOutfit(Member);
+			Guard->Decisions.Initialize(Guard->GetUniqueID() ^ (Slot * 7919));
+			Guard->GreetingDelay = 8.f;
+			Guard->Pause(HollowPose::Duty::Muster, 2.6f, Yaw);
+			return Guard;
+		}
+	}
+	return nullptr;
+}
+
+void AVillageGuard::UpdateOutfit(const FVillageDefender& Member)
+{
+	bArmoured = Member.Gear > 0;
+	bLocket = Member.bLocket;
+	ForceNetUpdate();
+}
+
+const TCHAR* AVillageGuard::Status() const
+{
+	using HollowPose::Duty;
+	switch (static_cast<Duty>(Activity))
+	{
+	case Duty::Muster: return TEXT("Reporting at the barracks");
+	case Duty::Walk: return TEXT("Patrolling the village");
+	case Duty::Watch: return TEXT("Keeping watch");
+	case Duty::Salute: return TEXT("Saluting at the gate");
+	case Duty::Pray: return TEXT("Praying by the chapel");
+	case Duty::Drink: return TEXT("Drinking at the well");
+	case Duty::Eat: return TEXT("Taking a meal break");
+	case Duty::Warm: return TEXT("Warming up at the forge");
+	case Duty::Read: return TEXT("Reading orders");
+	case Duty::Stretch: return TEXT("Stretching");
+	case Duty::Greet: return TEXT("Greeting a passer-by");
+	case Duty::Shelter: return TEXT("Sheltering from the rain");
+	default: return TEXT("Making way");
+	}
+}
+
+void AVillageGuard::Pause(HollowPose::Duty Task, float Duration, double Facing)
+{
+	Activity = static_cast<uint8>(Task);
+	PauseLeft = Duration;
+	TargetYaw = Facing;
+}
+
+void AVillageGuard::PlanRoute()
+{
+	using HollowPose::Duty;
+	using HollowPatrol::Stops;
+	const FVector Here = GetActorLocation();
+	const bool bFirst = Activity == static_cast<uint8>(Duty::Muster);
+	const bool bRain = Survey->IsRaining();
+	constexpr int32 Count = UE_ARRAY_COUNT(Stops);
+	bool Reserved[Count] = {};
+	std::vector<HollowPaths::Point> People;
+	for (TActorIterator<AVillageGuard> It(GetWorld()); It; ++It)
+	{
+		if (*It != this)
+		{
+			People.push_back(HollowPatrol::XY(It->GetActorLocation()));
+			if (It->Destination != INDEX_NONE)
+			{
+				Reserved[It->Destination] = true;
+			}
+		}
+	}
+	for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* Player = It->Get();
+		if (const APawn* Visitor = Player ? Player->GetPawn() : nullptr)
+		{
+			People.push_back(HollowPatrol::XY(Visitor->GetActorLocation()));
+		}
+	}
+
+	// Differentiate routes without a fixed parade loop. Prefer a short first trip,
+	// lookouts for archers and warm/dry stops in the host's rain.
+	struct Option
+	{
+		int32 Index;
+		FVector Goal;
+		float Score;
+	};
+	TArray<Option> Choices;
+	for (int32 I = 0; I < Count; ++I)
+	{
+		const auto& Stop = Stops[I];
+		const FVector* Goal = Survey->PatrolPosts.Find(FName(Stop.Name));
+		if (!Goal || I == Destination || Reserved[I] || FVector::DistSquared2D(Here, *Goal) < 250. * 250.)
+		{
+			continue;
+		}
+		float Score = Decisions.FRand();
+		if (bFirst && FVector::DistSquared2D(Here, *Goal) < 1400. * 1400.) Score += 1.f;
+		if (bArcher && Stop.Action == Duty::Watch) Score += .12f;
+		if (!bArcher && (Stop.Action == Duty::Salute || Stop.Action == Duty::Read)) Score += .2f;
+		if (bRain && (Stop.Action == Duty::Shelter || Stop.Action == Duty::Warm)) Score += .28f;
+		Choices.Add(Option{I, *Goal, Score});
+	}
+	Choices.Sort([](const Option& A, const Option& B) { return A.Score > B.Score; });
+	for (const Option& Choice : Choices)
+	{
+		Route = Survey->GetStreets().Find(HollowPatrol::XY(Here), HollowPatrol::XY(Choice.Goal), People);
+		if (!Route.empty())
+		{
+			Destination = Choice.Index;
+			Speed = Decisions.FRandRange(116.f, 148.f) + (bArcher ? 13.f : 0.f);
+			return;
+		}
+	}
+	// A moving queue can temporarily divide the street. Release our reservation
+	// and step into a gap instead of blocking another recruit's way back out.
+	Destination = INDEX_NONE;
+	Route = Survey->GetStreets().StepAside(HollowPatrol::XY(Here), People);
+	Speed = 112.f;
+	if (Route.empty())
+	{
+		Pause(Duty::Wait, Decisions.FRandRange(.8f, 1.6f), GetActorRotation().Yaw);
+	}
+}
+
+void AVillageGuard::Patrol(float DeltaSeconds)
+{
+	using HollowPose::Duty;
+	const FVector Here = GetActorLocation();
+	const FRotator Facing = GetActorRotation();
+	GreetingDelay -= DeltaSeconds;
+	if (PauseLeft > 0.f)
+	{
+		PauseLeft -= DeltaSeconds;
+		SetActorRotation(FMath::RInterpConstantTo(Facing, FRotator(0, TargetYaw, 0), DeltaSeconds, 185.f));
+		return;
+	}
+	if (Route.empty())
+	{
+		PlanRoute();
+		if (Route.empty()) return;
+	}
+
+	const auto Step = Route.back();
+	const FVector Offset = FVector(Step.X, Step.Y, Here.Z) - Here;
+	const FRotator Heading = Offset.Rotation();
+	const FRotator Turn = FMath::RInterpConstantTo(Facing, Heading, DeltaSeconds, 265.f);
+	SetActorRotation(Turn);
+	if (FMath::Abs((Heading - Turn).GetNormalized().Yaw) > 40.)
+	{
+		Activity = static_cast<uint8>(Duty::Wait);
+		return;
+	}
+
+	// If someone steps into the route, stop short, stagger retries and replan
+	// around their new position. Allow walking away from someone already close.
+	const FVector Next = Here + Offset.GetClampedToMaxSize(Speed * FMath::Min(DeltaSeconds, .08f));
+	auto Approaching = [&](const FVector& Other)
+	{
+		const double Distance = FVector::DistSquared2D(Next, Other);
+		return Distance < 115. * 115. && Distance < FVector::DistSquared2D(Here, Other);
+	};
+	auto MakeWay = [&]()
+	{
+		Route.clear();
+		Destination = INDEX_NONE;
+		Pause(Duty::Wait, Decisions.FRandRange(.4f, 1.1f), Facing.Yaw);
+	};
+	for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* Player = It->Get();
+		const APawn* Visitor = Player ? Player->GetPawn() : nullptr;
+		if (!Visitor) continue;
+		const FVector Person = Visitor->GetActorLocation();
+		if (Approaching(Person))
+		{
+			MakeWay();
+			return;
+		}
+		if (GreetingDelay <= 0.f && FVector::DistSquared2D(Here, Person) < 330. * 330.)
+		{
+			GreetingDelay = Decisions.FRandRange(21.f, 38.f);
+			if (Decisions.FRand() < .5f && !GetWorld()->LineTraceTestByChannel(Here, Person, ECC_Visibility))
+			{
+				Pause(Duty::Greet, 1.9f, (Person - Here).Rotation().Yaw);
+				return;
+			}
+		}
+	}
+	for (TActorIterator<AVillageGuard> It(GetWorld()); It; ++It)
+	{
+		if (*It != this && Approaching(It->GetActorLocation()))
+		{
+			MakeWay();
+			return;
+		}
+	}
+
+	Activity = static_cast<uint8>(Duty::Walk);
+	FHitResult Hit;
+	SetActorLocation(Next, true, &Hit);
+	if (Hit.bBlockingHit)
+	{
+		MakeWay();
+		return;
+	}
+	if (Offset.SizeSquared() <= (Next - Here).SizeSquared() + .001)
+	{
+		Route.pop_back();
+		if (Route.empty() && Destination != INDEX_NONE)
+		{
+			const auto& Stop = HollowPatrol::Stops[Destination];
+			const Duty Action = Stop.Action == Duty::Shelter && !Survey->IsRaining() ? Duty::Watch : Stop.Action;
+			Pause(Action, Decisions.FRandRange(4.f, 8.f), Stop.Yaw);
+		}
+	}
+}
+
+void AVillageGuard::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (RosterSlot < 1) return;
+	if (!Survey.IsValid())
+	{
+		for (TActorIterator<ABlackthornSurvey> It(GetWorld()); It; ++It)
+		{
+			if (HollowPatrol::Ready(*It))
+			{
+				Survey = *It;
+				break;
+			}
+		}
+		if (!Survey.IsValid()) return;
+	}
+	if (HasAuthority())
+	{
+		Patrol(DeltaSeconds);
+	}
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		Animate(DeltaSeconds);
+	}
+}
+
+void AVillageGuard::Animate(float DeltaSeconds)
+{
+	using HollowPose::Duty;
+	const FVector Here = GetActorLocation();
+	const double Floor = FMath::Max(0.f, Survey->GetStreets().HeightAt(HollowPatrol::XY(Here)));
+	if (bFirstPose)
+	{
+		LastPosition = Here;
+		Ground = Floor;
+		Groups.SetNum(4 * HollowPose::MaterialCount);
+		Poses.SetNum(Groups.Num());
+		bFirstPose = false;
+	}
+	const double Travel = FVector::Dist2D(Here, LastPosition);
+	LastPosition = Here;
+	Phase = std::fmod(Phase + Travel / 120., 1.);
+	Ground = FMath::FInterpTo(Ground, Floor, DeltaSeconds, 18.);
+	const Duty Task = static_cast<Duty>(Activity);
+	Motion = FMath::FInterpConstantTo(Motion, Task == Duty::Walk ? 1.f : 0.f, DeltaSeconds, 6.f);
+	Gesture = FMath::FInterpConstantTo(Gesture, Pose == Task && Task != Duty::Walk ? 1.f : 0.f, DeltaSeconds, 4.f);
+	if (Gesture <= 0.f) Pose = Task;
+
+	for (auto& Batch : Poses) Batch.Reset();
+	auto Emit = [&](const HollowPose::Part& Part)
+	{
+		const int32 Id = static_cast<int32>(Part.Form) * HollowPose::MaterialCount + Part.Tint;
+		const FBox Bounds = Survey->TroopShapes[Part.Form]->GetBoundingBox();
+		const FVector Scale = FVector(Part.Size.X, Part.Size.Y, Part.Size.Z) / Bounds.GetSize();
+		const FQuat Rotation = FRotator(Part.Pitch, Part.Yaw, Part.Roll).Quaternion();
+		const FVector Centre(Part.Centre.X, Part.Centre.Y, Part.Centre.Z + Ground - HollowPatrol::CentreHeight);
+		Poses[Id].Emplace(Rotation, Centre - Rotation.RotateVector(Bounds.GetCenter() * Scale), Scale);
+	};
+	HollowPose::Draw(Emit, bArcher, RosterSlot, Pose, GetWorld()->GetTimeSeconds(), Phase, Motion,
+		Gesture, bArmoured, bLocket);
+
+	for (int32 Id = 0; Id < Groups.Num(); ++Id)
+	{
+		const auto& Batch = Poses[Id];
+		UInstancedStaticMeshComponent* Pieces = Groups[Id];
+		if (!Pieces)
+		{
+			if (Batch.IsEmpty()) continue;
+			Pieces = NewObject<UInstancedStaticMeshComponent>(this);
+			Groups[Id] = Pieces;
+			Pieces->SetupAttachment(GetRootComponent());
+			Pieces->SetMobility(EComponentMobility::Movable);
+			Pieces->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Pieces->SetCanEverAffectNavigation(false);
+			Pieces->SetStaticMesh(Survey->TroopShapes[Id / HollowPose::MaterialCount]);
+			Pieces->SetMaterial(0, Survey->TroopMaterials[Id % HollowPose::MaterialCount]);
+			Pieces->RegisterComponent();
+		}
+		if (Pieces->GetInstanceCount() != Batch.Num())
+		{
+			Pieces->ClearInstances();
+			if (!Batch.IsEmpty()) Pieces->AddInstances(Batch, false, false, false);
+		}
+		else if (!Batch.IsEmpty())
+		{
+			Pieces->BatchUpdateInstancesTransforms(0, Batch, false, true, true);
+		}
+	}
+}

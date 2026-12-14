@@ -54,6 +54,14 @@ SURFACES = {
     "canvas": ("c9ad81", 0.96),
     "amber": ("e88536", 0.58),
     "ridge": ("374651", 0.94),
+    "steel": ("8192a3", 0.46),
+    "boot": ("39211d", 0.83),
+    "leather": ("925332", 0.76),
+    "crimson": ("c03936", 0.87),
+    "forest_cloth": ("387062", 0.94),
+    "shadow": ("161826", 0.86),
+    "skin": ("e8a674", 0.85),
+    "umber": ("ad6c47", 0.85),
 }
 
 # Buildable clearings (centre, half-lengths). No landmarks or trees within.
@@ -857,6 +865,7 @@ class Hollow:
             (65, -12),
         ]:
             self.tree(x, y, rng.uniform(8.8, 14.2))
+        brush_start = len(self.parts)
         for _ in range(161):
             x = rng.uniform(9, 63)
             y = rng.choice((-1, 1)) * rng.uniform(4.6, 17)
@@ -885,6 +894,14 @@ class Hollow:
                     pitch=rng.uniform(-33, 33),
                     roll=rng.uniform(-35, 35),
                 )
+        # Leave the two paths past the gate towers open. Trim after sampling
+        # so clearing the verge does not move the trees elsewhere in the village.
+        self.parts[brush_start:] = [
+            p
+            for p in self.parts[brush_start:]
+            if not (7.1 < p.centre[0] < 14.4 and -13.4 < p.centre[1] < -2.4)
+            and not (7.1 < p.centre[0] < 12.4 and 2.4 < p.centre[1] < 13)
+        ]
         # Stands behind the chapel and beyond the river frame the long views.
         for x0, y0 in [(-35, 16), (-26, -30), (28, 43), (-15, 48), (26, -29), (9, -56)]:
             for i in range(6):

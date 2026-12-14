@@ -1,6 +1,7 @@
 #include "Blackthorn/VillageLedger.h"
 
 #include "Blackthorn/BlackthornSurvey.h"
+#include "Blackthorn/VillageGuard.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
@@ -16,6 +17,26 @@ void UVillageLedger::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME_CONDITION(UVillageLedger, Roster, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(UVillageLedger, Recruits, COND_OwnerOnly);
+}
+
+void UVillageLedger::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (GetOwner() && GetOwner()->HasAuthority())
+	{
+		for (AVillageGuard* Guard : Recruits)
+		{
+			if (IsValid(Guard)) Guard->Destroy();
+		}
+	}
+	Super::EndPlay(Reason);
+}
+
+const TCHAR* UVillageLedger::ActivityFor(int32 Slot) const
+{
+	if (Slot == 0) return TEXT("Garrison leader");
+	const AVillageGuard* Guard = Recruits.IsValidIndex(Slot) ? Recruits[Slot].Get() : nullptr;
+	return IsValid(Guard) ? Guard->Status() : TEXT("Awaiting report");
 }
 
 const TCHAR* UVillageLedger::Title(EVillageSite Site)
@@ -79,20 +100,48 @@ void UVillageLedger::ServerOrder_Implementation(uint8 Site, int32 Choice, int32 
 {
 	const EVillageSite Requested = static_cast<EVillageSite>(Site);
 	const FVillageOffer Item = Roster.Quote(Requested, Choice, Slot);
-	const TCHAR* Error = Roster.Purchase(Nearby(), Requested, Choice, Slot, Revision);
+	// Validate against a copy so a blocked yard never spends money or consumes a slot.
+	FVillageRoster Pending = Roster;
+	const TCHAR* Error = Pending.Purchase(Nearby(), Requested, Choice, Slot, Revision);
 	if (Error)
 	{
-		ClientReceipt(Error);
+		ClientReceipt(Error, false);
 		return;
 	}
 
+	const bool bRecruit = Requested == EVillageSite::Barracks;
+	const int32 Recipient = bRecruit ? Pending.Defenders.Num() - 1 : Slot;
+	if (bRecruit)
+	{
+		ABlackthornSurvey* Map = GetSurvey();
+		if (!Map || Map->MusterPoints.IsEmpty() || Map->WalkCells.IsEmpty())
+		{
+			ClientReceipt(TEXT("Open BlackthornHollow_Patrol to recruit."), false);
+			return;
+		}
+		AVillageGuard* Guard = AVillageGuard::Muster(Cast<APlayerController>(GetOwner()), Map,
+			Recipient, Pending.Defenders[Recipient]);
+		if (!Guard)
+		{
+			ClientReceipt(TEXT("Barracks yard blocked. Try again shortly."), false);
+			return;
+		}
+		Recruits.SetNum(Recipient + 1);
+		Recruits[Recipient] = Guard;
+	}
+	else if (Recruits.IsValidIndex(Slot) && IsValid(Recruits[Slot].Get()))
+	{
+		Recruits[Slot]->UpdateOutfit(Pending.Defenders[Slot]);
+	}
+	Roster = MoveTemp(Pending);
 	GetOwner()->ForceNetUpdate();
-	const int32 Recipient = Requested == EVillageSite::Barracks ? Roster.Defenders.Num() - 1 : Slot;
 	ClientReceipt(FString::Printf(TEXT("%s   /   %s   /   -%d Crowns"),
-		FVillageRoster::Name(Recipient), Item.Label, Item.Price));
+		FVillageRoster::Name(Recipient), Item.Label, Item.Price), bRecruit);
 }
 
-void UVillageLedger::ClientReceipt_Implementation(const FString& Text)
+void UVillageLedger::ClientReceipt_Implementation(const FString& Text, bool bRecruited)
 {
 	Receipt = Text;
+	bShowRecruit = bRecruited;
+	MusterUntil = bRecruited ? GetWorld()->GetTimeSeconds() + 3.5 : 0.;
 }

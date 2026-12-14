@@ -55,7 +55,7 @@ Close Unreal Editor and run this from the repository root on the M1 branch after
 
     powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\Open-Blackthorn.ps1
 
-The launcher builds the editor target and creates `Content/BlackthornHollow_Trades` on the first run. Earlier maps stay in place. Press **Play** at the default Player Start, then **M** to cycle destinations. Walk to the striped food stall on the left and press **F**. See [village services](docs/BLACKTHORN_HOLLOW.md#village-services) for the five locations and a short purchase test. Each session starts with a fresh roster.
+The launcher builds the editor target and creates `Content/BlackthornHollow_Patrol` on the first run. Earlier maps stay in place. Press **Play** at the default Player Start, then press **M** twice for the barracks. Walk to the red standards, press **F** and choose **1** for a Footman or **2** for an Archer. The [new recruit](docs/BLACKTHORN_HOLLOW.md#watch-the-patrol) salutes outside before setting off. See [village services](docs/BLACKTHORN_HOLLOW.md#village-services) for the five locations and a short purchase test. Each session starts with a fresh roster.
 
 ### Repository checks
 
@@ -63,7 +63,7 @@ The launcher builds the editor target and creates `Content/BlackthornHollow_Trad
     git diff --check
     git diff --cached --check
 
-Check the M1 layout with Python 3.9 or later, without launching Unreal.
+Check the M1 layout with Python 3.9 or later, without launching Unreal. With a C++20-capable `g++` on the path, the suite also exercises the patrol routes and poses.
 
     python -B -m unittest discover -s Tools/Blackthorn -v
 

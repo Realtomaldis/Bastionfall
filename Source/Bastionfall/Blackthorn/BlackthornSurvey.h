@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "InputCoreTypes.h"
+#include "Blackthorn/VillagePaths.h"
 #include "BlackthornSurvey.generated.h"
 
 class ABastionfallCharacter;
@@ -85,7 +86,27 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Survey")
 	TMap<FName, FVector> ServicePoints;
 
+	/** Generated together with the scenery. XYZ in cm, including paving height. */
+	UPROPERTY(EditAnywhere, Category="Patrol")
+	TArray<FVector> WalkCells;
+
+	UPROPERTY(EditAnywhere, Category="Patrol")
+	TArray<FVector> MusterPoints;
+
+	UPROPERTY(EditAnywhere, Category="Patrol")
+	TMap<FName, FVector> PatrolPosts;
+
+	UPROPERTY(EditAnywhere, Category="Patrol")
+	TArray<TObjectPtr<UMaterialInterface>> TroopMaterials;
+
+	UPROPERTY(EditAnywhere, Category="Patrol")
+	TArray<TObjectPtr<UStaticMesh>> TroopShapes;
+
+	bool IsRaining() const { return bStorm; }
+	const HollowPaths::Streets& GetStreets() const { return Streets; }
+
 private:
+	HollowPaths::Streets Streets;
 	void RegisterVisitors();
 	void VillageKey(FName Name);
 	float VisitorCheck = 0.f;

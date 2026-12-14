@@ -1,0 +1,200 @@
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+
+// Original articulated village figures. Centimetres, +X forward, +Z up.
+// The host and observers pose the same parts locally from travelled distance.
+namespace HollowPose
+{
+	enum class Duty : unsigned char
+	{
+		Muster, Walk, Watch, Salute, Pray, Drink, Eat, Warm, Read, Stretch, Greet, Wait, Shelter
+	};
+	enum Shape { Ball, Round, Box, Peak };
+	enum Cloth { Iron, Steel, Boot, Leather, Linen, Gilt, Red, Green, Shadow, Skin, Umber, Blue, Gold, MaterialCount };
+
+	struct V
+	{
+		double X, Y, Z;
+		V operator+(V B) const { return {X+B.X,Y+B.Y,Z+B.Z}; }
+		V operator-(V B) const { return {X-B.X,Y-B.Y,Z-B.Z}; }
+		V operator*(double D) const { return {X*D,Y*D,Z*D}; }
+		double Dot(V B) const { return X*B.X + Y*B.Y + Z*B.Z; }
+		double Length() const { return std::sqrt(Dot(*this)); }
+	};
+
+	struct Part
+	{
+		Shape Form;
+		Cloth Tint;
+		V Centre, Size;
+		double Roll = 0, Pitch = 0, Yaw = 0;
+	};
+
+	// Bend a two-link chain in the plane of the hip, ankle and forward hint.
+	inline V Joint(V Root, V Tip, V Hint, double Upper, double Lower)
+	{
+		const V Axis = Tip - Root;
+		const double Length = Axis.Length();
+		const V Direction = Axis * (1. / Length);
+		const V Pole = Hint - Direction * Direction.Dot(Hint);
+		const double Along = (Upper*Upper - Lower*Lower + Length*Length) / (2 * Length);
+		const double Offset = std::sqrt(std::max(0., Upper*Upper - Along*Along));
+		return Root + Direction * Along + Pole * (Offset / std::max(.001, Pole.Length()));
+	}
+
+	template<class Emit>
+	void Draw(Emit Add, bool Archer, int Slot, Duty Task, double Seconds, double Phase, double Motion,
+		double Gesture, int Gear, bool Locket)
+	{
+		constexpr double Tau = 6.283185307179586;
+		constexpr double Degrees = 360 / Tau;
+		const Cloth Tunic = Archer ? Green : Red;
+		const Cloth Face = Slot % 3 == 2 ? Umber : Skin;
+		const Cloth Trim = Slot % 2 ? Gold : Linen;
+		const double Beat = Seconds * (1.9 + Slot * .07);
+		const double Breath = std::sin(Beat);
+		const double Bow = Task == Duty::Pray ? Gesture : 0.;
+		const double Hunch = (Task == Duty::Warm || Task == Duty::Shelter) ? Gesture : 0.;
+		const double Hips = 88.5 + Motion * (1.3 - 1.6 * std::cos(2 * Tau * Phase)) - 7 * Bow;
+		const double Chest = Hips + 33 + .67 * Breath - 4 * Bow - 1.8 * Hunch;
+		const double Lean = 2.5 * Motion + 9 * Bow + 6 * Hunch;
+		const double Sway = 2.25 * Motion * std::sin(Tau * Phase);
+		auto Link = [&](Cloth Colour, V A, V B, double Width)
+		{
+			const V D = B-A;
+			Add(Part{Round, Colour, (A+B)*.5, {Width,Width,D.Length()+1}, 0.,
+				-Degrees * std::atan2(std::hypot(D.X,D.Y), D.Z), Degrees * std::atan2(D.Y,D.X)});
+		};
+
+		for (double Side : {-1.,1.})
+		{
+			// One cycle advances 120 cm. The planted foot travels back exactly
+			// 60 cm in local space while the other lifts clear and swings past.
+			const double T = std::fmod(Phase + (Side < 0 ? .5 : 0.), 1.);
+			const double Swing = std::max(0., 2*T-1);
+			const double Step = T <= .5 ? 30-120*T : -30*std::cos(Tau*.5*Swing);
+			const double Lift = Motion * 15 * std::sin(Tau*.5*Swing);
+			const V Hip{0,Side*10+Sway,Hips};
+			const V Ankle{Motion*Step + (1-Motion)*Side*4,Side*12,10+Lift};
+			const V Knee = Joint(Hip,Ankle,{1,Side*.1,0},40,39);
+			Link(Shadow,Hip,Knee,17);
+			Link(Boot,Knee,Ankle,14);
+			Link(Leather,Knee,(Knee*.78 + Ankle*.22),16.5);
+			Add(Part{Ball,Gear ? Steel : Boot,Knee+V{5,0,0},{13,16,18}});
+			Add(Part{Ball,Boot,Ankle+V{6,0,-1},{30,15,16},0,-Lift*.85});
+			Add(Part{Box,Shadow,Ankle+V{6,0,-7.5},{26,14,4.5},0,-Lift*.85});
+		}
+
+		Add(Part{Round,Tunic,{0,Sway,Hips+2},{47,55,25}});
+		Add(Part{Round,Trim,{0,Sway,Hips-9},{47.5,55.5,3}});
+		Add(Part{Ball,Tunic,{Lean,Sway,Chest},{39,53,65},0,-Lean});
+		Add(Part{Round,Boot,{Lean*.34,Sway,Hips+14},{45,55,10}});
+		Add(Part{Box,Gilt,{22+Lean*.34,Sway,Hips+14},{4,11,9}});
+		Add(Part{Box,Leather,{9+Lean*.34,Sway+25,Hips+9},{16,11,17},0,0,-15});
+		Link(Leather,{14+Lean,Sway-17,Chest+20},{19+Lean,Sway+16,Chest-15},6.2);
+		Add(Part{Ball,Gilt,{20+Lean,Sway-9,Chest+10},{4,7,7}});
+		Add(Part{Round,Archer ? Green : Steel,{Lean,Sway,Chest+22},{39,47,12}});
+		Add(Part{Round,Trim,{Lean,Sway,Chest+25},{40,47.5,3}});
+		if (Locket)
+		{
+			Add(Part{Box,Gilt,{21+Lean,Sway,Chest+15},{4,8,8},45});
+		}
+
+		// Different silhouettes from both cameras. A crested cap and round back
+		// plate for Footmen, a deep cowl and travelling pack for Archers.
+		if (Archer)
+		{
+			Add(Part{Box,Boot,{-20+Lean,Sway,Chest-1},{16,36,40},0,-Lean});
+			Add(Part{Round,Linen,{-21+Lean,Sway,Chest+20},{14,14,46},90});
+			for (double Side : {-1.,1.})
+			{
+				Add(Part{Round,Leather,{-21+Lean,Sway+Side*12,Chest+20},{15,15,4},90});
+			}
+		}
+		else
+		{
+			Add(Part{Round,Steel,{-19+Lean,Sway,Chest-2},{56,56,6},0,90});
+			Add(Part{Round,Red,{-23+Lean,Sway,Chest-2},{48,48,4},0,90});
+			Add(Part{Round,Gilt,{-26+Lean,Sway,Chest-2},{24,24,4},0,90});
+			Add(Part{Round,Iron,{-29+Lean,Sway,Chest},{18,18,4},0,90});
+		}
+
+		const double Look = std::sin(Seconds*.95 + Slot) * (Task == Duty::Watch ? 52. : 11.);
+		const double Nod = 8*Bow + 4*Hunch + (Task == Duty::Read ? Gesture*4 : 0.);
+		const V Head{Lean+3+Nod,Sway,Chest+42-Nod*.73};
+		auto Local = [&](double X,double Y,double Z)
+		{
+			return Head + V{X*std::cos(Look/Degrees)-Y*std::sin(Look/Degrees),
+				Y*std::cos(Look/Degrees)+X*std::sin(Look/Degrees),Z-X*Nod*.025};
+		};
+		Add(Part{Ball,Archer ? Green : Iron,Head,{34,35,39}});
+		Add(Part{Ball,Face,Local(10,0,-2),{22,25,26},0,-Nod,Look});
+		Add(Part{Ball,Slot%2 ? Boot : Leather,Local(10,0,-10),{22,24,14},0,-Nod,Look});
+		if (Archer)
+		{
+			Add(Part{Ball,Green,Local(-7,0,9),{36,38,34},0,0,Look});
+			Add(Part{Ball,Green,Local(5,0,11),{36,36,12},0,0,Look});
+		}
+		else
+		{
+			Add(Part{Ball,Steel,Local(0,0,9),{37,38,28}});
+			Add(Part{Round,Iron,Local(0,0,5),{44,44,5}});
+			Add(Part{Round,Gilt,Local(0,0,9),{38,39,3}});
+			Add(Part{Ball,Red,Local(-3,0,23),{22,7,11},0,14,Look});
+		}
+		const double Blink = std::fmod(Seconds+Slot*.5,4.1) > 3.96 ? .4 : 4.3;
+		for (double Side : {-1.,1.})
+		{
+			Add(Part{Ball,Shadow,Local(20.1,Side*5,-1),{3,3.6,Blink},0,0,Look});
+			Add(Part{Box,Boot,Local(19.6,Side*5,2.5),{3,7.4,1.9},Side*8,0,Look});
+		}
+		Add(Part{Ball,Face,Local(21.1,0,-4),{6,5,6}});
+
+		if (Task == Duty::Read && Gesture > .8)
+		{
+			Add(Part{Box,Linen,{42,0,Chest+2},{1,30,23},0,-15});
+			Add(Part{Ball,Red,{43,0,Chest-5},{3,6,6}});
+		}
+		for (double Side : {-1.,1.})
+		{
+			const V Shoulder{Lean,Sway+Side*23,Chest+13};
+			V Wrist{9+Lean-21*Side*Motion*std::cos(Tau*Phase),Side*29,Chest-37+Motion*6};
+			V Goal = Wrist;
+			switch (Task)
+			{
+			case Duty::Salute: case Duty::Muster:
+				if (Side > 0) Goal = {26,16,Chest+45};
+				break;
+			case Duty::Greet:
+				if (Side > 0) Goal = {14,39+11*std::sin(Beat*4),Chest+56};
+				break;
+			case Duty::Watch:
+				if (Side > 0) Goal = Local(24,9,4);
+				break;
+			case Duty::Eat: case Duty::Drink:
+				if (Side > 0) Goal = {29,7,Chest+19+12*Breath};
+				break;
+			case Duty::Pray: Goal = {34,Side*6,Chest+7}; break;
+			case Duty::Warm: Goal = {53,Side*15,Chest-7+3*Breath}; break;
+			case Duty::Read: Goal = {42,Side*15,Chest-3}; break;
+			case Duty::Stretch: Goal = {4,Side*41,Chest+58}; break;
+			case Duty::Shelter: Goal = {28,Side*18,Chest+36}; break;
+			default: break;
+			}
+			Wrist = Wrist*(1-Gesture)+Goal*Gesture;
+			const V Elbow = Joint(Shoulder,Wrist,{-1,Side*.74,-.5},30,29);
+			Link(Tunic,Shoulder,Elbow,14);
+			Link(Leather,Elbow,Wrist,12);
+			Link(Gear ? Gilt : Boot,Elbow,Elbow*.78+Wrist*.22,14);
+			Add(Part{Ball,Archer ? Leather : Steel,Shoulder,{23,21,24}});
+			Add(Part{Ball,Tunic,Elbow,{15,15,15}});
+			Add(Part{Ball,Boot,Wrist,{13,13,15}});
+			if (Side > 0 && Task == Duty::Drink)
+				Add(Part{Round,Leather,Wrist+V{0,-6,3},{11,11,16}});
+			if (Side > 0 && Task == Duty::Eat)
+				Add(Part{Ball,Gold,Wrist+V{0,-6,4},{11,16,10}});
+		}
+	}
+}

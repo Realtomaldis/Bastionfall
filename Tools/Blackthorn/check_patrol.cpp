@@ -1,0 +1,106 @@
+// Exercise the game's actual routing and procedural pose code on the generated streets.
+#include "VillagePaths.h"
+#include "VillagePose.h"
+#include <cassert>
+#include <iostream>
+
+using HollowPaths::Point;
+
+static double Distance(Point A, Point B)
+{
+	return std::hypot(A.X - B.X, A.Y - B.Y);
+}
+
+static void CheckRoutes()
+{
+	HollowPaths::Streets Grid;
+	int Cells, Pads, Stops;
+	std::cin >> Cells >> Pads >> Stops;
+	assert(Cells > 0 && Pads >= 5 && Stops >= 20);
+	for (int I = 0; I < Cells; ++I)
+	{
+		Point P;
+		float Z;
+		std::cin >> P.X >> P.Y >> Z;
+		Grid.Add(P, Z);
+		assert(Grid.HeightAt(P) == Z);
+	}
+	std::vector<Point> Places(Pads + Stops);
+	for (Point& P : Places) std::cin >> P.X >> P.Y;
+	assert(std::cin);
+	for (Point Start : Places)
+	{
+		for (int I = Pads; I < Pads + Stops; ++I)
+		{
+			const Point Goal = Places[I];
+			if (Distance(Start, Goal) == 0) continue;
+			const auto Path = Grid.Find(Start, Goal, {});
+			assert(!Path.empty() && Distance(Path.front(), Goal) == 0);
+			Point Last = Start;
+			for (auto It = Path.rbegin(); It != Path.rend(); ++It)
+			{
+				assert(Grid.HeightAt(*It) >= 0);
+				assert(Grid.HeightAt({It->X, Last.Y}) >= 0 && Grid.HeightAt({Last.X, It->Y}) >= 0);
+				assert(Distance(Last, *It) <= 71);
+				Last = *It;
+			}
+		}
+	}
+
+	HollowPaths::Streets Test;
+	Test.Add({0, 0}, 0);
+	Test.Add({50, 50}, 0);
+	assert(Test.Find({0, 0}, {50, 50}, {}).empty()); // Can't clip the corner.
+	for (int X = 0; X <= 500; X += 50)
+		for (int Y = -200; Y <= 200; Y += 50)
+			Test.Add({double(X), double(Y)}, 0);
+	const auto Detour = Test.Find({0, 0}, {500, 0}, {{250, 0}});
+	assert(!Detour.empty());
+	for (Point Step : Detour) assert(Distance(Step, {250, 0}) >= 120);
+	assert(Test.Find({0, 0}, {500, 0}, {{500, 0}}).empty());
+	assert(Test.Find({0, 0}, {8000, 0}, {}).empty());
+
+	const auto Gap = Test.StepAside({250, 0}, {{100, 0}, {400, 0}});
+	assert(!Gap.empty() && std::abs(Gap.front().Y) == 200);
+	for (Point Step : Gap)
+	{
+		assert(Step.X == 250 && Test.HeightAt(Step) >= 0);
+	}
+	assert(Test.StepAside({250, 0}, {{100, 0}, {400, 0}, {250, 150}, {250, -150}}).empty());
+}
+
+static void CheckPoses()
+{
+	using namespace HollowPose;
+	for (int ClassId : {0, 1})
+	{
+		for (int Task = 0; Task <= int(Duty::Shelter); ++Task)
+		{
+			for (int I = 0; I < 120; ++I)
+			{
+				int Count = 0;
+				auto Validate = [&](const Part& P)
+				{
+					++Count;
+					assert(P.Form <= Peak && P.Tint < MaterialCount);
+					assert(P.Size.X > 0 && P.Size.Y > 0 && P.Size.Z > 0);
+					assert(std::isfinite(P.Roll + P.Yaw + P.Pitch));
+					// The closest cell centre may be 25 cm away on either axis.
+					const double Radius = .5 * (P.Form == Ball
+						? std::max({P.Size.X, P.Size.Y, P.Size.Z}) : P.Size.Length());
+					assert(std::hypot(P.Centre.X, P.Centre.Y) + Radius < 71);
+					assert(P.Centre.Z + Radius < 204);
+				};
+				Draw(Validate, ClassId == 1, 1 + I % 5, Duty(Task), I / 20., I / 120.,
+					Duty(Task) == Duty::Walk ? 1. : 0., std::min(I / 20., 1.), I % 2, I % 3 == 0);
+				assert(Count >= 40);
+			}
+		}
+	}
+}
+
+int main()
+{
+	CheckRoutes();
+	CheckPoses();
+}

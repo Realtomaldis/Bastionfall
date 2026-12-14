@@ -4,6 +4,7 @@
 #include "Blackthorn/VillageLedger.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 
@@ -134,13 +135,19 @@ void AVillageHUD::DrawHUD()
 	Left = (Canvas->SizeX - 1440.f * Unit) * .5f;
 	Top = (Canvas->SizeY - 810.f * Unit) * .5f;
 	const EVillageSite Nearby = Ledger->Nearby();
-	if (OpenSite != Nearby)
+	if (OpenSite != Nearby || Ledger->bShowRecruit)
 	{
 		OpenSite = EVillageSite::None;
+		Ledger->bShowRecruit = false;
 	}
 	if (OpenSite == EVillageSite::None)
 	{
 		DrawGuide(*Map, Nearby);
+		if (GetWorld()->GetTimeSeconds() < Ledger->MusterUntil && !Ledger->Receipt.IsEmpty())
+		{
+			Panel(454, 634, 532, 50, Ink);
+			Label(Ledger->Receipt, 484, 659, 23, Gold, 472);
+		}
 	}
 	else
 	{
@@ -229,7 +236,8 @@ void AVillageHUD::DrawPanel(const ABlackthornSurvey& Map, const UVillageLedger& 
 		}
 		Label(FString::Printf(TEXT("Upgrades  %d     Charms  %d     Spent  %d Crowns"),
 			Upgrades, Equipped, FVillageRoster::StartingCrowns - Roster.Crowns), 79, 524, 22, Linen, 497);
-		Label(TEXT("Review each defender using the keys below."), 79, 581, 20, MistBlue, 497);
+		Label(FString::Printf(TEXT("%s    /    %s"), FVillageRoster::Name(Slot), Ledger.ActivityFor(Slot)),
+			79, 581, 20, MistBlue, 497);
 	}
 	else
 	{
