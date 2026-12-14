@@ -22,8 +22,9 @@ void AVillageHUD::BeginPlay()
 		UFont* Face = NewObject<UFont>(this);
 		Face->FontCacheType = EFontCacheType::Runtime;
 		Face->LegacyFontSize = Size;
-		Face->CompositeFont.DefaultTypeface.Fonts.Emplace(FName(TEXT("Regular")),
-			FFontData(Root / File, EFontHinting::Default, EFontLoadingPolicy::LazyLoad));
+		FTypefaceEntry& Entry = Face->CompositeFont.DefaultTypeface.Fonts.AddDefaulted_GetRef();
+		Entry.Name = FName(TEXT("Regular"));
+		Entry.Font = FFontData(Root / File, EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
 		return Face;
 	};
 	Heading = LoadFace(TEXT("AlegreyaSC-Bold.ttf"), 56);
