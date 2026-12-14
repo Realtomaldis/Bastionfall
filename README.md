@@ -6,7 +6,7 @@ The sun has not risen in seventeen years. From above the last village, you post 
 
 ## Start here
 
-This repository starts the Unreal edition. The design and development instructions are in place. The first Unreal project and playable map are still to come. Alpha 0.15 is a separate JavaScript/WebGL prototype and a reference for controls, rules and pacing.
+This repository starts the Unreal edition. The design and development instructions are in place. The Third Person C++ template passed M0. Blackthorn Hollow is pending. Alpha 0.15 is a separate JavaScript/WebGL prototype and a reference for controls, rules and pacing.
 
 | If you want to… | Read |
 | --- | --- |
@@ -19,22 +19,42 @@ This repository starts the Unreal edition. The design and development instructio
 
 Build **one complete encounter in Blackthorn Hollow**. Start on the north road with a clear view of the keep. Place a Footman, defend against the Waxbound, take direct control, then release the defender and watch them return. The encounter needs a win, a loss and a clean restart. The same road must read well from the command camera and at eye level in the rain.
 
-## Bring the Unreal project into this repository
+## Build and play on Windows
 
-1. Clone the repository on the Windows development PC. Keep the original prototype elsewhere.
-2. Record the installed UE5 version and check that the matching Windows C++ tools are available. If you already have a working Unreal project, use that copy as the starting point.
-3. For a new project, create **Games → Third Person → C++** with the standard variant in a separate, empty working folder. Name it **Bastionfall**. Launch the template, press Play, verify movement and close the editor.
-4. Copy the project files into the clone so that `Bastionfall.uproject` sits beside this README. Bring across the authored `Config/`, `Content/`, `Source/` and any required project plugins and build resources. Keep the repository's Git metadata and documentation intact.
-5. Review `git status --short`. Check asset provenance and large-file handling before staging binary content. Leave engine installations, caches, generated output and credentials outside the commit.
-6. Open the project from the clone and repeat the movement test. Once the project is committed, verify the same result from a clean checkout. Record the toolchain and the commands that actually worked here.
+### Verified development environment
 
-## Cloud and Windows checks
+| Component | Version |
+| --- | --- |
+| Unreal Engine | 5.9.0 |
+| Engine build | 61469031 |
+| Visual Studio Community | 18.x |
+| MSVC | 14.52.37032 |
+| Windows SDK | 10.0.26100.0 |
+| Platform | Windows x64 |
+| Build target | BastionfallEditor |
+| Configuration | Development |
 
-For a documentation-only checkout, the initial cloud check is small. Run these commands from the repository root in a POSIX shell.
+### Building from a fresh checkout
 
-```sh
-git ls-files --error-unmatch README.md AGENTS.md .gitignore docs/GAME_DESIGN.md docs/ART_DIRECTION.md docs/MILESTONES.md
-git diff --check
-```
+Install Git LFS and the Visual Studio Game development with C++ workload.
+Close Unreal Editor before compiling.
 
-An empty diff passes the second check. Repeat it after edits. A cloud checkout can support design, source review and tests that its installed tools can run. Record an Unreal build, editor session or Windows performance result only after running it on a machine with the required tools. See [M0](docs/MILESTONES.md#m0-windows-project) for the first local check.
+Run from the repository root in PowerShell, adjusting the engine path if necessary.
+
+    git lfs pull
+    git lfs fsck
+    & "$env:USERPROFILE\Epic Games\UE_5.9\Engine\Build\BatchFiles\Build.bat" BastionfallEditor Win64 Development "-Project=$PWD\Bastionfall.uproject" -WaitMutex
+
+Open Bastionfall.uproject after a successful build.
+Press Play, verify movement, camera rotation and jumping.
+Stop and repeat the test.
+
+### Repository checks
+
+    git lfs fsck
+    git diff --check
+    git diff --cached --check
+
+Keep generated build files and caches outside version control.
+Track Unreal assets through Git LFS.
+Record Windows playtests separately from cloud verification.
