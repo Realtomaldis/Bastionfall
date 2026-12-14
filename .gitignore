@@ -56,3 +56,6 @@ Desktop.ini
 *.key
 *.pem
 *.keystore
+
+# Unreal Editor Python automation
+__pycache__/

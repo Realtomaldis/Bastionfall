@@ -1,0 +1,128 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "InputCoreTypes.h"
+#include "BlackthornSurvey.generated.h"
+
+class ABastionfallCharacter;
+class UCameraComponent;
+class UDirectionalLightComponent;
+class UEnhancedInputComponent;
+class UExponentialHeightFogComponent;
+class UInputAction;
+class UInputMappingContext;
+class UInstancedStaticMeshComponent;
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
+class UStaticMesh;
+
+/** A movable editing unit, e.g. the slate on the cottage. Instances are saved in the level. */
+UCLASS()
+class BASTIONFALL_API ABlackthornBatch : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ABlackthornBatch();
+
+	/** Placements describe world-space centres and full extents in centimetres. */
+	UFUNCTION(BlueprintCallable, Category="Hollow")
+	int32 Populate(UStaticMesh* Shape, UMaterialInterface* Surface, const TArray<FTransform>& Placements, bool bSolid);
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Hollow")
+	TObjectPtr<UInstancedStaticMeshComponent> Pieces;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hollow")
+	bool bRainSensitive = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hollow")
+	bool bScaleGuide = false;
+};
+
+/** Local M1 walkthrough. Only active in maps containing this actor. */
+UCLASS()
+class BASTIONFALL_API ABlackthornSurvey : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ABlackthornSurvey();
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Survey")
+	FVector NorthView;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Survey")
+	FVector GateView;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Survey")
+	FVector OverviewView = FVector(7015.4, 0, 15045);
+
+	UPROPERTY(EditAnywhere, Category="Survey", meta=(ClampMin="45", ClampMax="120"))
+	float HorizontalFov = 84.f;
+
+	UPROPERTY(EditAnywhere, Category="Survey", meta=(ClampMin="4400"))
+	float MaxDistance = 20000.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Survey")
+	TObjectPtr<UMaterialInterface> RainMaterial;
+
+	UPROPERTY(EditAnywhere, Category="Survey")
+	TMap<FName, FKey> ReviewKeys;
+
+	UPROPERTY(EditAnywhere, Category="Survey", meta=(ClampMin="0.1"))
+	float TransitionSeconds = 4.f;
+
+private:
+	virtual void BeginPlay() override;
+	void AttachControls(APlayerController* Player, ABastionfallCharacter* Walker);
+	void Inspect();
+	void Walk();
+	void Overlook();
+	void FrameNorth();
+	void FrameGate();
+	void ToggleView();
+	void ToggleStorm();
+	void ToggleGuide();
+	void ZoomIn();
+	void ZoomOut();
+	void PositionCamera();
+	void UpdateWeather(float DeltaSeconds);
+
+	UPROPERTY(VisibleAnywhere, Category="Survey")
+	TObjectPtr<UCameraComponent> Lens;
+
+	UPROPERTY(VisibleAnywhere, Category="Survey")
+	TObjectPtr<UDirectionalLightComponent> Sun;
+
+	UPROPERTY(VisibleAnywhere, Category="Survey")
+	TObjectPtr<UExponentialHeightFogComponent> Mist;
+
+	UPROPERTY(VisibleAnywhere, Category="Survey")
+	TObjectPtr<UInstancedStaticMeshComponent> Rain;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UEnhancedInputComponent> Controls;
+	UPROPERTY(Transient)
+	TObjectPtr<UInputMappingContext> Keys;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> WetSurfaces;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<ABlackthornBatch>> Guides;
+
+	TWeakObjectPtr<APlayerController> Viewer;
+	TWeakObjectPtr<ABastionfallCharacter> Character;
+	UPROPERTY(Transient)
+	TMap<FName, TObjectPtr<UInputAction>> Held;
+	FVector Focus = FVector::ZeroVector;
+	float Pitch = -65.f;
+	float Yaw = 180.f;
+	float Distance = 16600.f;
+	float Wetness = 0.f;
+	float Fall = 0.f;
+	bool bOrbit = false;
+	bool bStorm = false;
+	bool bGuideVisible = false;
+};

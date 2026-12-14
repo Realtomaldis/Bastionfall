@@ -1,0 +1,65 @@
+# Blackthorn Hollow · M1 walkthrough
+
+[Project setup](../README.md) · [Milestone](MILESTONES.md#m1-blackthorn-hollow) · [Visual review](ART_DIRECTION.md#review-the-work-in-motion)
+
+The walk starts on the north road facing the Bastion. Look for a tall central spire between two gate towers, a lamp beside a timber cottage on the right and a clearing on the left. This pass tests scale, sightlines, camera movement and light in the rain. The game still uses the template character. Siege rules, placing structures and Binding belong to M2.
+
+## Open the level
+
+1. Use the M0 Windows checkout with Unreal Engine 5.9.0, the C++ toolchain and Git LFS. Close Unreal Editor. If the checkout is still on the M0 branch, run the following from PowerShell. Review any changes before switching. Leave your local Visual Studio files alone.
+
+   ```powershell
+   Set-Location C:\Dev\Bastionfall
+   git status --short --branch
+   git fetch origin
+   git switch --track origin/m1/blackthorn-hollow
+   ```
+
+   If the branch already exists locally, use `git switch m1/blackthorn-hollow` and `git pull --ff-only` instead of creating it again.
+
+2. From the repository root, run each command in turn. Stop on an error.
+
+   ```powershell
+   git lfs pull
+   git lfs fsck
+   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\Open-Blackthorn.ps1
+   ```
+
+   The [launcher](../Tools/Open-Blackthorn.ps1) looks under `$env:USERPROFILE\Epic Games\UE_5.9`. For a different installation, append `-EngineRoot "D:\Epic Games\UE_5.9"` using the actual engine folder. The first run builds `BastionfallEditor`, starts an unattended editor with Unreal's Python scripting plugin, creates materials and the map, then reopens the saved level to count instances, lights, the survey actor and the player start. Allow the first editor to close by itself. The next editor opens for you. No separate Python installation is needed to generate the map.
+
+3. Check the tab says **L_BlackthornHollow**. Choose **Play → Selected Viewport** with **Default Player Start** and one local player. Click inside the view. Walk forward, look around, and stop before the inner door. The outer gate is open. Walk back out and check the cottage and both verges.
+
+### Repeat or recover
+
+- The launcher reuses an existing level. The normal project startup map remains Third Person. Open the saved map again through the launcher or the Content Browser under `Content/BlackthornHollow`.
+- The generator leaves occupied folders untouched. To test a revised generator or recover from a partial run, append `-Folder BlackthornHollow_B` to the launcher command. Use an unused suffix. Keep existing work until the new version is reviewed.
+- If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow.pending` means the first run did not confirm success. A partially written map may exist.
+- The generated map and materials are local Unreal assets. Review them in the editor before adding them to Git. Keep the chosen map and its Materials folder together under Git LFS. Leave alternate drafts, logs and build output out of the commit.
+
+## Controls
+
+| Input | Effect |
+| --- | --- |
+| Mouse, W A S D | Look and walk at defender height |
+| Tab | Enter the command view or resume walking where you left off |
+| Home | Restore the centred overview |
+| W A S D, Q / E, Page Up / Page Down, wheel | Pan, rotate, tilt and zoom while in command view |
+| N or G | Lock the north approach or the view out through the gate. Tab resumes walking |
+| T | Change between clear weather and rain over four seconds |
+| V | Show or hide a 1.8 m human marker and 4 m × 2 m wall on the northern plot |
+
+The markers are non-colliding scale references. Review keys and transition time are editable on **Blackthorn Survey** in the Outliner. The rain darkens surfaces and lowers their roughness. At command height the drops are hidden to keep the roads visible.
+
+## Windows review still needed
+
+- [ ] Build and reopen the generated map. Stop and play twice. Check movement, the view height and the return from each bookmark. Confirm that reopening the project normally still allows the M0 map to run.
+- [ ] With the guide hidden, pick out the entrance, the road and an open plot. Rotate all the way round at the widest zoom. Check the west chapel and graveyard, both eastern crossings and the southern rise. These remain blockouts. Check all four plots at close range.
+- [ ] Press **N**, **G** and **Home** in turn. At each position capture clear and wet frames at the same 16:9 resolution. Wait for the transition to settle. Repeat on Medium and High. Compare lantern exposure, the roofline, surface reflections, sightlines and any near-camera clipping.
+- [ ] Record a continuous walk from spawn along the verge, past the cottage and through the arch. Repeat in rain. Walk across both decks and the raised road. Use **V** to compare scale. The finished Footman model is still pending.
+- [ ] Once shaders have settled, open the console and run `stat unit`. Record frame, game, draw and GPU milliseconds on a repeatable stretch, including resolution, preset, CPU, GPU and whether VSync or a frame cap was active. Record editor and packaged measurements separately. Optional captures with `csvprofile start` and `csvprofile stop` go to `Saved/Profiling/CSV`.
+
+## Source and asset origin
+
+[Layout](../Tools/Blackthorn/hollow.py) uses metres, with north along +X and east along +Y. The [editor script](../Tools/Blackthorn/generate.py) converts dimensions to centimetres. The [survey actor](../Source/Bastionfall/Blackthorn/BlackthornSurvey.cpp) handles the cameras, inspection controls and weather in this map. The [source tests](../Tools/Blackthorn/test_hollow.py) check bounds and projections independently of Unreal physics.
+
+The layout, structures, foliage arrangements, material graph and colour palette were authored for Bastionfall. The four primitive meshes reference Unreal Engine's built-in BasicShapes. Movement and the pawn come from the project's existing Epic Third Person template. Use those references under the project's Unreal Engine licence. No externally sourced art or additional attribution was introduced.

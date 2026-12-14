@@ -1,0 +1,135 @@
+"""Source-level checks only. Play in Editor is still required for collision and lighting."""
+
+import unittest
+from math import cos, hypot, isfinite, radians, sin, tan
+
+from hollow import (
+    FIELD_OF_VIEW,
+    GATE,
+    MAX_DISTANCE,
+    NORTH,
+    OVERVIEW,
+    PLOTS,
+    RISE,
+    RIVER,
+    SPAN,
+    START,
+    SURFACES,
+    WALL,
+    Hollow,
+)
+
+
+def half_bounds(part):
+    """Conservative world bounds of a rotated local box, in Unreal's axis convention."""
+    roll, pitch, yaw = map(radians, part.rotation)
+    cr, cp, cy = cos(roll), cos(pitch), cos(yaw)
+    sr, sp, sy = sin(roll), sin(pitch), sin(yaw)
+    axes = (
+        (cp * cy, cp * sy, sp),
+        (sr * sp * cy - cr * sy, sr * sp * sy + cr * cy, -sr * cp),
+        (-cr * sp * cy - sr * sy, -cr * sp * sy + sr * cy, cr * cp),
+    )
+    return tuple(sum(abs(axis[i]) * side / 2 for axis, side in zip(axes, part.size)) for i in range(3))
+
+
+class LayoutTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.stage = Hollow().build()
+        cls.bounds = [(p, half_bounds(p)) for p in cls.stage.parts]
+
+    def test_repeatable(self):
+        other = Hollow().build()
+        self.assertEqual(self.stage.parts, other.parts)
+        self.assertEqual(self.stage.lights, other.lights)
+
+    def test_assets_and_transforms(self):
+        for p in self.stage.parts:
+            self.assertIn(p.surface, SURFACES)
+            self.assertIn(p.mesh, {"Sphere", "Cylinder", "Cube", "Cone"})
+            self.assertTrue(all(isfinite(v) for v in p.centre + p.rotation + p.size))
+            self.assertGreater(min(p.size), 0)
+        bulbs = {p.centre for p in self.stage.parts if p.surface == "fire"}
+        for position, radius in self.stage.lights:
+            self.assertGreater(radius, 0)
+            self.assertIn(position, bulbs)
+
+    def test_scale_guide_hides_only_wall_and_person(self):
+        guide = [p for p in self.stage.parts if p.group == "Scale Guide"]
+        self.assertFalse(any(p.solid for p in guide))
+        self.assertEqual([p.size for p in guide if p.centre == WALL], [(0.33, 4, 2)])
+        self.assertAlmostEqual(max(p.centre[2] + p.size[2] / 2 for p in guide if p.centre != WALL), 1.8)
+        banks = [p for p in self.stage.parts if p.group == "Ground" and p.surface == "turf" and p.solid]
+        self.assertEqual(len(banks), 2)
+        self.assertEqual(
+            tuple(p.centre[1] + sign * p.size[1] / 2 for p, sign in zip(banks, (1, -1))), RIVER
+        )
+
+    def test_plots_are_open(self):
+        self.assertEqual(len(PLOTS), 4)
+        for x, y, a, b in PLOTS:
+            self.assertGreaterEqual(min(a, b), 4)
+            for p, (dx, dy, dz) in self.bounds:
+                if p.group in {"Clearings", "Scale Guide"} or p.centre[2] + dz <= 0:
+                    continue
+                if abs(x - p.centre[0]) < dx + a and abs(y - p.centre[1]) < dy + b:
+                    self.fail(f"Plot {(x, y)} overlaps {p}")
+
+    def test_walks(self):
+        # Allow a 42 cm radius, 192 cm tall capsule. Check step and overhead clearance
+        # separately from slopes, whose projected boxes include the high end of the road.
+        walks = [
+            ((SPAN, 0), GATE[:2]),
+            ((10, -3), (64, -3)),
+            ((10, 3), (64, 3)),
+            ((0, 9), (0, SPAN)),
+            ((0, -9), (0, -SPAN)),
+            ((-10, 0), (-SPAN, 0)),
+            ((27, 19), (27, 39)),
+            ((10, -9), (10, 9)),
+        ]
+        self.assertEqual(START[1], 0)
+        self.assertEqual(NORTH[1], 0)
+        for (x0, y0), (x1, y1) in walks:
+            for p, (dx, dy, dz) in self.bounds:
+                if not p.solid or p.centre[2] + dz <= 0.25:
+                    continue
+                if p.group == "South Rise" and p.centre[1] == 0:
+                    continue
+                if p.centre[2] - dz >= 1.92:
+                    continue
+                x, y, _ = p.centre
+                gap_x = max(0, min(x0, x1) - x - dx, x - max(x0, x1) - dx)
+                gap_y = max(0, min(y0, y1) - y - dy, y - max(y0, y1) - dy)
+                self.assertGreaterEqual(hypot(gap_x, gap_y), 0.42, f"{(x0, y0)} to {(x1, y1)} meets {p}")
+
+    def test_bridge_support(self):
+        for group, x in (("East Bridge", 0), ("Footbridge", 27)):
+            decks = [p for p in self.stage.parts if p.group == group and p.solid and p.centre[0] == x]
+            self.assertEqual(len(decks), 1)
+            deck = decks[0]
+            self.assertLessEqual(deck.centre[1] - deck.size[1] / 2, RIVER[0])
+            self.assertGreaterEqual(deck.centre[1] + deck.size[1] / 2, RIVER[1])
+            self.assertGreaterEqual(deck.size[0], 2)
+            self.assertLess(abs(deck.centre[2] + deck.size[2] / 2), 0.15)
+
+    def test_overview_framing_at_16_by_9(self):
+        # Test an entire rotation at the default pitch with centred focus.
+        x, _, z = OVERVIEW
+        distance = hypot(x, z)
+        width = tan(radians(FIELD_OF_VIEW / 2))
+        for radius in (distance, MAX_DISTANCE):
+            for px, py, pz in [(SPAN, 0, 0), (-SPAN, 0, RISE), (0, SPAN, 0), (0, -SPAN, 0)]:
+                for degrees in range(0, 360, 5):
+                    angle = radians(degrees)
+                    along = px * cos(angle) + py * sin(angle)
+                    across = py * cos(angle) - px * sin(angle)
+                    depth = radius - (x * along + z * pz) / distance
+                    elevation = (x * pz - z * along) / distance
+                    self.assertLess(abs(across), width * depth)
+                    self.assertLess(abs(elevation), width * depth * 9 / 16)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -10,7 +10,8 @@ The Unreal edition starts with Blackthorn Hollow. Alpha 0.15 remains a separate 
 | --- | --- |
 | Repository, design reference and agent guidance | Initial groundwork |
 | M0 Windows project and editor build | Passed |
-| M1 Blackthorn Hollow and M2 first Incursion | Pending |
+| M1 Blackthorn Hollow | [Walkthrough in progress](BLACKTHORN_HOLLOW.md) · Windows review pending |
+| M2 first Incursion | Pending |
 | Windows frame rates, live LAN and internet sessions | Unverified |
 
 ## M0 Windows project
@@ -27,6 +28,8 @@ Tested commit 328474f. Unreal Engine 5.9.0. Fresh Windows checkout compiled succ
 **Exit check.** Launch from the clone without relying on the temporary template directory. Play twice. No missing modules or required assets.
 
 ## M1 Blackthorn Hollow
+
+**In progress.** The [level generator and walkthrough](BLACKTHORN_HOLLOW.md) cover the first layout and camera pass. The editor build, level generation, visual review and frame times still need Windows verification. The other approaches remain at blockout quality.
 
 **Outcome.** A player can read the village from above and walk one finished stretch of it in the rain.
 

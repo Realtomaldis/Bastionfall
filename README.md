@@ -6,7 +6,7 @@ The sun has not risen in seventeen years. From above the last village, you post 
 
 ## Start here
 
-This repository starts the Unreal edition. The design and development instructions are in place. The Third Person C++ template passed M0. Blackthorn Hollow is pending. Alpha 0.15 is a separate JavaScript/WebGL prototype and a reference for controls, rules and pacing.
+The Third Person C++ template passed M0. [Blackthorn Hollow](docs/BLACKTHORN_HOLLOW.md) is in progress. The M1 walkthrough has a separate level and keeps the Third Person map as the project default. Alpha 0.15 is a separate JavaScript/WebGL prototype and a reference for controls, rules and pacing.
 
 | If you want to… | Read |
 | --- | --- |
@@ -49,11 +49,23 @@ Open Bastionfall.uproject after a successful build.
 Press Play, verify movement, camera rotation and jumping.
 Stop and repeat the test.
 
+### Open Blackthorn Hollow on Windows
+
+Close Unreal Editor and run this from the repository root on the M1 branch after Git LFS has downloaded the template.
+
+    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\Open-Blackthorn.ps1
+
+The launcher builds the editor target, generates and checks the level on the first run, then opens it. Press **Play** at the default Player Start. Use **Tab** to switch views and **T** for rain. See the [walkthrough, output paths and review checklist](docs/BLACKTHORN_HOLLOW.md) before saving or sharing any new assets.
+
 ### Repository checks
 
     git lfs fsck
     git diff --check
     git diff --cached --check
+
+Check the M1 layout with Python 3.9 or later, without launching Unreal.
+
+    python -B -m unittest discover -s Tools/Blackthorn -v
 
 Keep generated build files and caches outside version control.
 Track Unreal assets through Git LFS.
