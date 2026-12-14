@@ -10,6 +10,8 @@ import unreal as ue
 
 ROOT = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()))
 sys.path.insert(0, str(ROOT / "Tools" / "Blackthorn"))
+from draw_plan import MOVEMENT, batch_key, control
+from entrances import PORTALS, hinge_position, inward
 from finishes import FAMILY, FINISHES, GLOW, has_piece_tone, master_for, parameters
 from hollow import (
     FIELD_OF_VIEW,
@@ -21,6 +23,7 @@ from hollow import (
     SURFACES,
     Hollow,
 )
+from motion import animate, uniform
 from patrol import LIVERY, MUSTER, POSTS, walk_cells
 from village import SERVICES
 
@@ -42,9 +45,9 @@ def create(path, name, asset_type, factory):
     return asset
 
 
-def make_master(path, graph):
+def make_master(path, graph, mode):
     """Dry tint and roughness vary by surface. Wetness is driven in PIE."""
-    master = create(path, "M_Hollow_" + graph, ue.Material, ue.MaterialFactoryNew())
+    master = create(path, "M_Hollow_" + graph + mode, ue.Material, ue.MaterialFactoryNew())
     master.set_editor_property("used_with_instanced_static_meshes", True)
 
     def node(kind, x, y, **properties):
@@ -129,6 +132,7 @@ def make_master(path, graph):
         parameter_name="Glow",
         default_value=ue.LinearColor(0, 0, 0, 1),
     )
+    colour, rough, glow = animate(master, mode, colour, rough, glow, node, wire, scalar)
     for source, output in (
         (colour, ue.MaterialProperty.MP_BASE_COLOR),
         (rough, ue.MaterialProperty.MP_ROUGHNESS),
@@ -136,6 +140,7 @@ def make_master(path, graph):
     ):
         if not MEL.connect_material_property(source, "", output):
             raise RuntimeError(f"Could not connect {output}")
+    MEL.layout_material_expressions(master)
     MEL.recompile_material(master)
     save(master)
     return master
@@ -147,12 +152,13 @@ def materials(path):
     for name, (hex_colour, roughness) in SURFACES.items():
         family = FAMILY[name]
         graph = master_for(family)
-        if graph not in masters:
-            masters[graph] = make_master(path, graph)
+        key = (graph, MOVEMENT.get(name, ""))
+        if key not in masters:
+            masters[key] = make_master(path, *key)
         instance = create(
             path, "MI_" + name, ue.MaterialInstanceConstant, ue.MaterialInstanceConstantFactoryNew()
         )
-        MEL.set_material_instance_parent(instance, masters[graph])
+        MEL.set_material_instance_parent(instance, masters[key])
         rgb = [(int(hex_colour[i : i + 2], 16) / 255) ** 2.2 for i in (0, 2, 4)]
         glow = [channel * GLOW.get(name, 0) for channel in rgb]
         for param, value in (("Tint", rgb), ("Glow", glow)):
@@ -166,6 +172,12 @@ def materials(path):
         MEL.update_material_instance(instance)
         save(instance)
         result[name] = instance
+    cloth = create(path, "M_Hollow_Uniform", ue.Material, ue.MaterialFactoryNew())
+    cloth.set_editor_property("used_with_instanced_static_meshes", True)
+    uniform(cloth)
+    MEL.recompile_material(cloth)
+    save(cloth)
+    result["Uniform"] = cloth
     return result
 
 
@@ -193,11 +205,22 @@ def place(layout, meshes, palette):
             scale=cm(part.size),
             rotation=ue.Rotator(roll=roll, pitch=pitch, yaw=yaw),
         )
-        batches[part.group, part.mesh, part.surface, part.solid].append(transform)
+        batches[batch_key(part)].append(transform)
 
-    for (group, mesh, surface, solid), placements in batches.items():
+    for (group, mesh, surface, solid, cull, side), placements in batches.items():
         name = f"{group} {surface} {mesh}" + (" solid" if solid else "")
-        batch = spawn(ue.BlackthornBatch, group, name, (0, 0, 0))
+        if side:
+            name += " left" if side < 0 else " right"
+        if cull:
+            name += f" {cull}m"
+        hinge = hinge_position(group, side) if side else (0, 0, 0)
+        batch = spawn(ue.BlackthornBatch, group, name, hinge)
+        if side:
+            batch.set_editor_property("door_site", PORTALS[group][0])
+            batch.set_editor_property("hinge_side", side)
+        batch.set_editor_property("cull_metres", cull)
+        if control(surface) != "None":
+            batch.set_editor_property("motion", control(surface))
         batch.set_editor_property("rain_sensitive", FINISHES[FAMILY[surface]].wet_roughness is not None)
         batch.set_editor_property("scale_guide", group == "Scale Guide")
         if batch.populate(meshes[mesh], palette[surface], placements, solid) != len(placements):
@@ -205,7 +228,10 @@ def place(layout, meshes, palette):
 
     for i, (position, radius) in enumerate(layout.lights):
         actor = spawn(ue.PointLight, "Lanterns", f"Lantern {i + 1}", position)
+        actor.set_editor_property("tags", ["HollowLamp"])
         light = actor.get_component_by_class(ue.PointLightComponent)
+        light.set_editor_property("max_draw_distance", 6500.0)
+        light.set_editor_property("max_distance_fade_range", 1600.0)
         light.set_mobility(ue.ComponentMobility.MOVABLE)
         light.set_cast_shadows(False)
         light.set_editor_property("intensity_units", ue.LightUnits.LUMENS)
@@ -215,6 +241,17 @@ def place(layout, meshes, palette):
 
     survey = spawn(ue.BlackthornSurvey, "Review", "Blackthorn Survey", (0, 0, 0))
     survey.set_editor_property("dusk_lighting", True)
+    survey.set_editor_property("living_village", True)
+    survey.set_editor_property(
+        "door_inwards", {name: ue.Vector(*inward(yaw)) for name, _, _, yaw in PORTALS.values()}
+    )
+    survey.set_editor_property("uniform_material", palette["Uniform"])
+    colours = []
+    for name in LIVERY:
+        value, roughness = SURFACES[name]
+        rgb = [(int(value[i : i + 2], 16) / 255) ** 2.2 for i in (0, 2, 4)]
+        colours.append(ue.LinearColor(*rgb, roughness))
+    survey.set_editor_property("uniform_colours", colours)
     survey.set_editor_property("service_points", {name: cm(point) for name, point in SERVICES.items()})
     survey.set_editor_property("walk_cells", [cm(point) for point in walk_cells(layout)])
     survey.set_editor_property("muster_points", [cm((*point, 0)) for point in MUSTER])
@@ -260,13 +297,28 @@ def check_saved_level(editor, package, layout):
         values = survey.get_editor_property(field)
         if len(values) != len(expected) or any(value is None for value in values):
             raise RuntimeError(f"Incomplete {field} on reload")
+    if not survey.get_editor_property("living_village") or not survey.get_editor_property(
+        "uniform_material"
+    ):
+        raise RuntimeError("Missing village lighting or the guard material")
+    if len(survey.get_editor_property("uniform_colours")) != len(LIVERY):
+        raise RuntimeError("Missing uniform colours")
+    expected_doors = {name for name, _, _, _ in PORTALS.values()}
+    if {str(name) for name in survey.get_editor_property("door_inwards")} != expected_doors:
+        raise RuntimeError("Missing shop thresholds")
+    doors = set()
     total = 0
     for actor in actors:
         if isinstance(actor, ue.BlackthornBatch):
+            side = actor.get_editor_property("hinge_side")
+            if side:
+                doors.add((str(actor.get_editor_property("door_site")), side))
             pieces = actor.get_editor_property("pieces")
             if not pieces.get_material(0) or not pieces.get_instance_count():
                 raise RuntimeError(f"Empty batch on reload: {actor.get_actor_label()}")
             total += pieces.get_instance_count()
+    if doors != {(name, side) for name in expected_doors for side in (-1, 1)}:
+        raise RuntimeError("Incomplete door assembly")
     if total != len(layout.parts):
         raise RuntimeError(f"Expected {len(layout.parts)} instances on reload, found {total}")
     ue.log(f"Checked {total} instances on reload")

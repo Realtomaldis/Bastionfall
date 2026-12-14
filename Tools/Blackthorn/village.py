@@ -5,6 +5,8 @@ from dataclasses import replace
 from math import cos, pi, radians, sin
 from random import Random
 
+from entrances import PORTALS, entrances, hall
+
 
 @contextmanager
 def site(scene, group, x, y, yaw=0):
@@ -42,8 +44,13 @@ def house(scene, length, width, tall=False, thatch=False, shop=False):
     h = 5.16 if tall else 3.26
     peak = width * (0.51 if thatch else 0.44)
     wall = "plaster" if tall else "limewash"
-    scene.add(wall, (0, 0, h / 2), (length, width, h), solid=True)
-    scene.add("mortar", (0, 0, 0.29), (length + 0.16, width + 0.19, 0.58))
+    open_shop = scene.group in PORTALS
+    if open_shop:
+        with site(scene, scene.group, 0, -b):
+            hall(scene, length, width, h, wall)
+    else:
+        scene.add(wall, (0, 0, h / 2), (length, width, h), solid=True)
+        scene.add("mortar", (0, 0, 0.29), (length + 0.16, width + 0.19, 0.58))
     scene.gable(0, 0, h - 0.13, length + 1.18, width + 1.23, peak + 0.53, thatch=thatch)
     gable_height = peak + 0.38
     for i in range(15):
@@ -55,9 +62,12 @@ def house(scene, length, width, tall=False, thatch=False, shop=False):
     # String courses, boxed corners and braces continue round the back.
     for side in (-1, 1):
         for z in [0.61, 2.76, h + 0.091] + ([3.01] if tall else []):
-            scene.add("timber", (0, side * b, z), (length + 0.34, 0.22, 0.17))
+            if not (open_shop and side == -1 and z < 2.6):
+                scene.add("timber", (0, side * b, z), (length + 0.34, 0.22, 0.17))
             scene.add("oak", (side * a, 0, z + 0.012), (0.21, width + 0.25, 0.18))
         for i in range(-2, 3):
+            if open_shop and side == -1 and i == 0:
+                continue
             scene.add("timber", (a * i * 0.5, side * b, h / 2), (0.185, 0.235, h))
         for sign in (-1, 1):
             scene.beam(
@@ -94,27 +104,30 @@ def house(scene, length, width, tall=False, thatch=False, shop=False):
                 scene.add("timber", (u, side * (b + 0.177), z + 0.04), (1.08, 0.076, 0.07))
                 scene.add("oak", (u, side * (b + 0.17), z - 0.72), (1.24, 0.39, 0.11))
 
-    scene.add("bark", (0, -b - 0.15, 1.23), (1.77, 0.14, 2.46))
-    for i in range(-3, 4):
-        scene.add("oak" if i % 3 else "timber", (i * 0.199, -b - 0.248, 1.18), (0.183, 0.08, 2.22))
-    for z in (0.54, 1.96):
-        scene.add("iron", (0, -b - 0.31, z), (1.39, 0.064, 0.11))
-    scene.add("brass", (0.44, -b - 0.39, 1.13), (0.13, 0.14, 0.13), mesh="Sphere")
-    scene.add("stone", (0, -b - 0.47, 0.097), (1.93, 1.05, 0.194), solid=True)
-    scene.lantern(1.23, -b - 0.54, 2.12, 4.35)
+    if not open_shop:
+        scene.add("bark", (0, -b - 0.15, 1.23), (1.77, 0.14, 2.46))
+        for i in range(-3, 4):
+            scene.add("oak" if i % 3 else "timber", (i * 0.199, -b - 0.248, 1.18), (0.183, 0.08, 2.22))
+        for z in (0.54, 1.96):
+            scene.add("iron", (0, -b - 0.31, z), (1.39, 0.064, 0.11))
+        scene.add("brass", (0.44, -b - 0.39, 1.13), (0.13, 0.14, 0.13), mesh="Sphere")
+        scene.add("stone", (0, -b - 0.47, 0.097), (1.93, 1.05, 0.194), solid=True)
+    if scene.group != "Blacksmith":
+        scene.lantern(1.37, -b - 0.54, 2.12, 4.35)
     if shop:
         # Oxblood and unbleached linen over the open counter.
-        for j in range(-5, 6):
+        for j in range(-8, 6):
             fabric = "canvas" if j % 2 else "banner"
             scene.add(fabric, (j * 0.47, -b - 1.03, 2.96), (0.468, 2.28, 0.079), roll=-18)
-            scene.add(fabric, (j * 0.47, -b - 2.08, 2.48), (0.46, 0.067, 0.29))
-        for u in (-2.45, 2.45):
+            scene.add("awning" if j % 2 else "flag", (j * 0.47, -b - 2.08, 2.48), (0.46, 0.067, 0.29))
+        for u in (-3.88, 2.45):
             scene.add("timber", (u, -b - 2.04, 1.34), (0.143, 0.14, 2.68), solid=True)
             scene.beam("oak", (u, -b - 2.04, 1.95), (u, -b - 0.93, 2.87), 0.13)
-        scene.add("timber", (0, -b - 2.05, 2.64), (5.36, 0.126, 0.12))
-        scene.add("oak", (-0.9, -b - 1.68, 0.51), (2.9, 0.68, 1.02), solid=True)
-        scene.add("timber", (-0.9, -b - 1.68, 1.04), (3.06, 0.84, 0.117))
-        provisions(scene)
+        scene.add("timber", (-0.72, -b - 2.05, 2.64), (6.71, 0.126, 0.12))
+        with site(scene, scene.group, -1.49, 0):
+            scene.add("oak", (-0.9, -b - 1.68, 0.51), (2.9, 0.68, 1.02), solid=True)
+            scene.add("timber", (-0.9, -b - 1.68, 1.04), (3.06, 0.84, 0.117))
+            provisions(scene)
 
     # Uneven chimney courses and a pair of clay pots.
     for i in range(10):
@@ -236,15 +249,8 @@ def doorsteps(scene):
                     )
 
 
-# Interaction points are in metres, just outside the service counters. Each is
-# visible from the street and clear of the collision on the building itself.
-SERVICES = {
-    "Castle": (1.55, 0, 1.32),
-    "Barracks": (-5, -22.2, 1.32),
-    "Food shop": (13.95, 4.10, 1.32),
-    "Chapel": (2.85, -34, 1.32),
-    "Blacksmith": (-17, 10.25, 1.32),
-}
+# The guide points to the shop thresholds and to the open castle ledger.
+SERVICES = {"Castle": (1.55, 0, 1.32), **entrances()}
 
 
 def provisions(scene):
@@ -317,14 +323,14 @@ def forge(scene):
         scene.add("iron" if i % 2 else "shale", (u, v, 3.25 + 0.93 * i), (0.99, 0.97, 0.167))
     for i in range(-3, 4):
         scene.add(
-            "amber" if i % 2 else "fire",
+            "ember" if i % 2 else "flame",
             (u + i * 0.17, v - 0.12, 1.03),
             (0.26, 0.38, 0.37 + 0.29 * cos(i * 4)),
             mesh="Cone",
             pitch=7 * i,
         )
     scene.lights.append(((u, v - 0.12, 1.03), 5.2))
-    scene.lantern(-0.93, -3.29, 2.36, 3.22)
+    scene.lantern(-1.39, -3.29, 2.36, 3.22)
     # Low iron anvil on a ringed stump, beside the quench tub.
     scene.add("bark", (-1.51, -4.05, 0.33), (0.78, 0.78, 0.66), mesh="Cylinder", solid=True)
     for z in (0.14, 0.56):

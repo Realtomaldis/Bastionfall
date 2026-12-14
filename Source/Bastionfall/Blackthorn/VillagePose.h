@@ -60,7 +60,12 @@ namespace HollowPose
 		const double Hips = 88.5 + Motion * (1.3 - 1.6 * std::cos(2 * Tau * Phase)) - 7 * Bow;
 		const double Chest = Hips + 33 + .67 * Breath - 4 * Bow - 1.8 * Hunch;
 		const double Lean = 2.5 * Motion + 9 * Bow + 6 * Hunch;
-		const double Sway = 2.25 * Motion * std::sin(Tau * Phase);
+		// Shift weight over the supporting leg. Opposing hip and shoulder
+		// rotation keeps the torso balanced through the step.
+		const double Idle = (1.-Motion)*(1.-Gesture);
+		const double Sway = 2.25 * Motion * std::sin(Tau * Phase) + Idle * 1.6 * std::sin(.71*Beat);
+		const double Stride = Motion * std::cos(Tau*Phase);
+		const double ShoulderRoll = 1.35 * Motion * std::sin(Tau*Phase);
 		auto Link = [&](Cloth Colour, V A, V B, double Width)
 		{
 			const V D = B-A;
@@ -76,7 +81,7 @@ namespace HollowPose
 			const double Swing = std::max(0., 2*T-1);
 			const double Step = T <= .5 ? 30-120*T : -30*std::cos(Tau*.5*Swing);
 			const double Lift = Motion * 15 * std::sin(Tau*.5*Swing);
-			const V Hip{0,Side*10+Sway,Hips};
+			const V Hip{Side*2.3*Stride,Side*10+Sway,Hips-Side*ShoulderRoll};
 			const V Ankle{Motion*Step + (1-Motion)*Side*4,Side*12,10+Lift};
 			const V Knee = Joint(Hip,Ankle,{1,Side*.1,0},40,39);
 			Link(Shadow,Hip,Knee,17);
@@ -159,8 +164,8 @@ namespace HollowPose
 		}
 		for (double Side : {-1.,1.})
 		{
-			const V Shoulder{Lean,Sway+Side*23,Chest+13};
-			V Wrist{9+Lean-21*Side*Motion*std::cos(Tau*Phase),Side*29,Chest-37+Motion*6};
+			const V Shoulder{Lean-Side*3.5*Stride,Sway+Side*23,Chest+13+Side*ShoulderRoll};
+			V Wrist{9+Lean-21*Side*Stride,Sway+Side*29,Chest-37+Motion*5+3.5*Stride*Stride};
 			V Goal = Wrist;
 			switch (Task)
 			{
@@ -183,7 +188,8 @@ namespace HollowPose
 			case Duty::Shelter: Goal = {28,Side*18,Chest+36}; break;
 			default: break;
 			}
-			Wrist = Wrist*(1-Gesture)+Goal*Gesture;
+			const double Reach = Gesture*Gesture*(3.-2.*Gesture);
+			Wrist = Wrist*(1-Reach)+Goal*Reach;
 			const V Elbow = Joint(Shoulder,Wrist,{-1,Side*.74,-.5},30,29);
 			Link(Tunic,Shoulder,Elbow,14);
 			Link(Leather,Elbow,Wrist,12);

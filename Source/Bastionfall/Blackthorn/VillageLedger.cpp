@@ -116,7 +116,7 @@ void UVillageLedger::ServerOrder_Implementation(uint8 Site, int32 Choice, int32 
 		ABlackthornSurvey* Map = GetSurvey();
 		if (!Map || Map->MusterPoints.IsEmpty() || Map->WalkCells.IsEmpty())
 		{
-			ClientReceipt(TEXT("Open BlackthornHollow_Patrol to recruit."), false);
+			ClientReceipt(TEXT("Open BlackthornHollow_Living to recruit."), false);
 			return;
 		}
 		AVillageGuard* Guard = AVillageGuard::Muster(Cast<APlayerController>(GetOwner()), Map,

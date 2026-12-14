@@ -1,5 +1,6 @@
 // Exercise the game's actual routing and procedural pose code on the generated streets.
 #include "VillagePaths.h"
+#include "VillageCycle.h"
 #include "VillagePose.h"
 #include <cassert>
 #include <iostream>
@@ -99,8 +100,48 @@ static void CheckPoses()
 	}
 }
 
+static void CheckVillage()
+{
+	using namespace HollowCycle;
+	assert(Light(0., 12.f, 0.f).Brightness == 0);
+	assert(Light(360., 12.f, 0.f).Brightness == 1);
+	assert(Light(720., 12.f, 0.f).Brightness == 0);
+	assert(Light(0., 12.f, 18.f).Horizon > .99f);
+	for (int Time = 0; Time < 720; ++Time)
+	{
+		const auto Frame = Light(Time, 12.f, 17.f);
+		const auto Repeat = Light(Time + 720., 12.f, 17.f);
+		assert(std::abs(Repeat.Brightness - Frame.Brightness) < .001f);
+		assert(std::isfinite(Frame.Pitch + Frame.Yaw) && Frame.Pitch < 0);
+	}
+	bool Seen[Count] = {};
+	for (unsigned char Id = 0; Id < Count; ++Id)
+	{
+		for (int I = 0; I < 100; ++I)
+		{
+			const auto Event = Next(Id, I);
+			assert(Event != Id && Event < Count);
+			Seen[Event] = true;
+			for (float T : {-.1f, 0.f, .4f, 1.f, 1.2f})
+			{
+				const Weather W = Blend(Events[Id], Events[Event], T);
+				assert(W.Rain >= 0.f && W.Rain <= 1.f && W.Wind >= 0.f && W.Wind <= 1.f);
+				if (T <= 0.f) assert(W.Rain == Events[Id].Rain);
+				if (T >= 1.f) assert(std::abs(W.Rain - Events[Event].Rain) < .0001f);
+			}
+		}
+	}
+	for (bool Hit : Seen) assert(Hit);
+	assert(Approach(-340, 20, 0) && !Inside(-340, 20, 0, false));
+	assert(Inside(20, 0, 0, false) && Inside(-3, 0, 0, true));
+	assert(!Inside(-18, 0, 0, true) && !Inside(50, 140, 0, false));
+	assert(!Approach(410, 0, 0) && !Approach(0, 0, 300));
+	assert(PoseRate(5.) > PoseRate(25.) && PoseRate(25.) > PoseRate(95.));
+}
+
 int main()
 {
 	CheckRoutes();
 	CheckPoses();
+	CheckVillage();
 }

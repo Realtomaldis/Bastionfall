@@ -58,6 +58,11 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Groups;
 	TArray<TArray<FTransform>> Poses;
+	TArray<TArray<uint8>> Tints;
+	TArray<TArray<uint8>> Uploaded;
+	double PoseAge = 0.;
+	double UntilPose = 0.;
+	bool bPalette = false;
 	FVector LastPosition = FVector::ZeroVector;
 	HollowPose::Duty Pose = HollowPose::Duty::Muster;
 	bool bFirstPose = true;

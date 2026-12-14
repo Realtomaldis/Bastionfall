@@ -10,7 +10,7 @@ From the north road, the cottage on the right has a thick straw roof with a roll
 
 Plaster, cloth and water have clean colours. Boards, tiles and straw bundles vary slightly from piece to piece. Grass has broad patches, soil has smaller patches and masonry has faint grain. Rain leaves straw mostly matte while slate and wheel tracks catch more light.
 
-The launcher defaults to `Content/BlackthornHollow_Patrol`. If you have a previous version, close the editor, check that you are on `m1/blackthorn-hollow`, run `git pull --ff-only` and continue at step 2. The maps share the same tab name. Check the Content Browser folder. Older levels lack the patrol paths, so the barracks directs you to the Patrol level without charging you. To compare lighting on the same buildings, toggle **Dusk Lighting** on **Blackthorn Survey** before playing.
+The launcher defaults to `Content/BlackthornHollow_Living`. If you have a previous version, close the editor, check that you are on `m1/blackthorn-hollow`, run `git pull --ff-only` and continue at step 2. The maps share the same tab name. Check the Content Browser folder. The Living level adds functional doors, materials and a clock. Earlier levels keep their original entrances. For fixed lighting comparisons, turn off **Living Village** on **Blackthorn Survey** and use **Dusk Lighting** before playing.
 
 ## Open the level
 
@@ -39,14 +39,14 @@ The launcher defaults to `Content/BlackthornHollow_Patrol`. If you have a previo
 
 ### Repeat or recover
 
-- The launcher reuses an existing level. The normal project startup map remains Third Person. Open the saved map again through the launcher or the Content Browser under `Content/BlackthornHollow_Patrol`. For an existing earlier version, append `-Folder BlackthornHollow_Trades`, `-Folder BlackthornHollow_Thatch`, `-Folder BlackthornHollow_Dusk` or `-Folder BlackthornHollow`. An unused folder always generates the latest version.
-- The generator leaves occupied folders untouched. To test a revised generator or recover from a partial run, append `-Folder BlackthornHollow_Patrol2` to the launcher command. Use an unused suffix. Keep existing work until the new version is reviewed.
-- If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow_Patrol.pending` means the first run did not confirm success. A partially written map may exist.
+- The launcher reuses an existing level. The normal project startup map remains Third Person. Open the saved map again through the launcher or the Content Browser under `Content/BlackthornHollow_Living`. For an existing earlier version, append `-Folder BlackthornHollow_Patrol`, `-Folder BlackthornHollow_Trades`, `-Folder BlackthornHollow_Thatch`, `-Folder BlackthornHollow_Dusk` or `-Folder BlackthornHollow`. An unused folder always generates the latest version.
+- The generator leaves occupied folders untouched. To test a revised generator or recover from a partial run, append `-Folder BlackthornHollow_Living2` to the launcher command. Use an unused suffix. Keep existing work until the new version is reviewed.
+- If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow_Living.pending` means the first run did not confirm success. A partially written map may exist.
 - The generated map and materials are local Unreal assets. Review them in the editor before adding them to Git. Keep the chosen map and its Materials folder together under Git LFS. Leave alternate drafts, logs and build output out of the commit.
 
 ## Village services
 
-This walkthrough starts you with **600 Crowns** and **Mara**, a Footman at 55/100 HP. Press **M** while walking to cycle the five entrances and switch off the guide. The arrow points straight towards the entrance. Follow the roads around buildings. Within 2.8 metres of a clear counter, **F** opens or closes the panel. Walking away or switching cameras closes it too.
+This walkthrough starts you with **600 Crowns** and **Mara**, a Footman at 55/100 HP. Press **M** while walking to cycle the five entrances and switch off the guide. The arrow points straight towards the entrance. Follow the roads around buildings. Approach the barracks, food shop, chapel or smithy. The two doors swing inwards. Walk through and the service panel opens once. Use **F** to dismiss or reopen it. Stepping out closes it, and the doors close when everyone moves clear. At the castle, press **F** by the ledger. The manual shortcut works within 2.8 metres of a clear service point. Switching cameras closes the panel.
 
 Use **Q** and **E** to select a defender while the panel is open. Purchases apply immediately to the named defender at the top. New recruits join the roster at full health. The current selection stays put. Prices and the six-person roster limit are for this playtest.
 
@@ -66,13 +66,21 @@ The [roster](../Source/Bastionfall/Blackthorn/VillageRoster.cpp) lasts for this 
 
 ## Watch the patrol
 
-1. From the starting view, press **M** twice to guide you to the red standards on the west road. Stand a couple of metres back from the steps and face the door. Press **F**, then **1** for a red Footman or **2** for a green Archer.
+1. From the starting view, press **M** twice to guide you to the red standards on the west road. Walk in, turn to face the yard and press **1** for a red Footman or **2** for a green Archer.
 2. On success the panel closes. Look to either side of the steps for a salute and watch the receipt for the name. Press **F** again to hire another. Each new hire adds one [village guard](../Source/Bastionfall/Blackthorn/VillageGuard.cpp). Mara starts in the ledger and stays there. A blocked yard leaves the roster and purse unchanged.
-3. Follow on foot or press **Tab**, pan to the barracks and zoom in. Footmen favour gate duty and reading orders. Archers favour lookout points. Both can greet a visitor, stretch, eat, drink at the well, pray near the chapel and warm up at the forge. The host can press **T** to make sheltered stops more attractive. These activities are visual and leave health and Crowns unchanged.
+3. Follow on foot or press **Tab**, pan to the barracks and zoom in. Footmen favour gate duty and reading orders. Archers favour lookout points. Both can greet a visitor, stretch, eat, drink at the well, pray near the chapel and warm up at the forge. During showers and storms the forge and shelter are more attractive stops. These activities are visual and leave health and Crowns unchanged.
 4. Visit the castle. Use **Q** and **E** to check each recruit's current activity. A first armour upgrade adds metal knee guards and gold trim. The iron locket appears on the chest. Equipment changes follow the same individual.
 
 The [generated street grid](../Tools/Blackthorn/patrol.py) has eight muster positions and 24 stops. It keeps troop centres away from structures and small scenery, including pieces without player collision. The [host route finder](../Source/Bastionfall/Blackthorn/VillagePaths.h) checks diagonal corners and avoids other walkers. Recruits take turns, step aside and use swept movement against physical obstacles. Moving scenery by hand after generation can invalidate those clearances. Regenerate from the edited layout in a fresh folder when changing streets.
 
+
+## Time, weather and performance
+
+The [clock](../Source/Bastionfall/Blackthorn/VillageCycle.h) starts at 17:00 under the Veil. A full day takes 12 real minutes. Change **Start Hour**, **Day Minutes** and **Transition Seconds** on **Blackthorn Survey** before Play. The host picks the first weather change after 36 seconds and subsequent events every 42–94 seconds. Clear skies, cloud, mist, showers and squalls blend over four seconds by default. Surfaces dry more slowly. The host controls the time and weather shortcuts. Testing a weather event starts a new interval.
+
+The [materials](../Tools/Blackthorn/motion.py) move the treetops, grasses, flag, market valance, river glints and flames. Lantern light and window glow respond to daylight. The [batch plan](../Tools/Blackthorn/draw_plan.py) keeps collision, major silhouettes and shop entrances while limiting fine details to 44–96 metres. Tiny objects skip shadows. Lantern light fades before 65 metres. A shared material groups visible parts of each [recruit](../Source/Bastionfall/Blackthorn/VillageGuard.cpp) by shape. Pose sampling targets 48, 30, 18 or 9 updates per second by camera distance. Patrol decisions and collisions remain on the host.
+
+The Living source plan has 16,551 placements in 190 batches. The prior Patrol plan had 16,297 in 331. These counts describe generated components. Measure actual draw calls with `stat scenerendering` and frame times with `stat unit` on Windows. Compare an empty north road and five recruits in the yard in the same weather, then repeat in command view. The [door and detail tests](../Tools/Blackthorn/test_village.py) cover the generated geometry. Shader compilation, GPU performance and real network behaviour require Unreal.
 
 ## Controls
 
@@ -86,12 +94,17 @@ The [generated street grid](../Tools/Blackthorn/patrol.py) has eight muster posi
 | Home | Restore the centred overview |
 | W A S D, Q / E, Page Up / Page Down, wheel | Pan, rotate, tilt and zoom while in command view |
 | N or G | Lock the north approach or the view out through the gate. Tab resumes walking |
-| T | Change between clear weather and rain over four seconds |
+| T | Host toggles clear weather and a squall |
+| U | Host cycles clear, cloud, fog, showers and squall |
+| Y | Host advances the clock by three hours |
 | V | Show or hide a 1.8 m human marker and 4 m × 2 m wall on the northern plot |
 
 The markers are non-colliding scale references. Review keys and transition time are editable on **Blackthorn Survey** in the Outliner. The rain darkens exposed surfaces and lowers their roughness according to their material. At command height the drops are hidden to keep the roads visible.
 
 ## Windows review still needed
+
+- [ ] Approach and enter all four shops. Dismiss the panel and stand still. Check it stays closed until you press F or leave and enter again. Have a second player hold the doorway open. Check the castle ledger separately.
+- [ ] Use Y and U from both cameras. Confirm the host and a late guest agree on the time, rain and open doors. Check the material colours on each troop, water at the bridge, fire at the forge, the chapel candles and shadows at night. Check the log for shader compile errors.
 
 - [ ] Run `Automation RunTests Bastionfall.Village.Trades` in the Unreal Editor console. Check the log for a passing result.
 - [ ] Hire three Footmen and two Archers in quick succession. Expect five salutes, six roster entries including Mara, zero Crowns and a refusal on the next attempt. Check traffic at the steps, gate towers, well and main bridge in both views. Stand in the path, step aside and watch recruits resume. Check feet against the paving and hands near signs and railings.
@@ -107,6 +120,6 @@ The markers are non-colliding scale references. Review keys and transition time 
 
 ## Source and asset origin
 
-[Layout](../Tools/Blackthorn/hollow.py) uses metres, with north along +X and east along +Y. The [village buildings](../Tools/Blackthorn/village.py) are assembled in local coordinates and rotated into place. The [editor script](../Tools/Blackthorn/generate.py) converts dimensions to centimetres and builds the materials from the [surface finishes](../Tools/Blackthorn/finishes.py). The [survey actor](../Source/Bastionfall/Blackthorn/BlackthornSurvey.cpp) handles the cameras, inspection controls and weather in this map. The [source tests](../Tools/Blackthorn/test_hollow.py) check bounds and projections independently of Unreal physics.
+[Layout](../Tools/Blackthorn/hollow.py) uses metres, with north along +X and east along +Y. The [walk-in halls and hinged leaves](../Tools/Blackthorn/entrances.py) share the same thresholds as the HUD and host. The [village buildings](../Tools/Blackthorn/village.py) are assembled in local coordinates and rotated into place. The [editor script](../Tools/Blackthorn/generate.py) converts dimensions to centimetres and builds the materials from the [surface finishes](../Tools/Blackthorn/finishes.py). The [survey actor](../Source/Bastionfall/Blackthorn/BlackthornSurvey.cpp) handles the cameras, inspection controls and weather in this map. The [source tests](../Tools/Blackthorn/test_hollow.py) check bounds and projections independently of Unreal physics.
 
 The [articulated figures and poses](../Source/Bastionfall/Blackthorn/VillagePose.h), layout, structures, foliage arrangements, material graphs and colour palette were authored for Bastionfall. The four primitive meshes reference Unreal Engine's built-in BasicShapes. Movement and the pawn come from the project's existing Epic Third Person template. Use those references under the project's Unreal Engine licence. No externally sourced art or additional attribution was introduced.

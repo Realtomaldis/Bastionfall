@@ -40,7 +40,7 @@ class LayoutTest(unittest.TestCase):
             self.assertIn(p.mesh, {"Sphere", "Cylinder", "Cube", "Cone"})
             self.assertTrue(all(isfinite(v) for v in p.centre + p.rotation + p.size))
             self.assertGreater(min(p.size), 0)
-        bulbs = {p.centre for p in self.stage.parts if p.surface == "fire"}
+        bulbs = {p.centre for p in self.stage.parts if p.surface in {"fire", "flame"}}
         for position, radius in self.stage.lights:
             self.assertGreater(radius, 0)
             self.assertIn(position, bulbs)
@@ -254,6 +254,8 @@ class LayoutTest(unittest.TestCase):
         self.assertGreaterEqual(len(buildings), 7)
         for i, (p, (dx, dy, _)) in enumerate(buildings):
             for other, (ox, oy, _) in buildings[:i] + trunks:
+                if p.group == other.group:  # Wall returns meet the lintel and rear wall of the same shop.
+                    continue
                 gap_x = abs(p.centre[0] - other.centre[0]) - dx - ox
                 gap_y = abs(p.centre[1] - other.centre[1]) - dy - oy
                 self.assertGreater(max(gap_x, gap_y), 1.0, f"Obstructed eaves: {p} near {other}")

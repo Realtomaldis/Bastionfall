@@ -55,7 +55,7 @@ Close Unreal Editor and run this from the repository root on the M1 branch after
 
     powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\Open-Blackthorn.ps1
 
-The launcher builds the editor target and creates `Content/BlackthornHollow_Patrol` on the first run. Earlier maps stay in place. Press **Play** at the default Player Start, then press **M** twice for the barracks. Walk to the red standards, press **F** and choose **1** for a Footman or **2** for an Archer. The [new recruit](docs/BLACKTHORN_HOLLOW.md#watch-the-patrol) salutes outside before setting off. See [village services](docs/BLACKTHORN_HOLLOW.md#village-services) for the five locations and a short purchase test. Each session starts with a fresh roster.
+The launcher builds the editor target and creates `Content/BlackthornHollow_Living` on the first run. Earlier maps stay in place. Press **Play** at the default Player Start, then press **M** twice for the barracks. Walk between the red standards and through the doors. The existing menu opens automatically. Choose **1** for a Footman or **2** for an Archer. The [new recruit](docs/BLACKTHORN_HOLLOW.md#watch-the-patrol) salutes outside before setting off. See [village services](docs/BLACKTHORN_HOLLOW.md#village-services) for the five locations and a short purchase test. Each session starts with a fresh roster. The host can press **Y** to advance three hours, **U** to step through the [weather](docs/BLACKTHORN_HOLLOW.md#time-weather-and-performance) or **T** to toggle a storm.
 
 ### Repository checks
 

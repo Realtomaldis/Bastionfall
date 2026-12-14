@@ -1,28 +1,33 @@
 #include "Blackthorn/BlackthornSurvey.h"
 
 #include "BastionfallCharacter.h"
+#include "Blackthorn/VillageCycle.h"
 #include "Blackthorn/VillageHUD.h"
 #include "Blackthorn/VillageLedger.h"
 #include "Camera/CameraComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/PointLight.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Net/UnrealNetwork.h"
 #include "UObject/ConstructorHelpers.h"
 
 ABlackthornBatch::ABlackthornBatch()
@@ -51,7 +56,15 @@ int32 ABlackthornBatch::Populate(UStaticMesh* Shape, UMaterialInterface* Surface
 	Pieces->SetMaterial(0, Surface);
 	Pieces->SetCollisionProfileName(bSolid ? TEXT("BlockAll") : TEXT("NoCollision"));
 	Pieces->SetCanEverAffectNavigation(false);
-	Pieces->SetCastShadow(!bScaleGuide);
+	Pieces->SetCastShadow(!bScaleGuide && (CullMetres == 0 || CullMetres > 50));
+	if (CullMetres > 0)
+	{
+		Pieces->SetCullDistances(0, CullMetres * 100);
+	}
+	if (HingeSide != 0)
+	{
+		Pieces->SetMobility(EComponentMobility::Movable);
+	}
 	TArray<FTransform> Instances;
 	Instances.Reserve(Placements.Num());
 	for (const FTransform& Placement : Placements)
@@ -67,6 +80,9 @@ int32 ABlackthornBatch::Populate(UStaticMesh* Shape, UMaterialInterface* Surface
 ABlackthornSurvey::ABlackthornSurvey()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	bReplicates = true;
+	bAlwaysRelevant = true;
+	SetReplicateMovement(false);
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 	Lens = CreateDefaultSubobject<UCameraComponent>(TEXT("SurveyCamera"));
 	Lens->SetupAttachment(RootComponent);
@@ -111,6 +127,7 @@ ABlackthornSurvey::ABlackthornSurvey()
 	ReviewKeys = {
 		{TEXT("Interact"), EKeys::F}, {TEXT("GuideSite"), EKeys::M},
 		{TEXT("BuyFirst"), EKeys::One}, {TEXT("BuySecond"), EKeys::Two},
+		{TEXT("AdvanceTime"), EKeys::Y}, {TEXT("AdvanceWeather"), EKeys::U},
 		{TEXT("View"), EKeys::Tab}, {TEXT("Weather"), EKeys::T}, {TEXT("Guide"), EKeys::V},
 		{TEXT("Overview"), EKeys::Home}, {TEXT("North"), EKeys::N}, {TEXT("Gate"), EKeys::G},
 		{TEXT("Closer"), EKeys::MouseScrollUp}, {TEXT("Farther"), EKeys::MouseScrollDown},
@@ -162,7 +179,19 @@ void ABlackthornSurvey::BeginPlay()
 			Guides.Add(*It);
 			It->SetActorHiddenInGame(true);
 		}
-		if (It->bRainSensitive)
+		if (It->HingeSide != 0)
+		{
+			for (uint8 Id = 0; Id < static_cast<uint8>(EVillageSite::None); ++Id)
+			{
+				if (It->DoorSite == FName(UVillageLedger::Title(static_cast<EVillageSite>(Id))))
+				{
+					It->DoorBit = 1 << Id;
+					Doors.Add(*It);
+					break;
+				}
+			}
+		}
+		if (GetNetMode() != NM_DedicatedServer && (It->bRainSensitive || !It->Motion.IsNone()))
 		{
 			UMaterialInterface* Base = It->Pieces->GetMaterial(0);
 			if (Base)
@@ -171,13 +200,30 @@ void ABlackthornSurvey::BeginPlay()
 				if (!Material)
 				{
 					Material = UMaterialInstanceDynamic::Create(Base, this);
-					WetSurfaces.Add(Material);
+					if (It->bRainSensitive) WetSurfaces.Add(Material);
+					if (!It->Motion.IsNone()) Animated.FindOrAdd(It->Motion).Add(Material);
 				}
 				It->Pieces->SetMaterial(0, Material);
 			}
 		}
 	}
 
+	if (GetNetMode() == NM_DedicatedServer) return;
+	if (bLivingVillage)
+	{
+		for (TActorIterator<APointLight> It(GetWorld()); It; ++It)
+		{
+			if (It->ActorHasTag(TEXT("HollowLamp")))
+			{
+				UPointLightComponent* Light = It->FindComponentByClass<UPointLightComponent>();
+				if (Light)
+				{
+					Lanterns.Add(Light);
+					LampPower.Add(Light->Intensity);
+				}
+			}
+		}
+	}
 	if (RainMaterial)
 	{
 		Rain->SetMaterial(0, RainMaterial);
@@ -185,11 +231,12 @@ void ABlackthornSurvey::BeginPlay()
 	// One moving component. Repeated 12 m layers make wraparound continuous.
 	FRandomStream Random(1717);
 	TArray<FTransform> Drops;
-	for (int32 Index = 0; Index < 380; ++Index)
+	for (int32 Index = 0; Index < (bLivingVillage ? 310 : 380); ++Index)
 	{
 		FVector P(Random.FRandRange(-850, 850), Random.FRandRange(-850, 850), Random.FRandRange(0, 1200));
+		if (bLivingVillage) P.Z -= 300.;
 		const FVector Scale(.006, .006, Random.FRandRange(.12, .31));
-		for (int32 Layer = -1; Layer <= 1; ++Layer)
+		for (int32 Layer = bLivingVillage ? 0 : -1; Layer <= 1; ++Layer)
 		{
 			Drops.Emplace(FRotator(0, 0, -7), P + FVector(0, 147, 1200) * Layer, Scale);
 		}
@@ -232,6 +279,8 @@ void ABlackthornSurvey::AttachControls(APlayerController* Player, ABastionfallCh
 	};
 	Bind(TEXT("View"), &ABlackthornSurvey::ToggleView);
 	Bind(TEXT("Weather"), &ABlackthornSurvey::ToggleStorm);
+	Bind(TEXT("AdvanceTime"), &ABlackthornSurvey::SkipTime);
+	Bind(TEXT("AdvanceWeather"), &ABlackthornSurvey::NextWeather);
 	Bind(TEXT("Guide"), &ABlackthornSurvey::ToggleGuide);
 	Bind(TEXT("Overview"), &ABlackthornSurvey::Overlook);
 	Bind(TEXT("North"), &ABlackthornSurvey::FrameNorth);
@@ -390,31 +439,26 @@ void ABlackthornSurvey::ToggleGuide()
 	}
 }
 
-void ABlackthornSurvey::ToggleStorm()
-{
-	bStorm = !bStorm;
-}
-
 void ABlackthornSurvey::UpdateWeather(float DeltaSeconds)
 {
-	const float Target = bStorm ? 1.f : 0.f;
-	if (Wetness != Target)
+	if (!bLivingVillage)
 	{
-		Wetness = FMath::FInterpConstantTo(Wetness, Target, DeltaSeconds, 1.f / FMath::Max(.1f, TransitionSeconds));
-		BlendWeather();
-		for (UMaterialInstanceDynamic* Surface : WetSurfaces)
+		const float Target = bStorm ? 1.f : 0.f;
+		if (Wetness != Target)
 		{
-			Surface->SetScalarParameterValue(TEXT("Wetness"), Wetness);
+			SetWetness(FMath::FInterpConstantTo(Wetness, Target, DeltaSeconds, 1.f / FMath::Max(.1f, TransitionSeconds)));
+			BlendWeather();
 		}
+		RainAmount = Wetness;
 	}
 
 	// At tactical heights show the wet ground and mist without streaks across the lens.
-	const bool bShowDrops = !bOrbit && Wetness > .02f && Character.IsValid();
+	const FVector Anchor = Viewer->GetViewTarget() == this ? Lens->GetComponentLocation() : Character->GetActorLocation();
+	const bool bShowDrops = !bOrbit && RainAmount > .02f && !UnderRoof(Anchor);
 	Rain->SetVisibility(bShowDrops);
 	if (bShowDrops)
 	{
-		Fall = FMath::Fmod(Fall + DeltaSeconds * 1340.f, 1200.f);
-		const FVector Anchor = Viewer->GetViewTarget() == this ? Lens->GetComponentLocation() : Character->GetActorLocation();
+		Fall = FMath::Fmod(Fall + DeltaSeconds * (880.f + RainAmount * 460.f), 1200.f);
 		Rain->SetWorldLocation(Anchor - FVector(0, Fall * .1225, Fall));
 	}
 }
@@ -443,6 +487,8 @@ void ABlackthornSurvey::Tick(float DeltaSeconds)
 			}
 		}
 	}
+	if (!Doors.IsEmpty()) UpdateDoors(DeltaSeconds);
+	if (bLivingVillage) UpdateVillage(DeltaSeconds);
 	if (!Viewer.IsValid() || !Character.IsValid())
 	{
 		return;
@@ -464,4 +510,206 @@ void ABlackthornSurvey::Tick(float DeltaSeconds)
 		PositionCamera();
 	}
 	UpdateWeather(DeltaSeconds);
+}
+
+void ABlackthornSurvey::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ABlackthornSurvey, OpenDoors);
+	DOREPLIFETIME(ABlackthornSurvey, WeatherId);
+	DOREPLIFETIME(ABlackthornSurvey, WeatherFrom);
+	DOREPLIFETIME(ABlackthornSurvey, EventTime);
+	DOREPLIFETIME(ABlackthornSurvey, HourOffset);
+}
+
+double ABlackthornSurvey::Clock() const
+{
+	const AGameStateBase* State = GetWorld()->GetGameState();
+	return State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
+}
+
+void ABlackthornSurvey::SkipTime()
+{
+	if (HasAuthority() && bLivingVillage)
+	{
+		HourOffset = FMath::Fmod(HourOffset + 3.f, 24.f);
+		SkyCheck = 0.f;
+		ForceNetUpdate();
+	}
+}
+
+void ABlackthornSurvey::ToggleStorm()
+{
+	if (!bLivingVillage) bStorm = !bStorm;
+	else ChangeWeather(HollowCycle::Events[WeatherId].Rain > 0.f ? HollowCycle::Clear : HollowCycle::Squall);
+}
+
+void ABlackthornSurvey::NextWeather()
+{
+	ChangeWeather(static_cast<uint8>((WeatherId + 1) % HollowCycle::Count));
+}
+
+static HollowCycle::Weather VillageForecast(const FVector4& From, uint8 Id, float Age, float Seconds)
+{
+	const HollowCycle::Weather A{float(From.X), float(From.Y), float(From.Z), float(From.W)};
+	return HollowCycle::Blend(A, HollowCycle::Events[Id], Age / FMath::Max(.1f, Seconds));
+}
+
+void ABlackthornSurvey::ChangeWeather(uint8 Id)
+{
+	if (!HasAuthority() || !bLivingVillage) return;
+	const float Now = static_cast<float>(Clock());
+	const auto Previous = VillageForecast(WeatherFrom, WeatherId, Now - EventTime, TransitionSeconds);
+	WeatherFrom = FVector4(Previous.CloudCover, Previous.FogDensity, Previous.Rain, Previous.Wind);
+	EventTime = Now;
+	WeatherId = Id;
+	EventLeft = FMath::FRandRange(42.f, 94.f);
+	ForceNetUpdate();
+}
+
+void ABlackthornSurvey::SetWetness(float Value)
+{
+	if (Wetness == Value) return;
+	Wetness = Value;
+	for (UMaterialInstanceDynamic* Surface : WetSurfaces)
+	{
+		Surface->SetScalarParameterValue(TEXT("Wetness"), Wetness);
+	}
+}
+
+void ABlackthornSurvey::UpdateVillage(float DeltaSeconds)
+{
+	if (HasAuthority())
+	{
+		EventLeft -= DeltaSeconds;
+		if (EventLeft <= 0.f) ChangeWeather(HollowCycle::Next(WeatherId, FMath::RandRange(0, 99)));
+	}
+
+	// Keep the weather clock authoritative, including when the host has no viewport.
+	LightCheck -= DeltaSeconds;
+	SkyCheck -= DeltaSeconds;
+	if (LightCheck > 0.f) return;
+	const float Elapsed = .1f - LightCheck;
+	LightCheck = .1f;
+	const double Now = Clock();
+	const auto Weather = VillageForecast(WeatherFrom, WeatherId, float(Now - EventTime), TransitionSeconds);
+	RainAmount = Weather.Rain;
+	bStorm = RainAmount > .15f;
+	if (GetNetMode() == NM_DedicatedServer) return;
+
+	const auto Day = HollowCycle::Light(Now, DayMinutes, StartHour + HourOffset);
+	const float Bright = Day.Brightness * (1.f - .58f * Weather.CloudCover);
+	auto Drive = [this](FName Type, FName Parameter, float Value)
+	{
+		if (const auto* Materials = Animated.Find(Type))
+		{
+			for (const auto& Material : *Materials)
+			{
+				if (Material.IsValid()) Material->SetScalarParameterValue(Parameter, Value);
+			}
+		}
+	};
+	const float Gust = Weather.Wind * (.86f + .14f * float(std::sin(Now * .84)));
+	Drive(TEXT("Wind"), TEXT("Wind"), Gust);
+	Drive(TEXT("Water"), TEXT("Wind"), Gust);
+	Drive(TEXT("Glow"), TEXT("Embers"), 1.14f - Bright * .72f);
+	SetWetness(FMath::FInterpConstantTo(Wetness, RainAmount, Elapsed, RainAmount > Wetness ? .24f : .046f));
+
+	if (SkyCheck <= 0.f)
+	{
+		// Sun motion and shadow invalidation need not run at the render frame rate.
+		SkyCheck = .25f;
+		Sun->SetRelativeRotation(FRotator(Day.Pitch, Day.Yaw, 0.));
+		const FLinearColor Moon(.31f, .46f, .84f);
+		const FLinearColor Frost(.81f, .88f, 1.f);
+		const FLinearColor Dusk(1.f, .59f, .35f);
+		Sun->SetLightColor(FMath::Lerp(FMath::Lerp(Moon, Frost, Day.Brightness), Dusk,
+			Day.Horizon * (1.f - Weather.CloudCover) * .82f));
+		Sun->SetIntensity((1.26f + Day.Brightness * 6.6f) * (1.f - .61f * Weather.CloudCover));
+		Fill->SetIntensity(1.52f + .5f * Day.Brightness + .27f * Weather.CloudCover);
+		Mist->SetFogDensity(Weather.FogDensity + (1.f - Bright) * .017f);
+		Mist->SetFogInscatteringColor(FMath::Lerp(FLinearColor(.025f,.046f,.104f),
+			FLinearColor(.27f,.36f,.48f), .12f + Bright * .88f));
+	}
+	const FVector Eye = ViewLocation();
+	for (int32 I = 0; I < Lanterns.Num(); ++I)
+	{
+		UPointLightComponent* Lamp = Lanterns[I].Get();
+		if (!Lamp) continue;
+		const double D2 = FVector::DistSquared(Eye, Lamp->GetComponentLocation());
+		// Keep a steady low-cost pool in the middle distance. Mesh glow survives the light fade.
+		const float Power = LampPower[I] * (1.13f - Bright * .62f);
+		const float Flutter = D2 > 2400. * 2400. ? 1.f :
+			float(1. + .043 * std::sin(11. * Now + I * 2.1) + .035 * std::sin(21.1 * Now + I));
+		if (FMath::Abs(Lamp->Intensity - Power * Flutter) > .75f)
+		{
+			Lamp->SetIntensity(Power * Flutter);
+		}
+	}
+}
+
+bool ABlackthornSurvey::UnderRoof(const FVector& Location) const
+{
+	for (const auto& Pair : DoorInwards)
+	{
+		const FVector* Centre = ServicePoints.Find(Pair.Key);
+		if (!Centre) continue;
+		const FVector Delta = Location - *Centre;
+		const double Depth = FVector::DotProduct(Delta, Pair.Value);
+		if (Depth > -12. && Depth < 300. && FMath::Abs(Delta.Z) < 153.
+			&& FMath::Abs(Delta.X * Pair.Value.Y - Delta.Y * Pair.Value.X) < 135.) return true;
+	}
+	return false;
+}
+
+void ABlackthornSurvey::UpdateDoors(float DeltaSeconds)
+{
+	DoorCheck -= DeltaSeconds;
+	if (HasAuthority() && DoorCheck <= 0.f)
+	{
+		DoorCheck = .06f;
+		int32 Mask = 0;
+		for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		{
+			const APlayerController* Player = It->Get();
+			const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
+			if (!Pawn) continue;
+			for (uint8 Id = 0; Id < static_cast<uint8>(EVillageSite::None); ++Id)
+			{
+				const FName Site(UVillageLedger::Title(static_cast<EVillageSite>(Id)));
+				const FVector* Centre = ServicePoints.Find(Site);
+				const FVector* In = DoorInwards.Find(Site);
+				if (!Centre || !In) continue;
+				const FVector Delta = Pawn->GetActorLocation() - *Centre;
+				if (HollowCycle::Approach(FVector::DotProduct(Delta, *In),
+					Delta.X * In->Y - Delta.Y * In->X, Delta.Z))
+				{
+					Mask |= 1 << Id;
+				}
+			}
+		}
+		if (Mask != OpenDoors)
+		{
+			OpenDoors = Mask;
+			ForceNetUpdate();
+		}
+	}
+	if (GetNetMode() == NM_DedicatedServer) return;
+	for (const auto& Pair : Doors)
+	{
+		ABlackthornBatch* Leaf = Pair.Get();
+		if (!Leaf) continue;
+		const bool bOpen = (OpenDoors & Leaf->DoorBit) != 0;
+		const float Goal = bOpen ? 1.f : 0.f;
+		if (Leaf->Opening == Goal) continue;
+		Leaf->Opening = FMath::FInterpConstantTo(Leaf->Opening, Goal, DeltaSeconds, bOpen ? 2.8f : 1.36f);
+		Leaf->SetActorRotation(FRotator(0., -86. * Leaf->HingeSide * HollowCycle::Ease(Leaf->Opening), 0.));
+	}
+}
+
+
+FVector ABlackthornSurvey::ViewLocation() const
+{
+	return !Viewer.IsValid() || !Character.IsValid() || Viewer->GetViewTarget() == this
+		? Lens->GetComponentLocation() : Character->GetActorLocation();
 }

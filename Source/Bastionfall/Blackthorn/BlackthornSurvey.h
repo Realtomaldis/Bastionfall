@@ -18,6 +18,8 @@ class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UStaticMesh;
 class USkyLightComponent;
+class UPointLightComponent;
+class AVillageGuard;
 
 /** A movable editing unit, e.g. the slate on the cottage. Instances are saved in the level. */
 UCLASS()
@@ -40,6 +42,21 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hollow")
 	bool bScaleGuide = false;
+
+	UPROPERTY(EditAnywhere, Category="Hollow")
+	int32 CullMetres = 0;
+
+	UPROPERTY(EditAnywhere, Category="Hollow")
+	FName Motion;
+
+	UPROPERTY(EditAnywhere, Category="Hollow")
+	FName DoorSite;
+
+	UPROPERTY(EditAnywhere, Category="Hollow")
+	int32 HingeSide = 0;
+
+	int32 DoorBit = 0;
+	float Opening = 0.f;
 };
 
 /** Local M1 walkthrough. Only active in maps containing this actor. */
@@ -50,6 +67,28 @@ class BASTIONFALL_API ABlackthornSurvey : public AActor
 
 public:
 	ABlackthornSurvey();
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	UPROPERTY(EditAnywhere, Category="Village")
+	TMap<FName, FVector> DoorInwards;
+
+	UPROPERTY(EditAnywhere, Category="Village")
+	bool bLivingVillage = false;
+
+	UPROPERTY(EditAnywhere, Category="Village", meta=(ClampMin="1", ClampMax="1440"))
+	float DayMinutes = 12.f;
+
+	UPROPERTY(EditAnywhere, Category="Village", meta=(ClampMin="0", ClampMax="24"))
+	float StartHour = 17.f;
+
+	UPROPERTY(EditAnywhere, Category="Village")
+	TObjectPtr<UMaterialInterface> UniformMaterial;
+
+	UPROPERTY(EditAnywhere, Category="Village")
+	TArray<FLinearColor> UniformColours;
+
+	// Host-only list. Avoid a world actor search per guard per frame.
+	TArray<TWeakObjectPtr<AVillageGuard>> Patrol;
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -102,6 +141,7 @@ public:
 	UPROPERTY(EditAnywhere, Category="Patrol")
 	TArray<TObjectPtr<UStaticMesh>> TroopShapes;
 
+	FVector ViewLocation() const;
 	bool IsRaining() const { return bStorm; }
 	const HollowPaths::Streets& GetStreets() const { return Streets; }
 
@@ -119,6 +159,34 @@ private:
 	void FrameGate();
 	void ToggleView();
 	void ToggleStorm();
+	void SkipTime();
+	void NextWeather();
+	void ChangeWeather(uint8 Id);
+	void UpdateDoors(float DeltaSeconds);
+	void UpdateVillage(float DeltaSeconds);
+	double Clock() const;
+	void SetWetness(float Value);
+	bool UnderRoof(const FVector& Location) const;
+
+	UPROPERTY(Replicated)
+	int32 OpenDoors = 0;
+	UPROPERTY(Replicated)
+	uint8 WeatherId = 0;
+	UPROPERTY(Replicated)
+	float EventTime = 0.f;
+	UPROPERTY(Replicated)
+	FVector4 WeatherFrom = FVector4(0., .009, 0., .23);
+	UPROPERTY(Replicated)
+	float HourOffset = 0.f;
+	float EventLeft = 36.f;
+	float DoorCheck = 0.f;
+	float LightCheck = 0.f;
+	float SkyCheck = 0.f;
+	float RainAmount = 0.f;
+	TArray<TWeakObjectPtr<ABlackthornBatch>> Doors;
+	TArray<TWeakObjectPtr<UPointLightComponent>> Lanterns;
+	TArray<float> LampPower;
+	TMap<FName, TArray<TWeakObjectPtr<UMaterialInstanceDynamic>>> Animated;
 	void ToggleGuide();
 	void ZoomIn();
 	void ZoomOut();

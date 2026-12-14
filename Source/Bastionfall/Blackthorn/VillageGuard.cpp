@@ -2,6 +2,7 @@
 
 #include "Blackthorn/BlackthornSurvey.h"
 #include "Blackthorn/VillageRoster.h"
+#include "Blackthorn/VillageCycle.h"
 #include "CollisionShape.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -105,6 +106,8 @@ AVillageGuard* AVillageGuard::Muster(APlayerController* Player, ABlackthornSurve
 		if (Guard)
 		{
 			Guard->Survey = Map;
+			Map->Patrol.RemoveAllSwap([](const TWeakObjectPtr<AVillageGuard>& Other) { return !Other.IsValid(); });
+			Map->Patrol.Add(Guard);
 			Guard->RosterSlot = Slot;
 			Guard->bArcher = Member.ClassId == 1;
 			Guard->UpdateOutfit(Member);
@@ -162,9 +165,9 @@ void AVillageGuard::PlanRoute()
 	constexpr int32 Count = UE_ARRAY_COUNT(Stops);
 	bool Reserved[Count] = {};
 	std::vector<HollowPaths::Point> People;
-	for (TActorIterator<AVillageGuard> It(GetWorld()); It; ++It)
+	for (const auto& It : Survey->Patrol)
 	{
-		if (*It != this)
+		if (It.IsValid() && It.Get() != this)
 		{
 			People.push_back(HollowPatrol::XY(It->GetActorLocation()));
 			if (It->Destination != INDEX_NONE)
@@ -292,9 +295,9 @@ void AVillageGuard::Patrol(float DeltaSeconds)
 			}
 		}
 	}
-	for (TActorIterator<AVillageGuard> It(GetWorld()); It; ++It)
+	for (const auto& It : Survey->Patrol)
 	{
-		if (*It != this && Approaching(It->GetActorLocation()))
+		if (It.IsValid() && It.Get() != this && Approaching(It->GetActorLocation()))
 		{
 			MakeWay();
 			return;
@@ -343,7 +346,16 @@ void AVillageGuard::Tick(float DeltaSeconds)
 	}
 	if (GetNetMode() != NM_DedicatedServer)
 	{
-		Animate(DeltaSeconds);
+		PoseAge += DeltaSeconds;
+		UntilPose -= DeltaSeconds;
+		if (UntilPose <= 0.)
+		{
+			const double Metres = std::sqrt(FVector::DistSquared(Survey->ViewLocation(), GetActorLocation())) * .01;
+			const double Interval = 1. / HollowCycle::PoseRate(Metres);
+			Animate(static_cast<float>(PoseAge));
+			PoseAge = 0.;
+			UntilPose = std::max(0., UntilPose + Interval);
+		}
 	}
 }
 
@@ -356,7 +368,10 @@ void AVillageGuard::Animate(float DeltaSeconds)
 	{
 		LastPosition = Here;
 		Ground = Floor;
-		Groups.SetNum(4 * HollowPose::MaterialCount);
+		bPalette = Survey->UniformMaterial && Survey->UniformColours.Num() == HollowPose::MaterialCount;
+		Groups.SetNum(bPalette ? 4 : 4 * HollowPose::MaterialCount);
+		Tints.SetNum(Groups.Num());
+		Uploaded.SetNum(Groups.Num());
 		Poses.SetNum(Groups.Num());
 		bFirstPose = false;
 	}
@@ -370,9 +385,15 @@ void AVillageGuard::Animate(float DeltaSeconds)
 	if (Gesture <= 0.f) Pose = Task;
 
 	for (auto& Batch : Poses) Batch.Reset();
+	for (auto& Colours : Tints) Colours.Reset();
+	const double Range2 = FVector::DistSquared(Survey->ViewLocation(), Here);
 	auto Emit = [&](const HollowPose::Part& Part)
 	{
-		const int32 Id = static_cast<int32>(Part.Form) * HollowPose::MaterialCount + Part.Tint;
+		// Below a few screen pixels skip fasteners and facial detail, never the silhouette.
+		const double Extent = std::max({Part.Size.X, Part.Size.Y, Part.Size.Z});
+		if ((Range2 > 2800.*2800. && Extent < 9.) || (Range2 > 6000.*6000. && Extent < 16.)) return;
+		const int32 Id = bPalette ? int32(Part.Form) : int32(Part.Form) * HollowPose::MaterialCount + Part.Tint;
+		if (bPalette) Tints[Id].Add(static_cast<uint8>(Part.Tint));
 		const FBox Bounds = Survey->TroopShapes[Part.Form]->GetBoundingBox();
 		const FVector Scale = FVector(Part.Size.X, Part.Size.Y, Part.Size.Z) / Bounds.GetSize();
 		const FQuat Rotation = FRotator(Part.Pitch, Part.Yaw, Part.Roll).Quaternion();
@@ -395,11 +416,20 @@ void AVillageGuard::Animate(float DeltaSeconds)
 			Pieces->SetMobility(EComponentMobility::Movable);
 			Pieces->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Pieces->SetCanEverAffectNavigation(false);
-			Pieces->SetStaticMesh(Survey->TroopShapes[Id / HollowPose::MaterialCount]);
-			Pieces->SetMaterial(0, Survey->TroopMaterials[Id % HollowPose::MaterialCount]);
+			Pieces->SetStaticMesh(Survey->TroopShapes[bPalette ? Id : Id / HollowPose::MaterialCount]);
+			if (bPalette)
+			{
+				Pieces->SetNumCustomDataFloats(4);
+				Pieces->SetMaterial(0, Survey->UniformMaterial);
+			}
+			else
+			{
+				Pieces->SetMaterial(0, Survey->TroopMaterials[Id % HollowPose::MaterialCount]);
+			}
 			Pieces->RegisterComponent();
 		}
-		if (Pieces->GetInstanceCount() != Batch.Num())
+		const bool bRebuild = Pieces->GetInstanceCount() != Batch.Num();
+		if (bRebuild)
 		{
 			Pieces->ClearInstances();
 			if (!Batch.IsEmpty()) Pieces->AddInstances(Batch, false, false, false);
@@ -407,6 +437,20 @@ void AVillageGuard::Animate(float DeltaSeconds)
 		else if (!Batch.IsEmpty())
 		{
 			Pieces->BatchUpdateInstancesTransforms(0, Batch, false, true, true);
+		}
+		// Pose transforms change continuously. Colour streams only change when a
+		// prop, outfit or distance band changes the parts in this draw group.
+		if (bPalette && (bRebuild || Tints[Id] != Uploaded[Id]))
+		{
+			for (int32 I = 0; I < Batch.Num(); ++I)
+			{
+				const FLinearColor& C = Survey->UniformColours[Tints[Id][I]];
+				Pieces->SetCustomDataValue(I, 0, C.R, false);
+				Pieces->SetCustomDataValue(I, 1, C.G, false);
+				Pieces->SetCustomDataValue(I, 2, C.B, false);
+				Pieces->SetCustomDataValue(I, 3, C.A, I + 1 == Batch.Num());
+			}
+			Uploaded[Id] = Tints[Id];
 		}
 	}
 }

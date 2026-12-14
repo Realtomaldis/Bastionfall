@@ -27,6 +27,7 @@ private:
 	float Left = 0.f;
 	float Top = 0.f;
 	int32 Slot = 0;
+	EVillageSite InsideSite = EVillageSite::None;
 	EVillageSite OpenSite = EVillageSite::None;
 	EVillageSite Destination = EVillageSite::None;
 };

@@ -2,6 +2,7 @@
 
 #include "Blackthorn/BlackthornSurvey.h"
 #include "Blackthorn/VillageLedger.h"
+#include "Blackthorn/VillageCycle.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -135,6 +136,30 @@ void AVillageHUD::DrawHUD()
 	Left = (Canvas->SizeX - 1440.f * Unit) * .5f;
 	Top = (Canvas->SizeY - 810.f * Unit) * .5f;
 	const EVillageSite Nearby = Ledger->Nearby();
+	// Crossing is edge-triggered. Dismissing the panel or buying a recruit
+	// while standing inside must not reopen it on the following frame.
+	EVillageSite Entered = EVillageSite::None;
+	if (Nearby != EVillageSite::None)
+	{
+		const FName Site(UVillageLedger::Title(Nearby));
+		const FVector* Door = Map->ServicePoints.Find(Site);
+		const FVector* In = Map->DoorInwards.Find(Site);
+		if (Door && In)
+		{
+			const FVector Delta = PlayerOwner->GetPawn()->GetActorLocation() - *Door;
+			if (HollowCycle::Inside(FVector::DotProduct(Delta, *In), Delta.X * In->Y - Delta.Y * In->X,
+				Delta.Z, InsideSite == Nearby))
+			{
+				Entered = Nearby;
+			}
+		}
+	}
+	if (InsideSite != Entered)
+	{
+		InsideSite = Entered;
+		OpenSite = Entered;
+		Ledger->Receipt.Reset();
+	}
 	if (OpenSite != Nearby || Ledger->bShowRecruit)
 	{
 		OpenSite = EVillageSite::None;

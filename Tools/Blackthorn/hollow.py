@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from math import atan2, cos, degrees, hypot, pi, sin
 from random import Random
 
-from village import village
+from entrances import hall
+from village import site, village
 
 # sRGB, dry roughness. Metalwork, roofs and soil get different wet responses.
 SURFACES = {
@@ -33,6 +34,12 @@ SURFACES = {
     "rock": ("625e55", 0.85),
     "iron": ("191f25", 0.46),
     "brass": ("dfbe81", 0.38),
+    "standard": ("963e34", 0.9),
+    "flag": ("963e34", 0.9),
+    "awning": ("c9ad81", 0.96),
+    "votive": ("ffd890", 0.43),
+    "flame": ("ffac43", 0.43),
+    "ember": ("ec5824", 0.56),
     "banner": ("963e34", 0.9),
     "river": ("315662", 0.21),
     "foam": ("587b80", 0.42),
@@ -87,6 +94,7 @@ class Part:
     size: tuple
     rotation: tuple  # roll, pitch, yaw in degrees
     solid: bool
+    leaf: int = 0
 
 
 class Hollow:
@@ -570,7 +578,7 @@ class Hollow:
             self.add("ash", (0.38, s * 1.19, 2), (0.4, 0.27, 4.1))
         self.add("ash", (0.39, 0, 4.12), (0.41, 2.71, 0.22))
         self.add("brass", (-3.05, 0, 23.72), (0.19, 0.19, 2.6), mesh="Cylinder")
-        self.add("banner", (-3.05, 1.82, 24.17), (0.06, 3.55, 1.18), pitch=4, roll=9)
+        self.add("standard", (-3.05, 1.82, 24.17), (0.06, 3.55, 1.18), pitch=4, roll=9)
         for x in (-5, 4):
             for s in (-1, 1):
                 self.add("timber", (x, s * 3.87, 0.94), (0.23, 0.23, 1.88))
@@ -612,12 +620,7 @@ class Hollow:
         self.add("oak", (-6.97, 0, 4.14), (0.71, 9.27, 0.32))
 
     def porch(self):
-        # Bell chapel. Recessed planks and a small lit quatrefoil above the door.
-        for i in range(11):
-            self.add("oak" if i % 3 else "timber", (4.15, -35.06 + i * 0.212, 1.66), (0.17, 0.197, 3.32))
-        for z in (0.78, 2.51):
-            self.add("iron", (4, -34, z), (0.15, 2.29, 0.137))
-        self.add("iron", (3.99, -34, 1.72), (0.15, 0.103, 3.42))
+        # Stone surround and the lit quatrefoil above the walk-in nave.
         for side in (-1, 1):
             y = -34 + 1.48 * side
             for j in range(8):
@@ -633,7 +636,7 @@ class Hollow:
             for x in (5, 7.5, 10, 12.5, 15):
                 self.add("shale", (x, -34 + side * 3.12, 0.49), (0.74, 1.05, 1.0))
         self.add("brass", (3.73, -34, 5.96), (0.11, 0.33, 0.33), roll=45)
-        self.add("shale", (3.77, -34, 0.079), (1.38, 3.28, 0.16))
+        self.add("shale", (3.12, -34, 0.038), (0.53, 2.1, 0.076))
         self.add("timber", (14, -35.83, 12.17), (0.25, 2.88, 0.23))
         self.add("brass", (14, -35.83, 10.89), (1.25, 1.25, 0.16), mesh="Cylinder")
         self.add("iron", (14, -35.83, 10.74), (0.21, 0.21, 0.27), mesh="Sphere")
@@ -692,7 +695,8 @@ class Hollow:
 
     def chapel(self):
         self.group = "West Chapel"
-        self.add("stone", (10, -34, 2.93), (11, 6, 5.86), solid=True)
+        with site(self, "West Chapel", 4.5, -34, -90):
+            hall(self, 6, 11, 5.86, "stone")
         self.gable(10, -34, 5.2, 12.31, 7.04, 4.08)
         for i in range(10):
             self.add("stone", (10, -34, 6.02 + i * 0.32), (10.93, 5.55 - i * 0.55, 0.32))
@@ -701,7 +705,7 @@ class Hollow:
             if x < 15:
                 self.add("iron", (x + 1.23, -30.93, 3.06), (0.77, 0.19, 2.86))
                 self.add("glass", (x + 1.23, -30.82, 3.1), (0.38, 0.09, 2.48))
-        self.add("mortar", (4.38, -34, 2), (0.35, 2.74, 4.05))
+        self.add("mortar", (4.38, -34, 3.35), (0.35, 2.74, 1.35))
         self.add("ash", (4.24, -34, 5.96), (0.54, 2.08, 2.08), roll=45)
         self.add("iron", (3.94, -34, 5.96), (0.17, 1.55, 1.55), roll=45)
         self.add("stone", (14, -35.83, 5), (3, 3, 10), solid=True)

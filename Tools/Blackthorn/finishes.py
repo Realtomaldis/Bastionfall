@@ -21,8 +21,8 @@ class Finish:
 FINISHES = {
     "Clean": Finish(),
     "Foliage": Finish(variation=0.048),
-    "Meadow": Finish(scale_cm=510, contrast=0.085, levels=2, wet_tint=0.86, wet_roughness=0.74),
-    "Earth": Finish(scale_cm=192, contrast=0.115, levels=2, wet_tint=0.75, wet_roughness=0.51),
+    "Meadow": Finish(scale_cm=510, contrast=0.085, levels=1, wet_tint=0.86, wet_roughness=0.74),
+    "Earth": Finish(scale_cm=192, contrast=0.115, levels=1, wet_tint=0.75, wet_roughness=0.51),
     "Ruts": Finish(variation=0.02, wet_tint=0.66, wet_roughness=0.26),
     "Masonry": Finish(variation=0.043, scale_cm=37, contrast=0.042, wet_tint=0.79, wet_roughness=0.46),
     "Timber": Finish(variation=0.065, wet_tint=0.74, wet_roughness=0.54),
@@ -42,6 +42,12 @@ FAMILIES = {
         "fire",
         "rain",
         "banner",
+        "standard",
+        "flag",
+        "awning",
+        "flame",
+        "votive",
+        "ember",
         "canvas",
         "river",
         "deep",
@@ -69,7 +75,7 @@ FAMILIES = {
     "Iron": ("iron",),
 }
 FAMILY = {surface: family for family, surfaces in FAMILIES.items() for surface in surfaces}
-GLOW = {"fire": 3.8, "glass": 1.52, "amber": 0.68, "rain": 0.26}
+GLOW = {"votive": 3.1, "ember": 2.05, "flame": 4.7, "fire": 3.8, "glass": 1.52, "amber": 0.68, "rain": 0.26}
 
 
 def master_for(family):
