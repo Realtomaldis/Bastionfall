@@ -421,6 +421,7 @@ void AVillageGuard::Animate(float DeltaSeconds)
 
 	for (auto& Batch : Poses) Batch.Reset();
 	for (auto& Colours : Tints) Colours.Reset();
+	const double Flinch = FMath::Sin(Flash * (3.14159265/.18)) * (EnemyKind == 3 ? 4. : 10.);
 	const double Range2 = FVector::DistSquared(Survey->ViewLocation(), Here);
 	auto Emit = [&](const HollowPose::Part& Part)
 	{
@@ -433,7 +434,7 @@ void AVillageGuard::Animate(float DeltaSeconds)
 		const double Size = EnemyKind == 3 ? 1.32 : EnemyKind == 2 ? .91 : 1.;
 		const FVector Scale = Size * FVector(Part.Size.X, Part.Size.Y, Part.Size.Z) / Bounds.GetSize();
 		const FQuat Rotation = FRotator(Part.Pitch, Part.Yaw, Part.Roll).Quaternion();
-		const FVector Centre(Part.Centre.X * Size, Part.Centre.Y * Size, Part.Centre.Z * Size + Ground - HollowPatrol::CentreHeight);
+		const FVector Centre((Part.Centre.X - Flinch*FMath::Clamp((Part.Centre.Z-70.)/90.,0.,1.)) * Size, Part.Centre.Y * Size, Part.Centre.Z * Size + Ground - HollowPatrol::CentreHeight);
 		Poses[Id].Emplace(Rotation, Centre - Rotation.RotateVector(Bounds.GetCenter() * Scale), Scale);
 	};
 	HollowPose::Draw(Emit, bArcher, RosterSlot, Pose, GetWorld()->GetTimeSeconds(), Phase, Motion,

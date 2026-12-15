@@ -46,6 +46,7 @@ private:
 	double RecoverAt = 0.;
 	HollowMelee::State Duel;
 	bool bRequestedGuard = false;
+	double StridePhase = 0.;
 	float GuardBlend = 0.f;
 	int32 VisualBeat = 1;
 	double VisualStart = -10.;

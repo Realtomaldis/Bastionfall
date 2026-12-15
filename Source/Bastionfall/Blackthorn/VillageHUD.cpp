@@ -262,6 +262,24 @@ void AVillageHUD::DrawHUD()
 		return;
 	}
 	UpdateScore(*Map);
+	const int32 Health = Ledger->GetRoster().Defenders[0].Health;
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Health < LastLeaderHealth) HurtAt = Now;
+	LastLeaderHealth = Health;
+	if (Now-HurtAt < .32 && !BlocksRun() && PlayerOwner->GetViewTarget() == PlayerOwner->GetPawn())
+	{
+		const float W = Canvas->SizeX, H = Canvas->SizeY;
+		const float Fade = 1.f - float((Now-HurtAt)/.32);
+		for (int32 I=0; I<16; ++I)
+		{
+			const float X = W*.009f, Y = H*.009f;
+			const FLinearColor RedEdge(.68f,.012f,.018f,.48f*Fade*Fade*(1.f-I/16.f));
+			DrawRect(RedEdge,0,I*Y,W,Y);
+			DrawRect(RedEdge,0,H-(I+1)*Y,W,Y);
+			DrawRect(RedEdge,I*X,0,X,H);
+			DrawRect(RedEdge,W-(I+1)*X,0,X,H);
+		}
+	}
 	Unit = FMath::Min(Canvas->SizeX / 1440.f, Canvas->SizeY / 810.f);
 	Left = (Canvas->SizeX - 1440.f * Unit) * .5f;
 	Top = (Canvas->SizeY - 810.f * Unit) * .5f;

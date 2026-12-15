@@ -89,17 +89,21 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 	const double Guard = HollowMelee::Ease(GuardBlend);
 	const double Hit = 1-HollowMelee::Ease((Time-ImpactTime)/.19);
 	const double Pace = FMath::Min(1., Walker->GetVelocity().Size2D()/500.);
-	const double Bob = .52*FMath::Sin(Time*2.6)+1.35*Pace*FMath::Sin(Time*12.);
-	const bool bFinish = VisualBeat == 3;
-	const double Side = bFinish ? .18*Pose.Draw : Pose.Cut;
-	const FVector Hand(41+19*Pose.Extend-4*Hit, 22-16*Pose.Draw+19*Side,
-		-16+Bob+19*Pose.Lift+10*Pose.Extend-4*Guard);
-	const FVector Axis = FVector(.64+1.3*Pose.Extend, .14+1.52*Side,
-		1-.63*Pose.Draw+Pose.Lift).GetSafeNormal();
-	const FVector Across = FVector::CrossProduct(Axis,FVector::ForwardVector).GetSafeNormal();
+	StridePhase = FMath::Fmod(StridePhase + DeltaSeconds*Walker->GetVelocity().Size2D()*.056, 12.566370614);
+	const double Bob = .43*FMath::Sin(Time*2.6)+1.12*Pace*FMath::Sin(StridePhase);
+	const auto Grip = HollowMelee::Blend(Pose,HollowMelee::HighGuard,Guard);
+	const FVector Hand(Grip.X-4*Hit, Grip.Y+1.2*Pace*FMath::Sin(StridePhase*.5), Grip.Z+Bob-2*Hit);
+	const FRotator Wrist(Grip.Pitch+Hit*6,Grip.Yaw,0.);
+	const FVector Axis = Wrist.Vector();
+	const FVector Across = FRotationMatrix(Wrist).GetUnitAxis(EAxis::Y);
 	const FVector Hilt = Hand+Axis*8;
 	const FVector Point = Hilt+Axis*58;
-	Piece(1,3,{12,29,-33},Hand,12,13);
+	const FVector Elbow(13,34-11*Guard,-34+Guard*36+Grip.Z*.42);
+	const FVector Cuff = FMath::Lerp(Elbow,Hand,.69);
+	Piece(1,6,Elbow,Cuff,12,13);
+	Piece(1,3,Cuff,Hand,11,12);
+	Piece(1,5,Cuff,FMath::Lerp(Cuff,Hand,.13),12,13);
+	Piece(0,1,Hand-FVector(0,0,4),Hand+FVector(0,0,5),12,12);
 	Piece(1,0,Hand-Axis*11,Hilt,4,4);
 	Piece(0,5,Hand-Axis*14,Hand-Axis*8,7,7);
 	Piece(0,2,Hand-Axis*6,Hand+Axis*5,11,11);
@@ -108,11 +112,17 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 		const FVector Finger = Hand+Axis*(I*2.2-4.)-FVector(3,0,0);
 		Piece(0,0,Finger-Axis,Finger+Axis,9,6);
 	}
-	Piece(1,5,Hilt-Across*12,Hilt+Across*12,3,3);
+	Piece(1,5,Hilt-Across*6,Hilt+Across*6,3,3);
+	for (double Sign : {-1.,1.})
+	{
+		const FVector End = Hilt+Across*(Sign*13)+Axis*2;
+		Piece(1,5,Hilt+Across*(Sign*5),End,2.7,2.7);
+		Piece(0,5,End-Axis*1.7,End+Axis*1.7,3.6,3.6);
+	}
 	Piece(2,1,Hilt,Point,5,2);
 	Piece(3,1,Point,Point+Axis*11,5,2);
 	Piece(1,5,Hilt,Point,.92,.92);
-	const FVector Shield(38+7*Guard-5*Hit,-26+21*Guard,-25+Bob+19*Guard);
+	const FVector Shield(37+5*Guard-5*Hit,-32+13*Guard,-33+Bob+7*Guard);
 	const FVector Normal = FVector(1,-.34+.34*Guard,.2).GetSafeNormal();
 	Piece(1,3,{11,-29,-36},Shield,12,12);
 	Piece(1,5,Shield,Shield+Normal*4,37,37);

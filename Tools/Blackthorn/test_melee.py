@@ -25,11 +25,23 @@ int main() {
         assert(!d.Press(t+.15) && d.Buffered==(i<3));
         assert(!d.Contact(t+.16));
         assert(d.Contact(t+m.Contact) && !d.Contact(t+m.Contact+.01));
-        assert(Sample(i,m.Contact).Extend>.999);
-        assert(Sample(i,m.Duration+.001).Draw==0.);
+        const auto mid=Sample(i,m.Contact);
+        assert(mid.X > 54);
+        const double rad=3.14159265/180;
+        assert(std::abs(mid.Y+40*std::cos(mid.Pitch*rad)*std::sin(mid.Yaw*rad))<6);
+        assert(std::abs(mid.Z+40*std::sin(mid.Pitch*rad))<6);
+        if(i==3) assert(mid.X>70 && m.Cosine>Spec(1).Cosine);
+        auto last=Ready;
+        for(int f=0;f<=1000;++f){
+            const auto current=Sample(i,f*.001);
+            assert(std::abs(current.Y-last.Y)<1. && std::abs(current.Yaw-last.Yaw)<2.);
+            last=current;
+        }
+        assert(HighGuard.Z>0 && HighGuard.Pitch<0 && HighGuard.Yaw<0);
+        assert(Sample(i,m.Duration+.001).Y == Ready.Y);
         for(int f=0;f<120;++f){
             auto p=Sample(i,f/120.);
-            assert(std::isfinite(p.Cut+p.Lift+p.Draw+p.Extend));
+            assert(std::isfinite(p.X+p.Y+p.Z+p.Pitch+p.Yaw));
         }
         t+=m.Duration+.001;
     }

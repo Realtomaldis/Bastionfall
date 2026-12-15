@@ -79,6 +79,8 @@ private:
 	USoundWave* Recording(FName Sound);
 	void UpdateScore(const ABlackthornSurvey& Map);
 	FName Playing;
+	int32 LastLeaderHealth = INDEX_NONE;
+	double HurtAt = -10.;
 	int32 LastHP = INDEX_NONE;
 	double NextCrack = 0.;
 	float Unit = 1.f;

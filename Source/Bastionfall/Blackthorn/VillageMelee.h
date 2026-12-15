@@ -10,7 +10,7 @@ namespace HollowMelee
 		switch (Beat)
 		{
 		case 2: return {.235,.57,236,.44,3};
-		case 3: return {.39,.85,258,.72,5};
+		case 3: return {.32,.76,275,.83,5};
 		default: return {.21,.52,226,.48,3};
 		}
 	}
@@ -68,17 +68,47 @@ namespace HollowMelee
 		X = std::clamp(X,0.,1.);
 		return X*X*(3.-2.*X);
 	}
-	// Time the middle of the sweep to the authoritative contact frame.
-	struct Pose { double Draw, Cut, Extend, Lift; };
-	inline Pose Sample(int Beat, double Age)
+	// Camera-local wrist (cm) and blade angles (degrees). Interpolate the
+	// orientation separately so the blade keeps its length through a reversal.
+	struct Grip
 	{
-		const auto M = Spec(Beat);
-		const double Width = Beat == 3 ? .15 : .105;
-		const double Sweep = Ease(.5+.5*(Age-M.Contact)/Width);
-		const double Return = 1-Ease((Age-M.Contact-Width)/(M.Duration-M.Contact-Width));
-		const double Draw = Ease(Age/(M.Contact-Width));
-		const double Punch = std::sin(3.14159265*Sweep);
-		return {Draw*Return, (Draw-2*Sweep)*Return*(Beat==2 ? -1 : 1),
-			Punch, (Beat==3 ? 1. : .35)*(Draw-1.5*Sweep)*Return};
+		double X, Y, Z, Pitch, Yaw;
+	};
+	inline Grip Blend(Grip A, Grip B, double T)
+	{
+		return {A.X+(B.X-A.X)*T, A.Y+(B.Y-A.Y)*T, A.Z+(B.Z-A.Z)*T,
+			A.Pitch+(B.Pitch-A.Pitch)*T, A.Yaw+(B.Yaw-A.Yaw)*T};
+	}
+	inline constexpr Grip Ready{42,24,-17,74,-48};
+	inline constexpr Grip HighGuard{43,27,13,-33,-67};
+	inline Grip Sample(int Beat, double Age)
+	{
+		const Move M = Spec(Beat);
+		if (Age <= 0 || Age >= M.Duration) return Ready;
+		const bool Thrust = Beat == 3;
+		const Grip Wind = Thrust ? Grip{32,24,-12,10,-17} :
+			Beat == 1 ? Grip{34,34,6,28,39} : Grip{39,-25,9,24,-64};
+		const Grip Finish = Thrust ? Grip{71,4,-4,4,-4} :
+			Beat == 1 ? Grip{43,-29,-8,-21,-70} : Grip{46,31,-6,-17,60};
+		const double Span = Thrust ? .156 : .115;
+		const double Begin = M.Contact-Span;
+		const double End = M.Contact+(Thrust ? .045 : Span);
+		if (Age < Begin) return Blend(Ready,Wind,Ease(Age/Begin));
+		if (Age < End)
+		{
+			if (Thrust) return Blend(Wind,Finish,Ease((Age-Begin)/Span));
+			const double U = Ease((Age-Begin)/(2*Span));
+			Grip Mid = Blend(Wind,Finish,U);
+			const double Arc = 4*U*(1-U);
+			Mid.X += 17*Arc;
+			Mid.Y += (Beat == 1 ? 6 : -3)*Arc;
+			Mid.Z -= 2*Arc;
+			return Mid;
+		}
+		// Drop the wrist during recovery to avoid a second sweep across the reticle.
+		const double T = Ease((Age-End)/(M.Duration-End));
+		Grip Out = Blend(Finish,Ready,T);
+		Out.Z -= (Thrust ? 4 : 12)*4*T*(1-T);
+		return Out;
 	}
 }
