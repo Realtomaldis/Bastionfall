@@ -49,7 +49,7 @@ bool FBlackthornSkin::Bind(USceneComponent* Parent, USkeletalMesh* Asset, UMater
 		}
 		if (!Global.IsValidIndex(Id))
 		{
-			UE_LOG(LogTemp,Warning,TEXT("Blackthorn skin %s missing %s"),*Asset->GetName(),*Name.ToString());
+			UE_LOG(LogTemp,Warning,TEXT("BHMotion fallback %s missing bone %s"),*Asset->GetName(),*Name.ToString());
 			bInvalid = true;
 			return false;
 		}
@@ -60,7 +60,7 @@ bool FBlackthornSkin::Bind(USceneComponent* Parent, USkeletalMesh* Asset, UMater
 	const FVector Right = Pivots[13]-Pivots[7];
 	if (!FMath::IsNearlyEqual(Right.Size(),46.,.5))
 	{
-		UE_LOG(LogTemp,Warning,TEXT("Check centimetre import scale for %s"),*Asset->GetName());
+		UE_LOG(LogTemp,Warning,TEXT("BHMotion fallback %s shoulder spacing %.2f cm expected 46"),*Asset->GetName(),Right.Size());
 		bInvalid = true;
 		return false;
 	}
@@ -77,6 +77,9 @@ bool FBlackthornSkin::Bind(USceneComponent* Parent, USkeletalMesh* Asset, UMater
 	Mesh->SetSkinnedAssetAndUpdate(Asset,true);
 	Mesh->SetMaterial(0,Finish);
 	Mesh->RegisterComponent();
+	Samples = 0;
+	UE_LOG(LogTemp, Display, TEXT("BHMotion bound %s owner=%s registered=%d"),
+		*Asset->GetName(), *GetNameSafe(Mesh->GetOwner()), int32(Mesh->IsRegistered()));
 	return true;
 }
 
@@ -100,6 +103,20 @@ void FBlackthornSkin::Set(int32 Index, FVector Point, FQuat Rotation)
 void FBlackthornSkin::Pose(const HollowPose::Bones& B, const FTransform& Root, bool bArmsOnly)
 {
 	using namespace HollowSkin;
+	// Read back the previous evaluated pose in mesh space so actor travel
+	// and camera motion cannot be mistaken for wrist movement.
+	if (Samples >= 0 && ++Samples >= 4)
+	{
+		const FVector Wrist = Mesh->GetSocketTransform(Names[15], RTS_Component).GetLocation();
+		if (Samples == 4) FirstWrist = Wrist;
+		const double Distance = FVector::Dist(FirstWrist,Wrist);
+		if (Distance > 2. || Samples == 120)
+		{
+			UE_LOG(LogTemp, Display, TEXT("BHMotion %s owner=%s hand_r displacement=%.2f cm after %d poses"),
+				*GetNameSafe(Mesh->GetSkinnedAsset()), *GetNameSafe(Mesh->GetOwner()), Distance, Samples);
+			Samples = -1;
+		}
+	}
 	Show(true);
 	Mesh->SetRelativeTransform(Root);
 	// Parents first. UPoseableMeshComponent converts component space to local bone space.

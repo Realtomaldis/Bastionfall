@@ -25,6 +25,8 @@ struct FBlackthornSkin
 
 private:
 	bool bInvalid = false;
+	int32 Samples = 0;
+	FVector FirstWrist = FVector::ZeroVector;
 	TArray<FQuat> Rest;
 	void Set(int32 Index, FVector Point, FQuat Rotation);
 };

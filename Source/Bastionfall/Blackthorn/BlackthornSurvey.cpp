@@ -171,6 +171,9 @@ void ABlackthornSurvey::BlendWeather()
 void ABlackthornSurvey::BeginPlay()
 {
 	Super::BeginPlay();
+	UE_LOG(LogTemp, Display, TEXT("BHMotion map=%s leader=%s arms=%s troops=%s material=%s"),
+		*GetWorld()->GetMapName(), *GetNameSafe(LeaderSkin.Get()), *GetNameSafe(ArmSkin.Get()),
+		*GetNameSafe(TroopSkin.Get()), *GetNameSafe(HarnessMaterial.Get()));
 	// Saved walkthroughs may have serialised the previous key map.
 	if (!ServicePoints.IsEmpty())
 	{
