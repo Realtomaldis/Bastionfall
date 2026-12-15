@@ -172,7 +172,7 @@ void AVillageHUD::DrawTitle(const ABlackthornSurvey& Map)
 	Trim(626, 203, 188, 66, 0, 384, 255, 127, Saffron);
 	auto Row = [this](int32 Index, const FString& Keys, const FString& Meaning)
 	{
-		const float Y = 284 + Index * 53;
+		const float Y = 276 + Index * 48;
 		Frame(355, Y - 22, 730, 44, Cloth, Pewter, 6);
 		Label(Keys, 374, Y, 25, Saffron, 198);
 		Label(Meaning, 599, Y, 25, Milk, 462);
@@ -188,6 +188,8 @@ void AVillageHUD::DrawTitle(const ABlackthornSurvey& Map)
 			TEXT("Select an offer, then confirm to pay"));
 		Row(5, Key(TEXT("View")), TEXT("Switch between walking and command view"));
 		Row(6, Key(TEXT("Menu")), TEXT("Open this menu on foot. Time keeps moving."));
+		if (Map.bEndlessReady)
+			Row(7, Key(TEXT("Select")) + TEXT(" / ") + Key(TEXT("Guard")), TEXT("Chain three strikes / Hold guard or tap to parry"));
 	}
 	else
 	{

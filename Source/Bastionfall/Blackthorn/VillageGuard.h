@@ -48,6 +48,8 @@ private:
 	float Flash = 0.f;
 	double DistanceLeft = 0.;
 	double AttackAt = 0.;
+	double ContactAt = 0.;
+	TWeakObjectPtr<AActor> Intended;
 	void PlanRoute();
 	void Patrol(float DeltaSeconds);
 	void Pause(HollowPose::Duty Task, float Duration, double Facing);

@@ -3,6 +3,7 @@
 #include "Blackthorn/BlackthornSurvey.h"
 #include "Blackthorn/VillageHUD.h"
 #include "Blackthorn/VillageGuard.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
@@ -30,6 +31,7 @@ void UVillageLedger::EndPlay(const EEndPlayReason::Type Reason)
 			if (IsValid(Guard)) Guard->Destroy();
 		}
 	}
+	for (UStaticMeshComponent* Part : Hands) if (IsValid(Part)) Part->DestroyComponent();
 	Super::EndPlay(Reason);
 }
 

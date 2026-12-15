@@ -115,21 +115,42 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			SetDown(Ally,false);
 		}
 		if (Ally.Guard && Ally.Guard->bDown) SetDown(Ally,false);
-		double& Ready = Ally.Guard ? Ally.Guard->AttackAt : Ally.Ledger->StrikeAt;
-		if (Ready > Now) continue;
-		double Best = !Ally.Guard ? 1050 : Member.ClassId ? 1250 : 225;
+		auto& Duel = Ally.Ledger->Duel;
+		if (!Ally.Guard)
+		{
+			if (!Duel.Busy(Now) && Duel.Buffered)
+			{
+				Duel.Buffered = false;
+				if (Duel.Press(Now)) Ally.Ledger->ClientMelee(Duel.Beat);
+			}
+			if (!Duel.Contact(Now)) continue;
+		}
+		else if (Ally.Guard->AttackAt > Now) continue;
+		const auto Move = HollowMelee::Spec(Duel.Beat);
+		const FVector Facing = CastChecked<APlayerController>(Ally.Ledger->GetOwner())->GetControlRotation().Vector().GetSafeNormal2D();
+		double Best = !Ally.Guard ? Move.Reach : Member.ClassId ? 1250 : 225;
 		AVillageGuard* Victim = nullptr;
 		for (auto& Entry : Raiders)
 		{
 			auto* Mob = Entry.Get();
 			if (!Mob || Mob->Life <= 0 || Mob->DistanceLeft > 7070) continue;
 			const double D = FVector::Dist(Ally.Body->GetActorLocation(), Mob->GetActorLocation());
+			if (!Ally.Guard && FVector::DotProduct(Facing,
+				(Mob->GetActorLocation()-Ally.Body->GetActorLocation()).GetSafeNormal2D()) < Move.Cosine) continue;
 			if (D < Best && Visible(Ally.Body,Mob)) { Best = D; Victim = Mob; }
 		}
 		if (!Victim) continue;
-		Victim->Life -= Member.Power() * (Ally.Guard ? 1 : 2);
+		Victim->Life -= Member.Power() * (Ally.Guard ? 1 : Move.Power);
 		if (Ally.Guard) Strike(Ally.Guard, Victim->GetActorLocation(), .92);
-		else Ready = Now + .55;
+		else
+		{
+			Ally.Ledger->ClientMelee(4);
+			if (Duel.Beat == 3)
+			{
+				Victim->ContactAt = 0.;
+				Victim->AttackAt = FMath::Max(Victim->AttackAt, Now+.65);
+			}
+		}
 	}
 
 	for (int32 I=Raiders.Num()-1; I>=0; --I)
@@ -150,23 +171,53 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		for (Fighter& Ally : Allies)
 		{
 			if (!Ally.Stats->Health || Mob->DistanceLeft > 7070) continue;
+			if (Mob->ContactAt && Mob->Intended.Get() != Ally.Body) continue;
 			const double D = FVector::Dist(Ally.Body->GetActorLocation(), Mob->GetActorLocation());
 			if (D <= Best && Visible(Mob,Ally.Body)) { Best = D; Target = &Ally; }
 		}
-		if (Target || Mob->DistanceLeft <= Wall + Stats.Reach)
+		if (Mob->ContactAt || Target || Mob->DistanceLeft <= Wall + Stats.Reach)
 		{
-			if (Now < Mob->AttackAt) continue;
-			Strike(Mob, Target ? Target->Body->GetActorLocation() : Direction*Wall + FVector(0,0,110),
-				Mob->bArcher ? 1.8 : 1.35);
+			if (!Mob->ContactAt)
+			{
+				if (Now < Mob->AttackAt) continue;
+				Mob->Intended = Target ? Target->Body : static_cast<AActor*>(this);
+				Mob->ContactAt = Now + (Mob->bArcher ? .46 : .32);
+				Strike(Mob, Target ? Target->Body->GetActorLocation() : Direction*Wall + FVector(0,0,110),
+					Mob->bArcher ? 1.8 : 1.35);
+				continue;
+			}
+			if (Now < Mob->ContactAt) continue;
+			Mob->ContactAt = 0.;
+			// A dodged attack cannot transfer to another defender or the keep.
+			if (!Target && Mob->Intended.Get() != this) continue;
 			if (Target)
 			{
 				auto& Member = *Target->Stats;
-				Member.Health = FMath::Max(0, Member.Health - FMath::Max(1, Stats.Damage - Member.Armour()/2));
+				int32 Damage = FMath::Max(1, Stats.Damage - Member.Armour()/2);
+				if (!Target->Guard)
+				{
+					const auto* PC = CastChecked<APlayerController>(Target->Ledger->GetOwner());
+					const double Dot = FVector::DotProduct(PC->GetControlRotation().Vector().GetSafeNormal2D(),
+						(Mob->GetActorLocation()-Target->Body->GetActorLocation()).GetSafeNormal2D());
+					const int32 Defence = Target->Ledger->Duel.Defend(Now, Dot, Mob->bArcher);
+					if (Defence) Target->Ledger->ClientMelee(4 + Defence);
+					if (Defence == 2)
+					{
+						Mob->AttackAt = Now + 2.3;
+						continue;
+					}
+					if (Defence) Damage = FMath::Max(1,Damage/4);
+				}
+				Member.Health = FMath::Max(0, Member.Health - Damage);
 				++Target->Ledger->Roster.Revision;
 				if (!Member.Health)
 				{
 					SetDown(*Target,true);
-					if (!Target->Guard) Target->Ledger->RecoverAt = Now + 7.;
+					if (!Target->Guard)
+					{
+						Target->Ledger->Duel = {};
+						Target->Ledger->RecoverAt = Now + 7.;
+					}
 				}
 			}
 			else BastionHP = FMath::Max(0,BastionHP - Stats.Damage);

@@ -3,9 +3,11 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "Blackthorn/VillageRoster.h"
+#include "Blackthorn/VillageMelee.h"
 #include "VillageLedger.generated.h"
 
 class ABlackthornSurvey;
+class UStaticMeshComponent;
 class AVillageGuard;
 
 /** The host creates one ledger on each controller in a village map. Only its owner receives it. */
@@ -29,6 +31,11 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerOrder(uint8 Site, int32 Choice, int32 Slot, int32 Revision);
 
+	UFUNCTION(Server, Reliable)
+	void ServerCut();
+	UFUNCTION(Server, Reliable)
+	void ServerGuard(bool bHeld);
+	void PoseHands(bool bVisible, bool bHeld, float DeltaSeconds);
 	FString Receipt;
 	double MusterUntil = 0.;
 	bool bShowRecruit = false;
@@ -37,7 +44,16 @@ public:
 private:
 	friend class ABlackthornSurvey;
 	double RecoverAt = 0.;
-	double StrikeAt = 0.;
+	HollowMelee::State Duel;
+	bool bRequestedGuard = false;
+	float GuardBlend = 0.f;
+	int32 VisualBeat = 1;
+	double VisualStart = -10.;
+	double ImpactTime = -10.;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> Hands;
+	UFUNCTION(Client, Reliable)
+	void ClientMelee(int32 EventId);
 	UFUNCTION(Client, Reliable)
 	void ClientReceipt(const FString& Text, bool bRecruited, FName Sound);
 

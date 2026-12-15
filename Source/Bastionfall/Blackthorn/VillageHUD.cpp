@@ -135,6 +135,12 @@ void AVillageHUD::HandleKey(FName Action)
 {
 	UVillageLedger* Ledger = PlayerOwner->FindComponentByClass<UVillageLedger>();
 	if (!Ledger) return;
+	if (Action == TEXT("Select") && !BlocksRun() && OpenSite == EVillageSite::None)
+	{
+		const auto* Map = Ledger->GetSurvey();
+		if (Map && Map->Wave && Map->BastionHP) Ledger->ServerCut();
+		return;
+	}
 	if (Action == TEXT("Select"))
 	{
 		float X, Y;
