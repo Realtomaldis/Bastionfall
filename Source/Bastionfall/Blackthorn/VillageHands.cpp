@@ -19,7 +19,7 @@ static TAutoConsoleVariable<float> GBlackthornKick(TEXT("bf.ImpactKick"),.55f,
 uint8 UVillageLedger::AttackDirection() const
 {
 	const auto* PC = CastChecked<APlayerController>(GetOwner());
-	const auto* Pawn = PC->GetPawn();
+	const APawn* Pawn = PC->GetPawn();
 	if (!Pawn) return 0;
 	const auto Aim = PC->GetControlRotation();
 	const FVector Local = FRotator(0,Aim.Yaw,0).UnrotateVector(Pawn->GetVelocity());
