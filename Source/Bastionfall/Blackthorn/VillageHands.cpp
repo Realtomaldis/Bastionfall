@@ -7,6 +7,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -14,6 +15,25 @@
 
 static TAutoConsoleVariable<float> GBlackthornKick(TEXT("bf.ImpactKick"),.55f,
 	TEXT("Local camera impact intensity, 0 to 1. Does not change aim."));
+
+uint8 UVillageLedger::AttackDirection() const
+{
+	const auto* PC = CastChecked<APlayerController>(GetOwner());
+	const auto* Pawn = PC->GetPawn();
+	if (!Pawn) return 0;
+	const auto Aim = PC->GetControlRotation();
+	const FVector Local = FRotator(0,Aim.Yaw,0).UnrotateVector(Pawn->GetVelocity());
+	return HollowExchange::Line(Local.Y/500.,Aim.Vector().Z-FMath::Min(0.,Local.Z)/1500.,200.);
+}
+
+void UVillageLedger::AnnounceStrike()
+{
+	const uint8 Line = AttackDirection();
+	auto* PC = CastChecked<APlayerController>(GetOwner());
+	if (auto* Pawn = Cast<ABastionfallCharacter>(PC->GetPawn()))
+		Pawn->CommitVillageStrike(Duel.Beat,Duel.Start,Line,PC->GetControlRotation().Yaw);
+	ClientMelee(Duel.Beat,Line);
+}
 
 void UVillageLedger::RequestCut()
 {
@@ -25,6 +45,7 @@ void UVillageLedger::RequestCut()
 	if (!GetOwner()->HasAuthority() && Time >= End && PredictedAt < 0.)
 	{
 		VisualBeat = VisualBeat < 3 && Time < End+.34 ? VisualBeat+1 : 1;
+		VisualLine = AttackDirection();
 		VisualStart = PredictedAt = Time;
 	}
 	ServerCut();
@@ -34,8 +55,8 @@ void UVillageLedger::ServerCut_Implementation()
 {
 	const auto* Map = GetSurvey();
 	if (Map && Map->Wave && Map->BastionHP && Roster.Defenders[0].Health &&
-		Duel.Press(GetWorld()->GetTimeSeconds())) ClientMelee(Duel.Beat);
-	else ClientMelee(0);
+		Duel.Press(GetWorld()->GetTimeSeconds())) AnnounceStrike();
+	else ClientMelee(0,0);
 }
 
 void UVillageLedger::ServerGuard_Implementation(bool bHeld)
@@ -43,9 +64,12 @@ void UVillageLedger::ServerGuard_Implementation(bool bHeld)
 	const auto* Map = GetSurvey();
 	Duel.Block(bHeld && Map && Map->Wave && Map->BastionHP && Roster.Defenders[0].Health,
 		GetWorld()->GetTimeSeconds());
+	auto* PC = CastChecked<APlayerController>(GetOwner());
+	if (auto* Pawn = Cast<ABastionfallCharacter>(PC->GetPawn()))
+		Pawn->ShowGuard(Duel.Guard,PC->GetControlRotation().Yaw);
 }
 
-void UVillageLedger::ClientMelee_Implementation(int32 EventId)
+void UVillageLedger::ClientMelee_Implementation(int32 EventId, uint8 Direction)
 {
 	const double Now = GetWorld()->GetTimeSeconds();
 	if (EventId <= 3)
@@ -57,7 +81,11 @@ void UVillageLedger::ClientMelee_Implementation(int32 EventId)
 			if (bPredicted) VisualStart = -10.;
 			return;
 		}
-		if (!bPredicted || EventId != VisualBeat) VisualStart = Now;
+		if (!bPredicted || EventId != VisualBeat)
+		{
+			VisualStart = Now;
+			VisualLine = Direction;
+		}
 		VisualBeat = EventId;
 		if (auto* UI = Cast<AVillageHUD>(CastChecked<APlayerController>(GetOwner())->GetHUD()))
 			UI->Cue(EventId == 3 ? TEXT("Lunge") : TEXT("Sweep"), .34f);
@@ -85,6 +113,7 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 	if (!bVisible || Roster.Defenders.IsEmpty() || !Walker || !Map || Map->TroopShapes.Num()<4 || Map->TroopMaterials.Num()<13)
 	{
 		if (bInView && Walker) Walker->GetFollowCamera()->SetRelativeLocation(FVector::ZeroVector);
+		ArmRig.Show(false);
 		bInView = bTrail = false;
 		for (UStaticMeshComponent* Part : Hands) if (IsValid(Part)) Part->SetVisibility(false);
 		GuardBlend = 0;
@@ -126,12 +155,14 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 	const double SinceHit = Time-ImpactTime;
 	// A short wrist catch resolves back onto the original clock. No global slow motion.
 	const double Catch = ImpactKind == 4 && SinceHit < .08 ? .022*FMath::Sin(PI*SinceHit/.08) : 0.;
-	const auto Pose = HollowMelee::Sample(VisualBeat,Age-Catch);
+	const auto Pose = HollowMelee::Sample(VisualBeat,Age-Catch,HollowExchange::Flank(VisualLine),
+		HollowExchange::Elevation(VisualLine));
 	const bool bReady = Age >= HollowMelee::Spec(VisualBeat).Duration;
 	GuardBlend = FMath::FInterpConstantTo(GuardBlend,bBlock && bReady ? 1.f : 0.f,DeltaSeconds,7.f);
 	const double Guard = HollowMelee::Ease(GuardBlend);
 	const double Hit = 1-HollowMelee::Ease((Time-ImpactTime)/.19);
-	const double Pace = FMath::Min(1.5, Walker->GetVelocity().Size2D()/500.);
+	const double Speed = Walker->GetVelocity().Size2D();
+	const double Pace = FMath::Min(1.5, Speed/500.);
 	const FRotator Look(0,PC->GetControlRotation().Yaw,0);
 	const FVector Local = Look.UnrotateVector(Walker->GetVelocity());
 	const float Blend = 1.f-FMath::Exp(-13.f*DeltaSeconds);
@@ -145,7 +176,7 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 		(ImpactKind == 7 ? 2. : ImpactKind == 6 || VisualBeat == 3 ? 1.4 : .65);
 	Eye->SetRelativeLocation(FVector(-Kick*FMath::Sin(54.*SinceHit),0,Kick*.6*FMath::Sin(73.*SinceHit)));
 	const int32 FootBefore = int32(StridePhase/PI);
-	StridePhase = FMath::Fmod(StridePhase + DeltaSeconds*Walker->GetVelocity().Size2D()*.056, 12.566370614);
+	StridePhase = FMath::Fmod(StridePhase + DeltaSeconds*Speed*6.283185307/HollowPose::CycleLength(HollowPose::RunBlend(Speed)), 12.566370614);
 	if (FootBefore != int32(StridePhase/PI) && Walker->GetCharacterMovement()->IsMovingOnGround())
 	{
 		if (auto* UI = Cast<AVillageHUD>(PC->GetHUD()))
@@ -166,20 +197,41 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 		Map->Streak(LastTip,Tip,1.35f,FLinearColor(.76f,.82f,.88f),.075f);
 	LastTip = Tip;
 	bTrail = bSweeping;
-	const FVector Elbow(13,34-11*Guard,-34+Guard*36+Grip.Z*.42);
-	const FVector Cuff = FMath::Lerp(Elbow,Hand,.69);
-	Piece(1,6,Elbow,Cuff,12,13);
+	const FVector Shield(37+5*Guard-5*Hit,-32+13*Guard,-33+Bob+7*Guard);
+	const bool bRig = ArmRig.Bind(Eye,Map->ArmSkin.Get(),Map->HarnessMaterial.Get(),true);
+	const FVector Elbow = bRig ? Hand-(Hand-FVector(4,36,-34+Guard*28)).GetSafeNormal()*29. :
+		FVector(13,34-11*Guard,-34+Guard*36+Grip.Z*.42);
+	if (bRig)
+	{
+		auto V = [](FVector P) { return HollowPose::V{P.X,P.Y,P.Z}; };
+		HollowPose::Bones B{};
+		B.Blade = V(Axis);
+		auto& R = B.LegsAndArms[1];
+		R.Wrist = V(Hand);
+		R.Elbow = V(Elbow);
+		R.Shoulder = V(Elbow-(Elbow-FVector(-14,24,-24)).GetSafeNormal()*30.);
+		auto& L = B.LegsAndArms[0];
+		L.Wrist = V(Shield-FVector(4,0,0));
+		L.Elbow = V(Shield-FVector(32,6,5));
+		L.Shoulder = V(Shield-FVector(61,1,-1));
+		ArmRig.Pose(B,FTransform::Identity,true);
+	}
+	const FVector Cuff = FMath::Lerp(Elbow,Hand,bRig ? .2 : .69);
+	if (!bRig) Piece(1,6,Elbow,Cuff,12,13);
 	Piece(bKit ? int32(Leader.Gear ? HollowPose::KitVambrace : HollowPose::KitWrap) : 1,
 		3,Cuff,Hand,11+Leader.Gear*.6,12+Leader.Gear*.6);
 	Piece(1,Leader.Gear >= 2 ? 5 : 0,Cuff,FMath::Lerp(Cuff,Hand,.13),12,13);
-	Piece(0,1,Hand-FVector(0,0,4),Hand+FVector(0,0,5),12,12);
 	Piece(1,0,Hand-Axis*11,Hilt,4,4);
 	Piece(0,5,Hand-Axis*14,Hand-Axis*8,7,7);
-	Piece(0,2,Hand-Axis*6,Hand+Axis*5,11,11);
-	for (int I=0; I<4; ++I)
+	if (!bRig)
 	{
-		const FVector Finger = Hand+Axis*(I*2.2-4.)-FVector(3,0,0);
-		Piece(0,0,Finger-Axis,Finger+Axis,9,6);
+		Piece(0,1,Hand-FVector(0,0,4),Hand+FVector(0,0,5),12,12);
+		Piece(0,2,Hand-Axis*6,Hand+Axis*5,11,11);
+		for (int I=0; I<4; ++I)
+		{
+			const FVector Finger = Hand+Axis*(I*2.2-4.)-FVector(3,0,0);
+			Piece(0,0,Finger-Axis,Finger+Axis,9,6);
+		}
 	}
 	Piece(1,5,Hilt-Across*6,Hilt+Across*6,3,3);
 	for (double Sign : {-1.,1.})
@@ -199,9 +251,8 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 		Piece(3,1,Point,Point+Axis*11,5,2);
 		Piece(1,5,Hilt,Point,.92,.92);
 	}
-	const FVector Shield(37+5*Guard-5*Hit,-32+13*Guard,-33+Bob+7*Guard);
 	const FVector Normal = FVector(1,-.34+.34*Guard,.2).GetSafeNormal();
-	Piece(1,3,{11,-29,-36},Shield,12,12);
+	if (!bRig) Piece(1,3,{11,-29,-36},Shield,12,12);
 	if (bKit)
 		Piece(HollowPose::KitShield,1,Shield-Normal*2,Shield+Normal*7,37+Leader.Gear,37+Leader.Gear);
 	else

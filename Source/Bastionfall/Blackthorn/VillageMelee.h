@@ -92,15 +92,25 @@ namespace HollowMelee
 	}
 	inline constexpr Grip Ready{42,24,-17,74,-48};
 	inline constexpr Grip HighGuard{43,27,13,-33,-67};
-	inline Grip Sample(int Beat, double Age)
+	inline Grip Sample(int Beat, double Age, int Flank = 0, int Height = 0)
 	{
 		const Move M = Spec(Beat);
 		if (Age <= 0 || Age >= M.Duration) return Ready;
 		const bool Thrust = Beat == 3;
-		const Grip Wind = Thrust ? Grip{32,24,-12,10,-17} :
-			Beat == 1 ? Grip{34,34,6,28,39} : Grip{39,-25,9,24,-64};
-		const Grip Finish = Thrust ? Grip{71,4,-4,4,-4} :
-			Beat == 1 ? Grip{43,-29,-8,-21,-70} : Grip{46,31,-6,-17,60};
+		const bool FromRight = Flank ? Flank > 0 : Beat == 1;
+		Grip Wind = Thrust ? Grip{32,24,-12,10,-17} :
+			FromRight ? Grip{34,34,6,28,39} : Grip{39,-25,9,24,-64};
+		Grip Finish = Thrust ? Grip{71,4,-4,4,-4} :
+			FromRight ? Grip{43,-29,-8,-21,-70} : Grip{46,31,-6,-17,60};
+		// Opposing offsets preserve the reticle crossing while changing the path.
+		Wind.Z += Height*8.;
+		Wind.Pitch += Height*12.;
+		Wind.Y += Thrust ? Flank*7. : 0.;
+		if (!Thrust)
+		{
+			Finish.Z -= Height*8.;
+			Finish.Pitch -= Height*12.;
+		}
 		const double Span = Thrust ? .156 : .115;
 		const double Begin = M.Contact-Span;
 		const double End = M.Contact+(Thrust ? .045 : Span);
@@ -112,7 +122,7 @@ namespace HollowMelee
 			Grip Mid = Blend(Wind,Finish,U);
 			const double Arc = 4*U*(1-U);
 			Mid.X += 17*Arc;
-			Mid.Y += (Beat == 1 ? 6 : -3)*Arc;
+			Mid.Y += (FromRight ? 6 : -3)*Arc;
 			Mid.Z -= 2*Arc;
 			return Mid;
 		}

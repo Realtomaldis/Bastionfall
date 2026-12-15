@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Blackthorn/VillagePaths.h"
-#include "Blackthorn/VillagePose.h"
+#include "Blackthorn/BlackthornSkin.h"
 #include "VillageGuard.generated.h"
 
 class ABlackthornSurvey;
@@ -40,6 +40,10 @@ private:
 	double ExchangeStart = -10.;
 	UPROPERTY(Replicated)
 	uint8 Swing = 0;
+	UPROPERTY(Replicated)
+	uint8 StrikeLine = 0;
+	UPROPERTY(Transient)
+	FBlackthornSkin BodySkin;
 	UPROPERTY(Replicated)
 	FVector Impact = FVector::ZeroVector;
 	uint8 SeenSwing = 0;

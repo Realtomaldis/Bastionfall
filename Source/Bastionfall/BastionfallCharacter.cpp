@@ -2,6 +2,12 @@
 // Use of this file is governed by the Unreal Engine End User License Agreement in LICENSE.txt (https://www.unrealengine.com/eula), unless a custom license from Epic governs your use.
 
 #include "BastionfallCharacter.h"
+#include "Blackthorn/BlackthornSurvey.h"
+#include "Blackthorn/VillageMelee.h"
+#include "Engine/SkeletalMesh.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Materials/MaterialInterface.h"
+#include "Net/UnrealNetwork.h"
 #include "Engine/LocalPlayer.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -146,4 +152,82 @@ void ABastionfallCharacter::SetVillageRun(bool bHeld)
 void ABastionfallCharacter::ServerVillageRun_Implementation(bool bHeld)
 {
 	SetVillageRun(bHeld);
+}
+
+void ABastionfallCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ABastionfallCharacter, StrikeAt);
+	DOREPLIFETIME(ABastionfallCharacter, StrikeBeat);
+	DOREPLIFETIME(ABastionfallCharacter, StrikeDirection);
+	DOREPLIFETIME(ABastionfallCharacter, FacingByte);
+	DOREPLIFETIME(ABastionfallCharacter, bRaised);
+}
+
+void ABastionfallCharacter::CommitVillageStrike(int32 Beat, double Start, uint8 Line, double Facing)
+{
+	StrikeBeat = uint8(Beat);
+	StrikeAt = Start;
+	StrikeDirection = Line;
+	FacingByte = FRotator::CompressAxisToByte(Facing);
+	ForceNetUpdate();
+}
+
+void ABastionfallCharacter::ShowGuard(bool bHeld, double Facing)
+{
+	const uint8 NewFacing = FRotator::CompressAxisToByte(Facing);
+	if (bRaised == bHeld && (!bHeld || FacingByte == NewFacing)) return;
+	bRaised = bHeld;
+	if (bHeld) FacingByte = NewFacing;
+	ForceNetUpdate();
+}
+
+void ABastionfallCharacter::PresentVillageBody(ABlackthornSurvey& Map, double Time, bool bVisible)
+{
+	if (!bVisible)
+	{
+		VillageBody.Show(false);
+		return;
+	}
+	if (!VillageBody.Bind(GetRootComponent(),Map.LeaderSkin.Get(),Map.HarnessMaterial.Get())) return;
+	if (GetMesh()->IsVisible()) GetMesh()->SetVisibility(false,true);
+	const bool bStart = LastPose < 0. || Time-LastPose > .25;
+	const float Step = bStart ? .03f : FMath::Clamp(float(Time-LastPose),0.f,.1f);
+	LastPose = Time;
+	const double Age = Time-StrikeAt;
+	const auto StrikeMove = HollowMelee::Spec(StrikeBeat);
+	const bool bAttacking = GetCharacterMovement()->MovementMode != MOVE_None && StrikeBeat && Age >= 0. && Age < StrikeMove.Duration;
+	const double Yaw = bAttacking || bRaised ? FRotator::DecompressAxisFromByte(FacingByte) : GetActorRotation().Yaw;
+	if (bStart) BodyHeading = Yaw;
+	BodyHeading += FMath::FindDeltaAngleDegrees(BodyHeading,Yaw)*(1.-FMath::Exp(-Step*(bAttacking ? 24. : 14.)));
+	const FRotator Heading(0,BodyHeading,0);
+	const FVector Travel = Heading.UnrotateVector(GetVelocity());
+	const double Speed = Travel.Size2D();
+	const bool bFalling = GetCharacterMovement()->IsFalling();
+	const bool bDown = GetCharacterMovement()->MovementMode == MOVE_None;
+	Moving = FMath::FInterpTo(Moving,float(FMath::Clamp(Speed/175.,0.,1.)),Step,14.f);
+	AirPose = FMath::FInterpConstantTo(AirPose,bFalling ? 1.f : 0.f,Step,7.f);
+	GuardPose = FMath::FInterpConstantTo(GuardPose,bRaised && !bAttacking && !bDown ? 1.f : 0.f,Step,6.f);
+	HollowPose::Direction Line;
+	Line.Guard = HollowExchange::Ease(GuardPose);
+	Line.Air = AirPose;
+	Line.Run = HollowPose::RunBlend(Speed);
+	const FVector Unit = Travel.GetSafeNormal2D();
+	Line.Forward = Unit.X;
+	Line.Right = Unit.Y;
+	Cycle = FMath::Fmod(Cycle + Step*Speed/HollowPose::CycleLength(Line.Run),1.);
+	Line.Side = bAttacking ? HollowExchange::Flank(StrikeDirection) : 0;
+	Line.High = bAttacking ? HollowExchange::Elevation(StrikeDirection) : 0;
+	Line.Thrust = StrikeBeat == 3;
+	const bool bLeft = Line.Side ? Line.Side < 0 : StrikeBeat == 2;
+	const auto Act = !bAttacking ? HollowExchange::Rest :
+		bLeft ? HollowExchange::ReturnCut : HollowExchange::Cut;
+	// Map wind-up and recovery separately so each move peaks at its real contact time.
+	const double T = Age < StrikeMove.Contact ? HollowExchange::Contact*Age/StrikeMove.Contact :
+		HollowExchange::Contact+.42*(Age-StrikeMove.Contact)/(StrikeMove.Duration-StrikeMove.Contact);
+	HollowPose::Bones Joints{};
+	HollowPose::Draw([](const HollowPose::Part&){},false,0,bDown ? HollowPose::Duty::Pray :
+		HollowPose::Duty::Walk,Time,Cycle,Moving,bDown ? 1. : 0.,3,false,0,T,Act,true,0,0.,nullptr,&Joints,Line);
+	const FVector Feet(0,0,-GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+	VillageBody.Pose(Joints,FTransform(GetActorQuat().Inverse()*Heading.Quaternion(),Feet));
 }

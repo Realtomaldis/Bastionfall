@@ -190,6 +190,7 @@ def materials(path):
     save(cloth)
     result["Uniform"] = cloth
     hands = create(path, "M_Hollow_Harness", ue.Material, ue.MaterialFactoryNew())
+    hands.set_editor_property("used_with_skeletal_mesh", True)
     uniform(hands, handheld=True)
     MEL.recompile_material(hands)
     save(hands)
@@ -212,7 +213,35 @@ def spawn(kind, group, label, location, yaw=0):
     return actor
 
 
-def place(layout, meshes, palette):
+RIGS = {"troop_skin": "BH_Body", "leader_skin": "BH_Leader", "arm_skin": "BH_Arms"}
+
+
+def import_rig(path, name):
+    task = ue.AssetImportTask()
+    task.set_editor_property("filename", str(ROOT / "Art" / "Blackthorn" / (name + ".fbx")))
+    task.set_editor_property("destination_path", path)
+    task.set_editor_property("automated", True)
+    task.set_editor_property("save", True)
+    options = ue.FbxImportUI()
+    options.set_editor_property("automated_import_should_detect_type", False)
+    options.set_editor_property("mesh_type_to_import", ue.FBXImportType.FBXIT_SKELETAL_MESH)
+    options.set_editor_property("import_as_skeletal", True)
+    options.set_editor_property("import_mesh", True)
+    options.set_editor_property("import_animations", False)
+    options.set_editor_property("import_materials", False)
+    options.set_editor_property("import_textures", False)
+    options.set_editor_property("create_physics_asset", False)
+    data = options.get_editor_property("skeletal_mesh_import_data")
+    data.set_editor_property("vertex_color_import_option", ue.VertexColorImportOption.REPLACE)
+    task.set_editor_property("options", options)
+    ue.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    results = [asset for asset in task.get_objects() if isinstance(asset, ue.SkeletalMesh)]
+    if len(results) != 1 or not results[0].get_editor_property("skeleton"):
+        raise RuntimeError(f"Expected one skinned mesh with a skeleton from {name}")
+    return results[0]
+
+
+def place(layout, meshes, palette, rigs):
     batches = defaultdict(list)
     for part in layout.parts:
         roll, pitch, yaw = part.rotation
@@ -261,6 +290,8 @@ def place(layout, meshes, palette):
     survey.set_editor_property(
         "door_inwards", {name: ue.Vector(*inward(yaw)) for name, _, _, yaw in PORTALS.values()}
     )
+    for field, asset in rigs.items():
+        survey.set_editor_property(field, asset)
     survey.set_editor_property("harness_material", palette["Harness"])
     survey.set_editor_property("uniform_material", palette["Uniform"])
     survey.set_editor_property("endless_ready", True)
@@ -317,6 +348,9 @@ def check_saved_level(editor, package, layout):
             raise RuntimeError(f"Incomplete {field} on reload")
     if not survey.get_editor_property("living_village") or not survey.get_editor_property("uniform_material"):
         raise RuntimeError("Missing village lighting or the guard material")
+    for field in RIGS:
+        if not isinstance(survey.get_editor_property(field), ue.SkeletalMesh):
+            raise RuntimeError(f"Missing {field} on reload")
     if not survey.get_editor_property("harness_material"):
         raise RuntimeError("Missing player harness material")
     if len(survey.get_editor_property("uniform_colours")) != len(LIVERY):
@@ -363,6 +397,7 @@ def main():
     }
     if not all(meshes.values()):
         raise RuntimeError("Missing engine basic shapes")
+    rigs = {field: import_rig(path + "/Rigs", name) for field, name in RIGS.items()}
     palette = materials(path + "/Materials")
     for name in sorted(required.intersection(library)):
         data = library[name]
@@ -380,7 +415,7 @@ def main():
     package = path + "/L_BlackthornHollow"
     if not editor.new_level(package):
         raise RuntimeError("Could not create Blackthorn Hollow")
-    place(layout, meshes, palette)
+    place(layout, meshes, palette, rigs)
     ue.get_editor_subsystem(ue.UnrealEditorSubsystem).set_level_viewport_camera_info(
         cm(NORTH), ue.Rotator(pitch=6.66, yaw=180)
     )

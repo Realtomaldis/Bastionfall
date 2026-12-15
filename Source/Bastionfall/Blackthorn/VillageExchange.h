@@ -9,6 +9,16 @@ namespace HollowExchange
 	constexpr double Reply = .71;
 	constexpr double Reach = 185.;
 
+	// Capture approach before turning to face the target. The low two bits
+	// select the approach, the next two the elevation, bit 4 a compact swing.
+	inline unsigned char Line(double Side, double Height, double Range)
+	{
+		return (Side < -.24 ? 1 : Side > .24 ? 2 : 0) |
+			(Height < -.16 ? 4 : Height > .16 ? 8 : 0) | (Range < 119. ? 16 : 0);
+	}
+	inline int Flank(unsigned char Code) { return (Code&2) ? 1 : (Code&1) ? -1 : 0; }
+	inline int Elevation(unsigned char Code) { return Flank(Code>>2); }
+
 	inline Action Response(int Roll, bool Heavy, bool Ranged, double Facing)
 	{
 		if (Facing < -.15) return Rest;

@@ -1,4 +1,5 @@
 #include "Blackthorn/VillageGuard.h"
+#include "Engine/SkeletalMesh.h"
 
 #include "Blackthorn/BlackthornSurvey.h"
 #include "Blackthorn/VillageHUD.h"
@@ -83,6 +84,7 @@ void AVillageGuard::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	DOREPLIFETIME(AVillageGuard, Exchange);
 	DOREPLIFETIME(AVillageGuard, ExchangeStart);
 	DOREPLIFETIME(AVillageGuard, Swing);
+	DOREPLIFETIME(AVillageGuard, StrikeLine);
 	DOREPLIFETIME(AVillageGuard, Impact);
 	DOREPLIFETIME(AVillageGuard, RosterSlot);
 	DOREPLIFETIME(AVillageGuard, bArcher);
@@ -514,10 +516,35 @@ void AVillageGuard::Animate(float DeltaSeconds)
 	};
 	const double Slope = EnemyKind && Here.X < -1800. && Here.X > -5800. ?
 		-.1*FMath::Cos(FMath::DegreesToRadians(DisplayYaw)) : 0.;
+	const bool bDetailed = bPalette && Survey->TroopShapes.Num() == HollowPose::ShapeCount &&
+		Range2 < 4800.*4800.;
+	// The original instanced layer carries the dither through spawn, death and distant LOD.
+	const bool bSkin = bDetailed && Fade >= .995f && !bFallen &&
+		BodySkin.Bind(GetRootComponent(),Survey->TroopSkin.Get(),Survey->HarnessMaterial.Get());
+	HollowPose::Bones Joints{};
+	HollowPose::Direction Line{};
+	Line.Side = HollowExchange::Flank(StrikeLine);
+	Line.High = HollowExchange::Elevation(StrikeLine);
+	Line.Close = (StrikeLine & 16) ? 1. : 0.;
 	HollowPose::V Tip{};
 	HollowPose::Draw(Emit,bArcher,RosterSlot,Pose,Clock,Phase,Motion,Gesture,GearTier,bLocket,EnemyKind,
-		AttackAge,Act,bPalette && Survey->TroopShapes.Num() == HollowPose::ShapeCount &&
-		Range2 < 4800.*4800.,WeaponTier,Slope,&Tip);
+		AttackAge,Act,bDetailed,WeaponTier,Slope,&Tip,bSkin ? &Joints : nullptr,Line);
+	if (bSkin)
+	{
+		const FVector ImpactLocal = Turn.UnrotateVector(LocalHit)/HeightScale;
+		const HollowPose::V Offset{ImpactLocal.X,ImpactLocal.Y,ImpactLocal.Z};
+		Joints.Chest = Joints.Chest+Offset*.78;
+		Joints.Head = Joints.Head+Offset;
+		for (auto& Arm : Joints.LegsAndArms)
+		{
+			Arm.Shoulder = Arm.Shoulder+Offset*.94;
+			Arm.Elbow = Arm.Elbow+Offset*.58;
+			Arm.Wrist = Arm.Wrist+Offset*FMath::Clamp((Arm.Wrist.Z-60.)/80.,0.,1.);
+		}
+		BodySkin.Pose(Joints,FTransform(Turn,LocalOffset+FVector(0,0,Ground-HollowPatrol::CentreHeight),
+			FVector(HeightScale)));
+	}
+	else BodySkin.Show(false);
 	const FVector Base = Feet+FVector(0,0,Ground-HollowPatrol::CentreHeight);
 	const FQuat Display = GetActorQuat()*Turn;
 	if (Tip.Z > 0.)

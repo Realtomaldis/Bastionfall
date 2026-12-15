@@ -4,6 +4,7 @@
 #include "Components/ActorComponent.h"
 #include "Blackthorn/VillageRoster.h"
 #include "Blackthorn/VillageMelee.h"
+#include "Blackthorn/BlackthornSkin.h"
 #include "VillageLedger.generated.h"
 
 class ABlackthornSurvey;
@@ -50,6 +51,11 @@ private:
 	double StridePhase = 0.;
 	float GuardBlend = 0.f;
 	int32 VisualBeat = 1;
+	uint8 VisualLine = 0;
+	uint8 AttackDirection() const;
+	void AnnounceStrike();
+	UPROPERTY(Transient)
+	FBlackthornSkin ArmRig;
 	double VisualStart = -10.;
 	double ImpactTime = -10.;
 	double PredictedAt = -10.;
@@ -65,7 +71,7 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> Hands;
 	UFUNCTION(Client, Reliable)
-	void ClientMelee(int32 EventId);
+	void ClientMelee(int32 EventId, uint8 Direction);
 	UFUNCTION(Client, Reliable)
 	void ClientReceipt(const FString& Text, bool bRecruited, FName Sound);
 

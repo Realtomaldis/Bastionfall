@@ -31,6 +31,7 @@ void UVillageLedger::EndPlay(const EEndPlayReason::Type Reason)
 			if (IsValid(Guard)) Guard->Destroy();
 		}
 	}
+	ArmRig.Clear();
 	for (UStaticMeshComponent* Part : Hands) if (IsValid(Part)) Part->DestroyComponent();
 	Super::EndPlay(Reason);
 }

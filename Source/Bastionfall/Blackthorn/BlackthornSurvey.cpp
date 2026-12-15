@@ -11,6 +11,7 @@
 #include "Components/PointLightComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/LocalPlayer.h"
@@ -21,6 +22,7 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerState.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "InputAction.h"
@@ -519,6 +521,17 @@ void ABlackthornSurvey::Tick(float DeltaSeconds)
 		return;
 	}
 
+	if (LeaderSkin)
+	{
+		if (const auto* State = GetWorld()->GetGameState())
+		{
+			for (APlayerState* Player : State->PlayerArray)
+			{
+				if (auto* Pawn = Player ? Cast<ABastionfallCharacter>(Player->GetPawn()) : nullptr)
+					Pawn->PresentVillageBody(*this,State->GetServerWorldTimeSeconds(),Pawn != Character.Get() || bOrbit);
+			}
+		}
+	}
 	const auto* RunAction = Held.Find(TEXT("Run"));
 	const auto* VillageUI = Cast<AVillageHUD>(Viewer->GetHUD());
 	if (auto* Book = Viewer->FindComponentByClass<UVillageLedger>())

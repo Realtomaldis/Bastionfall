@@ -19,6 +19,7 @@ class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UStaticMesh;
+class USkeletalMesh;
 class USkyLightComponent;
 class UPointLightComponent;
 class AVillageGuard;
@@ -95,6 +96,13 @@ public:
 
 	UPROPERTY(EditAnywhere, Category="Village")
 	TObjectPtr<UMaterialInterface> HarnessMaterial;
+
+	UPROPERTY(EditAnywhere, Category="Village")
+	TObjectPtr<USkeletalMesh> TroopSkin;
+	UPROPERTY(EditAnywhere, Category="Village")
+	TObjectPtr<USkeletalMesh> LeaderSkin;
+	UPROPERTY(EditAnywhere, Category="Village")
+	TObjectPtr<USkeletalMesh> ArmSkin;
 
 	UPROPERTY(EditAnywhere, Category="Village")
 	TArray<FLinearColor> UniformColours;

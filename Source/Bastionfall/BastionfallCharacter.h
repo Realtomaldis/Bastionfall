@@ -6,8 +6,10 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "Logging/LogMacros.h"
+#include "Blackthorn/BlackthornSkin.h"
 #include "BastionfallCharacter.generated.h"
 
+class ABlackthornSurvey;
 class USpringArmComponent;
 class UCameraComponent;
 class UInputAction;
@@ -51,6 +53,24 @@ protected:
 	UInputAction* MouseLookAction;
 
 private:
+	UPROPERTY(Transient)
+	FBlackthornSkin VillageBody;
+	UPROPERTY(Replicated)
+	double StrikeAt = -10.;
+	UPROPERTY(Replicated)
+	uint8 StrikeBeat = 0;
+	UPROPERTY(Replicated)
+	uint8 StrikeDirection = 0;
+	UPROPERTY(Replicated)
+	uint8 FacingByte = 0;
+	UPROPERTY(Replicated)
+	bool bRaised = false;
+	float GuardPose = 0.f;
+	float Moving = 0.f;
+	float AirPose = 0.f;
+	double BodyHeading = 0.;
+	double Cycle = 0.;
+	double LastPose = -1.;
 	bool bVillageRunning = false;
 	float SavedWalkSpeed = 0.f;
 
@@ -59,6 +79,10 @@ private:
 
 public:
 	void SetVillageRun(bool bHeld);
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	void CommitVillageStrike(int32 Beat, double Start, uint8 Line, double Facing);
+	void ShowGuard(bool bHeld, double Facing);
+	void PresentVillageBody(ABlackthornSurvey& Map, double Time, bool bVisible);
 
 
 	/** Constructor */

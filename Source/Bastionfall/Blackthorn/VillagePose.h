@@ -29,6 +29,28 @@ namespace HollowPose
 		double Length() const { return std::sqrt(Dot(*this)); }
 	};
 
+	// Component-space targets in centimetres. Rigid kit and the skinned garment
+	// sample the same joints, including locomotion, gestures and active exchanges.
+	struct Limb
+	{
+		V Hip, Knee, Ankle, Shoulder, Elbow, Wrist;
+		double FootPitch = 0.;
+	};
+	inline constexpr V RestGrip{.72,.28,-.635};
+	struct Bones
+	{
+		V Pelvis{}, Chest{}, Head{}, Blade = RestGrip * (1./RestGrip.Length());
+		double Yaw = 0., Pitch = 0., Twist = 0., Roll = 0.;
+		Limb LegsAndArms[2]{};
+	};
+	struct Direction
+	{
+		double Side = 0., High = 0., Close = 0.;
+		double Forward = 1., Right = 0.;
+		bool Thrust = false;
+		double Air = 0., Guard = 0., Run = 0.;
+	};
+
 	struct Part
 	{
 		Shape Form;
@@ -37,11 +59,16 @@ namespace HollowPose
 		double Roll = 0, Pitch = 0, Yaw = 0;
 	};
 
+	// The aerial phase lengthens as speed rises. Keep step sounds on the
+	// same cadence as the feet without cycling the legs faster than a sprint.
+	inline double RunBlend(double Speed) { return std::clamp((Speed-175.)/560.,0.,1.); }
+	inline double CycleLength(double Run) { return 120.+218.*Run; }
+
 	// Bend a two-link chain in the plane of the hip, ankle and forward hint.
 	inline V Joint(V Root, V Tip, V Hint, double Upper, double Lower)
 	{
 		const V Axis = Tip - Root;
-		const double Length = Axis.Length();
+		const double Length = std::max(.001, Axis.Length());
 		const V Direction = Axis * (1. / Length);
 		const V Pole = Hint - Direction * Direction.Dot(Hint);
 		const double Along = (Upper*Upper - Lower*Lower + Length*Length) / (2 * Length);
@@ -52,7 +79,8 @@ namespace HollowPose
 	template<class Emit>
 	void Draw(Emit Add, bool Archer, int Slot, Duty Task, double Seconds, double Phase, double Motion,
 		double Gesture, int Gear, bool Locket, int Enemy = 0, double AttackAge = 1., HollowExchange::Action Act = HollowExchange::Rest,
-		bool Detailed = false, int WeaponTier = 0, double Slope = 0., V* BladeTip = nullptr)
+		bool Detailed = false, int WeaponTier = 0, double Slope = 0., V* BladeTip = nullptr,
+		Bones* Rig = nullptr, Direction Line = {})
 	{
 		constexpr double Tau = 6.283185307179586;
 		constexpr double Degrees = 360 / Tau;
@@ -66,19 +94,32 @@ namespace HollowPose
 		const double Hunch = (Task == Duty::Warm || Task == Duty::Shelter) ? Gesture : 0.;
 		const auto Frame = HollowExchange::Sample(Act,AttackAge);
 		const double Drive = Frame.ReachOut;
-		const double Cover = Frame.Brace;
-		const double Set = Frame.Ready;
+		const double Cover = std::max(Frame.Brace,Line.Guard);
+		const double Set = std::max(Frame.Ready,Line.Guard);
+		const double Sweep = Frame.Twist*(Line.Thrust ? .13 : 1.);
+		const double Coil = Sweep*(1.-Cover);
+		const double Aim = Line.Side*Set;
+		const double LiftAim = Line.High*Set;
 		const double Wind = Frame.Ready*(1.-Cover)*(1.-Drive);
 		const double Push = (8+2*Weight)*Drive - 7*Frame.Recoil - (3.+3*Weight)*Wind;
-		const double Hips = 88.5 - Frame.Drop - 3.*Weight*Wind + Motion * (1.3 - 1.6 * std::cos(2 * Tau * Phase)) - 7 * Bow;
+		const double Hips = 88.5 - 4.*Line.Guard - Frame.Drop - 3.*Weight*Wind + Motion * (1.3 - 1.6 * std::cos(2 * Tau * Phase)) - 7 * Bow;
 		const double Chest = Hips + 33 + .67 * Breath - 4 * Bow - 1.8 * Hunch;
-		const double Lean = (Detailed && Enemy ? (Enemy == 3 ? 4. : 7.) : 0.) + Push + 2.5 * Motion + 9 * Bow + 6 * Hunch;
+		const double Lean = (Detailed && Enemy ? (Enemy == 3 ? 4. : 7.) : 0.) + Push + (2.5+Line.Run*7.) * Motion + 9 * Bow + 6 * Hunch;
 		// Shift weight over the supporting leg. Opposing hip and shoulder
 		// rotation keeps the torso balanced through the step.
 		const double Idle = (1.-Motion)*(1.-Gesture);
 		const double Sway = 2.25 * Motion * std::sin(Tau * Phase) + Idle * 1.6 * std::sin(.71*Beat);
 		const double Stride = Motion * std::cos(Tau*Phase);
-		const double ShoulderRoll = (1.35+.74*Weight) * Motion * std::sin(Tau*Phase);
+		const double ShoulderRoll = (1.35+.74*Weight) * Motion * std::sin(Tau*Phase)
+			+ Coil*Line.High*3. + Line.Right*Motion*1.7;
+		const double Twist = 17.*Coil + Aim*10. + 4.*Stride;
+		if (Rig)
+		{
+			Rig->Pelvis = {0,Sway,Hips};
+			Rig->Chest = {Lean,Sway,Chest};
+			Rig->Roll = ShoulderRoll;
+			Rig->Twist = Twist;
+		}
 		auto Link = [&](Cloth Colour, V A, V B, double Width, Shape Form = Round)
 		{
 			const V D = B-A;
@@ -88,16 +129,32 @@ namespace HollowPose
 
 		for (double Side : {-1.,1.})
 		{
-			// One cycle advances 120 cm. The planted foot travels back exactly
-			// 60 cm in local space while the other lifts clear and swings past.
+			// At a walk each foot supports half a cycle. At a sprint both
+			// feet briefly leave the ground between shorter contact intervals.
 			const double T = std::fmod(Phase + (Side < 0 ? .5 : 0.), 1.);
-			const double Swing = std::max(0., 2*T-1);
-			const double Step = T <= .5 ? 30-120*T : -30*std::cos(Tau*.5*Swing);
-			const double Lift = Motion * (15-Weight*3) * std::sin(Tau*.5*Swing);
+			const double Span = 30.+10.*Line.Run;
+			const double Stance = 2.*Span/CycleLength(Line.Run);
+			const double Swing = std::max(0., (T-Stance)/(1.-Stance));
+			const double Step = (T <= Stance ? Span-CycleLength(Line.Run)*T :
+				-Span*std::cos(Tau*.5*Swing))*(1.-Line.Air);
+			const double Lift = Motion * (15-Weight*3+Line.Run*10.) * std::sin(Tau*.5*Swing);
 			const V Hip{Side*2.3*Stride,Side*10+Sway,Hips-Side*ShoulderRoll};
-			const double FootX = Motion*Step + (1-Motion)*Side*4-Side*Set*12;
-			const V Ankle{FootX,Side*(12+3*Set),10+Lift+Slope*FootX};
+			const double FootX = Motion*Step*Line.Forward + (1-Motion)*Side*4-Side*Set*12+Side*Line.Air*10;
+			// Carry the trailing foot behind the planted one during lateral passes.
+			const double Across = Motion*Step*Line.Right*.61;
+			const double Lateral = Motion*std::abs(Line.Right);
+			const V Ankle{FootX+Side*12*Lateral,Side*(12+3*Set+6*Lateral)+Across,10+Lift+Slope*FootX+Line.Air*(12+Side*6)};
 			const V Knee = Joint(Hip,Ankle,{1,Side*.1,0},40,39);
+			if (Rig)
+			{
+				auto& LimbPose = Rig->LegsAndArms[Side > 0];
+				LimbPose.Hip = Hip;
+				LimbPose.Knee = Knee;
+				LimbPose.Ankle = Ankle;
+				LimbPose.FootPitch = Degrees*std::atan(Slope)-Lift*.85-Line.Air*16;
+				if (Gear) Add(Part{Ball,Steel,Knee+V{5,0,0},{13,16,18}});
+				continue;
+			}
 			Link(Shadow,Hip,Knee,17);
 			Link(Boot,Knee,Ankle,14);
 			Link(Leather,Knee,(Knee*.78 + Ankle*.22),16.5);
@@ -111,7 +168,7 @@ namespace HollowPose
 			const Shape Body = Enemy == 3 ? KitMail : Enemy ? KitRags : Gear >= 2 ? KitCuirass :
 				Archer ? KitJack : KitCoat;
 			Add(Part{Body,Tunic,{Lean*.65,Sway,Chest-6},{43.,(Enemy==3 ? 65. : Archer ? 48. : 53.)+Slot%3,76.},
-				ShoulderRoll,-Lean*.65,Frame.Twist*9});
+				ShoulderRoll,-Lean*.65,Twist});
 		}
 		else
 		{
@@ -170,6 +227,12 @@ namespace HollowPose
 		const double Look = (1-Set)*std::sin(Seconds*.95 + Slot) * (Task == Duty::Watch ? 52. : 11.);
 		const double Nod = 8*Bow + 4*Hunch + (Task == Duty::Read ? Gesture*4 : 0.);
 		const V Head{Lean+3+Nod,Sway,Chest+42-Nod*.73};
+		if (Rig)
+		{
+			Rig->Head = Head;
+			Rig->Yaw = Look+Aim*8.;
+			Rig->Pitch = -Nod+LiftAim*8.;
+		}
 		auto Local = [&](double X,double Y,double Z)
 		{
 			return Head + V{X*std::cos(Look/Degrees)-Y*std::sin(Look/Degrees),
@@ -182,13 +245,13 @@ namespace HollowPose
 				Archer ? KitHood : Crest ? KitCrest : KitHelm;
 			const double Rise = Enemy == 2 ? 10 : Enemy ? 6 : !Archer && Crest ? 4 : 0;
 			Add(Part{Faceplate,Iron,Local(Enemy ? 4 : 0,0,Rise-2),
-				{36.,Enemy == 3 ? 57. : Enemy == 2 ? 46. : 34.+Slot%3,39.+Rise*2},0,-Nod,Look});
+				{36.,Enemy == 3 ? 57. : Enemy == 2 ? 46. : 34.+Slot%3,39.+Rise*2},0,-Nod+LiftAim*8.,Look+Aim*8.});
 		}
 		else
 		{
 			Add(Part{Ball,Archer ? Green : Iron,Head,{34,35,39}});
-			Add(Part{Ball,Face,Local(10,0,-2),{22,25,26},0,-Nod,Look});
-			Add(Part{Ball,Slot%2 ? Boot : Leather,Local(10,0,-10),{22,24,14},0,-Nod,Look});
+			Add(Part{Ball,Face,Local(10,0,-2),{22,25,26},0,-Nod+LiftAim*8.,Look+Aim*8.});
+			Add(Part{Ball,Slot%2 ? Boot : Leather,Local(10,0,-10),{22,24,14},0,-Nod+LiftAim*8.,Look+Aim*8.});
 			if (Archer)
 			{
 				Add(Part{Ball,Green,Local(-7,0,9),{36,38,34},0,0,Look});
@@ -237,8 +300,8 @@ namespace HollowPose
 		}
 		for (double Side : {-1.,1.})
 		{
-			const V Shoulder{Lean-Side*(3.5*Stride+Frame.Twist*8-Drive*6),Sway+Side*23,Chest+13+Side*ShoulderRoll};
-			V Wrist{9+Lean-21*Side*Stride,Sway+Side*29,Chest-37+Motion*5+3.5*Stride*Stride};
+			const V Shoulder{Lean-Side*(3.5*Stride*Line.Forward+Coil*8-Drive*6+Aim*3),Sway+Side*23,Chest+13+Side*ShoulderRoll};
+			V Wrist{9+Lean-21*Side*Stride*Line.Forward,Sway+Side*29-6*Side*Stride*Line.Right,Chest-37+Motion*5+3.5*Stride*Stride+Line.Run*15};
 			V Goal = Wrist;
 			switch (Task)
 			{
@@ -268,12 +331,13 @@ namespace HollowPose
 				const double Raise = HollowExchange::Ease(AttackAge/HollowCombat::Release)*
 					(1.-HollowExchange::Ease((AttackAge-.33)/.35));
 				const double Loose = HollowExchange::Ease((AttackAge-HollowCombat::Release)/.085);
-				const V Aim = Enemy ? V{48+7*Loose,Side*16,Chest+15+Side*6} :
-					Side < 0 ? V{53,-12,Chest+18} : V{15-13*Loose,8+9*Loose,Chest+23};
-				Wrist = Wrist*(1-Raise) + Aim*Raise;
+				const V ShotAim = Enemy ? V{48+7*Loose,Side*16,Chest+15+Side*6} :
+					Side < 0 ? V{53,-12,Chest+18} : V{21-7*Loose,11+9*Loose,Chest+23};
+				const V Sight{0,Line.Side*7.,Line.High*(Side < 0 || Enemy ? 14. : 3.)};
+				Wrist = Wrist*(1-Raise) + (ShotAim+Sight)*Raise;
 				if (!Enemy && Side < 0 && Raise > .025)
 				{
-					const V DrawPoint{15-13*Loose,8+9*Loose,Chest+23};
+					const V DrawPoint{21-7*Loose,11+9*Loose+Line.Side*7.,Chest+23+Line.High*3.};
 					const V String = Wrist+(DrawPoint-Wrist)*(Raise*(1-Loose))+V{-9*Loose,0,0};
 					for (double Half : {-1.,1.})
 					{
@@ -294,17 +358,23 @@ namespace HollowPose
 			// hand high during the cut and transfer weight across the lead leg.
 			if (Set > 0.)
 			{
-				const V Attack{25+42*Drive-7*Frame.Recoil, 21+17*Frame.Twist-16*Drive,
-					Chest+12+13*Frame.Twist+6*Drive+Wind*(8+7*Weight)};
-				const V High{39-9*Frame.Recoil,25,Chest+31};
-				const V Support{35+7*Cover,-21+10*Cover,Chest+5+9*Cover};
+				const V Attack{25+(42-14*Line.Close)*Drive-7*Frame.Recoil,
+					21+20*Sweep-16*Drive+Aim*10,
+					Chest+12+Sweep*(11+6*Line.High)+6*Drive+Wind*(7+4*Weight)+Line.High*14};
+				const V High{39-9*Frame.Recoil,25+Aim*9,Chest+31+LiftAim*10};
+				const V Support{35+7*Cover,-21+10*Cover+Aim*10,Chest+5+9*Cover+LiftAim*15};
 				const V Target = Side > 0 ? Attack*(1-Cover)+High*Cover : Support;
 				Wrist = Wrist*(1-Set)+Target*Set;
 				if (Side > 0)
 				{
-					const V Blade{.32+1.25*Drive, .91*Frame.Twist-.15-1.06*Cover,
-						.94-.87*Drive-1.49*Cover+.28*Frame.Recoil};
-					const V Axis = Blade*(1./Blade.Length());
+					const V Blade{.32+.52*Cover+1.25*Drive, .91*Sweep-.15-1.06*Cover+.29*Aim,
+						.94-.87*Drive-1.49*Cover+.28*Frame.Recoil+.5*LiftAim+.35*Sweep*Line.High};
+					const V Axis = Blade*(1./std::max(.001,Blade.Length()));
+					if (Rig)
+					{
+						const V Held = RestGrip*(1.-Set)+Axis*Set;
+						Rig->Blade = Held*(1./std::max(.001,Held.Length()));
+					}
 					const V Cross{0,Axis.Z,-Axis.Y};
 					const V Guard = Wrist+Axis*9;
 					const V Tip = Guard+Axis*(Set*(Enemy==3 ? 66. : 78.));
@@ -326,8 +396,18 @@ namespace HollowPose
 					Add(Part{Ball,Gilt,Wrist+V{9,0,0},V{12,12,12}*Set});
 				}
 			}
-			const V Elbow = Joint(Shoulder,Wrist,{-1,Side*.74,-.5},30,29);
-			Link(Tunic,Shoulder,Elbow,14);
+			// Rotate the bend plane with the reach. A fixed elbow hint can
+			// become parallel to a cross-body swing and flip the elbow.
+			const V ReachAxis = Wrist-Shoulder;
+			const V Elbow = Joint(Shoulder,Wrist,{std::min(0.,ReachAxis.Z),Side*21.,-std::max(12.,ReachAxis.X)},30,29);
+			if (Rig)
+			{
+				auto& Arm = Rig->LegsAndArms[Side > 0];
+				Arm.Shoulder = Shoulder;
+				Arm.Elbow = Elbow;
+				Arm.Wrist = Wrist;
+			}
+			else Link(Tunic,Shoulder,Elbow,14);
 			Link(Leather,Elbow,Wrist,13,Detailed ? (Gear ? KitVambrace : KitWrap) : Round);
 			Link(Gear ? Gilt : Boot,Elbow,Elbow*.78+Wrist*.22,14);
 			if (Detailed)
@@ -336,8 +416,11 @@ namespace HollowPose
 					Add(Part{Gear || (!Archer && Side < 0) ? KitSpaulder : KitMantle,Steel,Shoulder,{Span,Span,Span},-Side*18,ShoulderRoll});
 				}
 				else Add(Part{Ball,Archer ? Leather : Steel,Shoulder,{23,21,24}});
-			Add(Part{Ball,Tunic,Elbow,{15,15,15}});
-			Add(Part{Ball,Boot,Wrist,{13,13,15}});
+			if (!Rig)
+			{
+				Add(Part{Ball,Tunic,Elbow,{15,15,15}});
+				Add(Part{Ball,Boot,Wrist,{13,13,15}});
+			}
 			if (Side > 0 && Task == Duty::Drink)
 				Add(Part{Round,Leather,Wrist+V{0,-6,3},{11,11,16}});
 			if (Side > 0 && Task == Duty::Eat)

@@ -1,4 +1,5 @@
 #include "Blackthorn/BlackthornSurvey.h"
+#include "BastionfallCharacter.h"
 #include "Blackthorn/VillageExchange.h"
 #include "Blackthorn/EndlessRules.h"
 #include "Blackthorn/VillageGuard.h"
@@ -69,6 +70,11 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		auto* PC = It->Get();
 		auto* Book = PC ? PC->FindComponentByClass<UVillageLedger>() : nullptr;
 		if (!Book || !PC->GetPawn()) continue;
+		if (Book->Duel.Guard)
+		{
+			if (auto* Leader = Cast<ABastionfallCharacter>(PC->GetPawn()))
+				Leader->ShowGuard(true,PC->GetControlRotation().Yaw);
+		}
 		for (int32 I=0; I<Book->Roster.Defenders.Num(); ++I)
 		{
 			auto& Member = Book->Roster.Defenders[I];
@@ -94,6 +100,9 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 	};
 	auto PoseUnit = [Now](AVillageGuard* Unit, FVector Target, Action Act, double Recovery)
 	{
+		const FVector Approach = Target-Unit->GetActorLocation();
+		Unit->StrikeLine = Line(FVector::DotProduct(Approach.GetSafeNormal2D(),Unit->GetActorRightVector()),
+			Approach.GetSafeNormal().Z,Approach.Size());
 		Unit->Impact = Target;
 		Unit->FocusTarget = Act == Shot || Act == Cut || Act == ReturnCut ? Unit->Intended.Get() : nullptr;
 		Unit->SetActorRotation(FRotator(0,(Target-Unit->GetActorLocation()).Rotation().Yaw,0));
@@ -112,7 +121,9 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		Unit->Intended = Intended;
 		Unit->ContactAt = Now + (Fire ? HollowCombat::Arrival : Contact);
 		const double Period = Unit->EnemyKind ? (Fire ? 1.8 : 1.35) : (Fire ? 1.12 : .98);
-		PoseUnit(Unit,Aim,Fire ? Shot : (Unit->Swing%2 ? ReturnCut : Cut),Period);
+		const double Side = FVector::DotProduct((Aim-Unit->GetActorLocation()).GetSafeNormal2D(),Unit->GetActorRightVector());
+		const bool bReturn = FMath::Abs(Side) > .24 ? Side < 0 : Unit->Swing%2 != 0;
+		PoseUnit(Unit,Aim,Fire ? Shot : (bReturn ? ReturnCut : Cut),Period);
 		if (!Rival || Fire || Rival->ContactAt || Rival->HoldUntil > Now || Rival->DefenceAt > Now) return;
 		const FVector Incoming = (Unit->GetActorLocation()-Aim).GetSafeNormal2D();
 		const double Facing = FVector::DotProduct(Incoming,Rival->GetActorForwardVector());
@@ -183,7 +194,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			if (!Duel.Busy(Now) && Duel.Buffered)
 			{
 				Duel.Buffered = false;
-				if (Duel.Press(Now)) Ally.Ledger->ClientMelee(Duel.Beat);
+				if (Duel.Press(Now)) Ally.Ledger->AnnounceStrike();
 			}
 			if (!Duel.Contact(Now)) continue;
 		}
@@ -222,7 +233,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			Victim->Life -= Member.Power() * Move.Power;
 			ContactFX(Ally.Body,Victim->GetActorLocation(),Duel.Beat == 3 ? EHit::Heavy :
 				Victim->GearTier ? EHit::Armour : EHit::Cut,Victim);
-			Ally.Ledger->ClientMelee(4);
+			Ally.Ledger->ClientMelee(4,0);
 			if (Duel.Beat == 3)
 			{
 				Victim->ContactAt = 0.;
@@ -295,7 +306,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 					ContactFX(Mob,Target->Body->GetActorLocation(),Defence == 2 ? EHit::Parry :
 						Defence ? EHit::Block : Mob->Exchange == Shot ? EHit::Hex :
 						Mob->EnemyKind == 3 ? EHit::Heavy : Member.Gear ? EHit::Armour : EHit::Cut,nullptr);
-					Target->Ledger->ClientMelee(Defence ? 4 + Defence : 7);
+					Target->Ledger->ClientMelee(Defence ? 4 + Defence : 7,0);
 					if (Defence == 2)
 					{
 						Mob->Exchange = Mob->Exchange == ReturnCut ? DeflectedReturn : Deflected;
@@ -318,6 +329,8 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 					if (!Target->Guard)
 					{
 						Target->Ledger->Duel = {};
+						if (auto* Leader = Cast<ABastionfallCharacter>(Target->Body))
+							Leader->ShowGuard(false,0.);
 						Target->Ledger->RecoverAt = Now + 7.;
 					}
 				}

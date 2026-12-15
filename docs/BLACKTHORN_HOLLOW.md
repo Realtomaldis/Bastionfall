@@ -2,7 +2,7 @@
 
 [Project setup](../README.md) · [Milestone](MILESTONES.md#m1-blackthorn-hollow) · [Visual review](ART_DIRECTION.md#review-the-work-in-motion)
 
-The walk starts on the north road facing the Bastion. Look for a tall central spire between two gate towers, a lamp beside a timber cottage on the right and a clearing on the left. This pass tests scale, sightlines, camera movement and light in the rain. The game still uses the template character. Siege rules, placing structures and Binding belong to M2.
+The walk starts on the north road facing the Bastion. Look for a tall central spire between two gate towers, a lamp beside a timber cottage on the right and a clearing on the left. This pass tests scale, sightlines, camera movement and light in the rain. The Motion level adds skinned characters and an Endless encounter. Placement and Binding remain future work.
 
 ## Endless
 
@@ -37,7 +37,7 @@ From the north road, the cottage on the right has a thick straw roof with a roll
 
 Plaster, cloth and water have clean colours. Boards, tiles and straw bundles vary slightly from piece to piece. Grass has broad patches, soil has smaller patches and masonry has faint grain. Rain leaves straw mostly matte while slate and wheel tracks catch more light.
 
-The launcher defaults to `Content/BlackthornHollow_Harness`. If you have a previous version, close the editor, check that you are on `m1/blackthorn-hollow`, run `git pull --ff-only` and continue at step 2. The maps share the same tab name. Check the Content Browser folder. Wilds includes the Living level’s shop doors, materials and clock. Opening the older saved level will show its original scenery. Earlier levels keep their original entrances. For fixed lighting comparisons, turn off **Living Village** on **Blackthorn Survey** and use **Dusk Lighting** before playing.
+The launcher defaults to `Content/BlackthornHollow_Motion`. If you have a previous version, close the editor, check that you are on `m1/blackthorn-hollow`, run `git pull --ff-only` and continue at step 2. The maps share the same tab name. Check the Content Browser folder. Wilds includes the Living level’s shop doors, materials and clock. Opening the older saved level will show its original scenery. Earlier levels keep their original entrances. For fixed lighting comparisons, turn off **Living Village** on **Blackthorn Survey** and use **Dusk Lighting** before playing.
 
 ## Open the level
 
@@ -66,9 +66,9 @@ The launcher defaults to `Content/BlackthornHollow_Harness`. If you have a previ
 
 ### Repeat or recover
 
-- The launcher reuses an existing level. The normal project startup map remains Third Person. Open the saved map again through the launcher or the Content Browser under `Content/BlackthornHollow_Harness`. For an existing earlier version, append `-Folder BlackthornHollow_Wilds`, `-Folder BlackthornHollow_Living`, `-Folder BlackthornHollow_Patrol`, `-Folder BlackthornHollow_Trades`, `-Folder BlackthornHollow_Thatch`, `-Folder BlackthornHollow_Dusk` or `-Folder BlackthornHollow`. An unused folder always generates the latest version.
-- The generator leaves occupied folders untouched. To test a revised generator or recover from a partial run, append `-Folder BlackthornHollow_Harness2` to the launcher command. Use an unused suffix. Keep existing work until the new version is reviewed.
-- If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow_Harness.pending` means the first run did not confirm success. A partially written map may exist.
+- The launcher reuses an existing level. The normal project startup map remains Third Person. Open the saved map again through the launcher or the Content Browser under `Content/BlackthornHollow_Motion`. For an existing earlier version, append `-Folder BlackthornHollow_Harness`, `-Folder BlackthornHollow_Wilds`, `-Folder BlackthornHollow_Living`, `-Folder BlackthornHollow_Patrol`, `-Folder BlackthornHollow_Trades`, `-Folder BlackthornHollow_Thatch`, `-Folder BlackthornHollow_Dusk` or `-Folder BlackthornHollow`. An unused folder always generates the latest version.
+- The generator leaves occupied folders untouched. To test a revised generator or recover from a partial run, append `-Folder BlackthornHollow_Motion2` to the launcher command. Use an unused suffix. Keep existing work until the new version is reviewed.
+- If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow_Motion.pending` means the first run did not confirm success. A partially written map may exist.
 - The generated map and materials are local Unreal assets. Review them in the editor before adding them to Git. Keep the chosen map and its Materials folder together under Git LFS. Leave alternate drafts, logs and build output out of the commit.
 
 ## Start screen and HUD
@@ -167,22 +167,30 @@ The markers are non-colliding scale references. Review keys and transition time 
 
 The [articulated figures and poses](../Source/Bastionfall/Blackthorn/VillagePose.h), layout, structures, foliage arrangements, material graphs and colour palette were authored for Bastionfall. The 16 [environment shapes](../Tools/Blackthorn/wild_meshes.py) are original procedural geometry with vertex tints. The [editor mesh builder](../Source/Bastionfall/Blackthorn/BlackthornShapes.cpp) saves one reusable static mesh per shape. [Shape and route checks](../Tools/Blackthorn/test_wilds.py) validate the geometry before editor testing. The four primitive meshes reference Unreal Engine's built-in BasicShapes. Movement and the pawn come from the project's existing Epic Third Person template. Use those references under the project's Unreal Engine licence. No externally sourced art or additional attribution was introduced.
 
+## Skeletal animation
+
+The Motion level imports three original, weighted [FBX meshes](../Art/Blackthorn) with the same 17-bone hierarchy. The [Blender source](../Tools/Blackthorn/build_rig.py) uses only geometry authored for Bastionfall. No third-party animation or extra attribution is required. Blender is only needed to rebuild the FBX files. Run `blender -b --factory-startup -P Tools/Blackthorn/build_rig.py` from the repository root to export and reimport them and check forearm deformation.
+
+The [runtime](../Source/Bastionfall/Blackthorn/BlackthornSkin.cpp) poses the existing pawn and troop actors using joint targets in centimetres. The player has camera arms in Endless and a crested leader in command view and on other clients. The leader model has a fixed outfit. First-person gear and troop armour still reflect upgrades. Nearby troops share a skinned base under role-specific rigid equipment. Distant troops, enemy fade transitions, deaths and older levels retain the instanced figures. Check the changeover at 48 metres.
+
+The host sends attack timing and direction. Each viewer solves the joints locally. Aim up or down and strafe before starting a cut. A moving target can leave the original swing path. Host checks still decide hits. See the [combat checklist](ENDLESS_COMBAT.md#windows-checklist) for both cameras and multiplayer.
+
 ## Character equipment review
 
-The Harness map bakes 18 original modular meshes from [harness.py](../Tools/Blackthorn/harness.py) using the project’s editor mesh builder. No third-party assets were imported. The generator and [pose code](../Source/Bastionfall/Blackthorn/VillagePose.h) share an ordered list of slots after the original four primitives. Older saved maps keep the earlier figures. The detailed figures use rigid parts with procedural joints within 48 metres. Beyond that distance the earlier poses reduce geometry and can cause a visible transition.
+The Motion and Harness maps bake 18 original modular meshes from [harness.py](../Tools/Blackthorn/harness.py) using the project’s editor mesh builder. No third-party assets were imported. The generator and [pose code](../Source/Bastionfall/Blackthorn/VillagePose.h) share an ordered list of slots after the original four primitives. Older saved maps keep the earlier figures. The Harness level uses the earlier rigid figures.
 
-The Footman sets the benchmark. Look for a slotted visor, narrow brass brow band, layered shoulder plates and a red coat. Upgrades introduce steel forearm plates, a crested helm and a shaped breastplate. The Archer keeps a forest hood. The Waxbound wear scarred funeral masks. The Wisp has tall swept horns and the Warden has broken horns and broad layered shoulders. First-person equipment follows the leader’s stored tiers. The command-view player body still uses the template rig.
+The Footman sets the benchmark. Look for a slotted visor, narrow brass brow band, layered shoulder plates and a red coat. Upgrades introduce steel forearm plates, a crested helm and a shaped breastplate. The Archer keeps a forest hood. The Waxbound wear scarred funeral masks. The Wisp has tall swept horns and the Warden has broken horns and broad layered shoulders. First-person equipment follows the leader’s stored tiers.
 
 ### Windows acceptance pass
 
-1. Open the Harness map via the launcher. In Play, recruit both classes. Follow them during a salute, patrol and idle from street height and command view. Cross the 48 metre boundary and check silhouette changes.
+1. Open the Motion map via the launcher. In Play, recruit both classes. Follow them during a salute, patrol and idle from street height and command view. Cross the 48 metre boundary and check silhouette changes.
 2. Compare each affordable forge tier on the leader and recruits. Inspect both sides of the shield, check the grip through the full combat sequence and verify the old meshes disappear. Attempt an unaffordable upgrade. Gold, stats and equipment should stay unchanged.
 3. Press T to toggle rain and Y to advance time. Watch highlights on the guards change gradually. Check that cloth remains duller than metal. Test a wave and verify each death counts once, stops blocking movement immediately and fades within 1.35 seconds. Check the last enemy as the wave changes.
 4. Repeat on a listen host and guest, including a late join, denied purchase and disconnect. Verify matching equipment and remaining enemy totals. Compare frame time, instance counts and draw calls during a quiet patrol and a crowded wave using the same camera path and graphics preset. Test packaging separately.
 
 ### Production art still needed
 
-The first asset to commission is a full-body Footman and matching first-person arms. Author anatomical deformation loops, fitted mail, a separate quilted skirt and leather straps. Bake normal, occlusion and roughness maps from sculpted source onto UV-mapped game meshes. Validate shoulder deformation in a high guard before sharing the skeleton with the Archer and player. Author cloth constraints, terrain-aware foot placement, hand sockets and animation blueprints. Build silhouette-preserving LOD meshes and measure their cost before increasing crowd density. Mud, dust, contact effects, additional dodges and individual facial variation remain open.
+Refine the shared body with role-specific deformation loops, fitted mail, a separate quilted skirt and leather straps. Bake normal, occlusion and roughness maps from sculpted source onto UV-mapped game meshes. Validate shoulder deformation in a high guard across all roles. Author cloth constraints, terrain-aware foot placement, hand sockets and animation blueprints. Build silhouette-preserving LOD meshes and measure their cost before increasing crowd density. Mud, dust, contact effects, additional dodges and individual facial variation remain open.
 
 The following are design proposals only. They need roster definitions and bespoke assets before implementation.
 
