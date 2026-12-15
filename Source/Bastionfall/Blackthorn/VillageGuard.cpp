@@ -10,6 +10,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/GameStateBase.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInterface.h"
@@ -78,6 +79,8 @@ void AVillageGuard::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	DOREPLIFETIME(AVillageGuard, Life);
 	DOREPLIFETIME(AVillageGuard, EnemyKind);
 	DOREPLIFETIME(AVillageGuard, bDown);
+	DOREPLIFETIME(AVillageGuard, Exchange);
+	DOREPLIFETIME(AVillageGuard, ExchangeStart);
 	DOREPLIFETIME(AVillageGuard, Swing);
 	DOREPLIFETIME(AVillageGuard, Impact);
 	DOREPLIFETIME(AVillageGuard, RosterSlot);
@@ -347,7 +350,7 @@ void AVillageGuard::Tick(float DeltaSeconds)
 		}
 		if (!Survey.IsValid()) return;
 	}
-	if (HasAuthority() && !EnemyKind && !bDown && GetWorld()->GetTimeSeconds() >= AttackAt - .22)
+	if (HasAuthority() && !EnemyKind && !bDown && GetWorld()->GetTimeSeconds() >= FMath::Max(HoldUntil,AttackAt - .22))
 	{
 		Patrol(DeltaSeconds);
 	}
@@ -358,7 +361,8 @@ void AVillageGuard::Tick(float DeltaSeconds)
 		if (UntilPose <= 0.)
 		{
 			const double Metres = std::sqrt(FVector::DistSquared(Survey->ViewLocation(), GetActorLocation())) * .01;
-			const double Interval = 1. / HollowCycle::PoseRate(Metres);
+			const bool bDuel = SeenSwing != Swing || AttackAge < 1.14f;
+			const double Interval = bDuel && Metres < 28 ? 1./60. : 1. / HollowCycle::PoseRate(Metres);
 			Animate(static_cast<float>(PoseAge));
 			PoseAge = 0.;
 			UntilPose = std::max(0., UntilPose + Interval);
@@ -373,6 +377,7 @@ void AVillageGuard::Animate(float DeltaSeconds)
 	const double Floor = EnemyKind ? Here.Z - HollowPatrol::CentreHeight : FMath::Max(0.f, Survey->GetStreets().HeightAt(HollowPatrol::XY(Here)));
 	if (bFirstPose)
 	{
+		DisplayYaw = GetActorRotation().Yaw;
 		LastPosition = Here;
 		Ground = Floor;
 		bPalette = Survey->UniformMaterial && Survey->UniformColours.Num() == HollowPose::MaterialCount;
@@ -391,7 +396,7 @@ void AVillageGuard::Animate(float DeltaSeconds)
 		if (UI && !UI->ShowingTitle())
 		{
 			if (bWasDown != bDown) UI->TroopCue(bDown ? TEXT("Down") : TEXT("Rally"), Here);
-			else if (SeenSwing != Swing) UI->TroopCue(bArcher ? TEXT("Loose") : TEXT("Strike"), Here);
+			else if (SeenSwing != Swing && Exchange == HollowExchange::Shot) UI->TroopCue(TEXT("Loose"), Here);
 			else if (Pose == Duty::Muster && StepNumber == 0)
 			{
 				UI->TroopCue(TEXT("Salute"), Here);
@@ -407,8 +412,25 @@ void AVillageGuard::Animate(float DeltaSeconds)
 	}
 	Phase = std::fmod(Phase + Travel / 120., 1.);
 	Ground = FMath::FInterpTo(Ground, Floor, DeltaSeconds, 18.);
-	if (SeenSwing != Swing) { SeenSwing = Swing; AttackAge = 0.f; }
-	AttackAge += DeltaSeconds;
+	const auto* State = GetWorld()->GetGameState();
+	const double Clock = State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
+	if (SeenSwing != Swing) { SeenSwing = Swing; bClashPlayed = false; }
+	AttackAge = float(FMath::Max(0.,Clock - ExchangeStart));
+	const auto Act = bDown ? HollowExchange::Rest : HollowExchange::Action(Exchange);
+	if (!bClashPlayed && AttackAge >= HollowExchange::Contact && AttackAge < .56f &&
+		(Act == HollowExchange::Block || Act == HollowExchange::Counter || Act == HollowExchange::Cut ||
+		 Act == HollowExchange::ReturnCut))
+	{
+		bClashPlayed = true;
+		auto* PC = GetWorld()->GetFirstPlayerController();
+		auto* UI = PC ? Cast<AVillageHUD>(PC->GetHUD()) : nullptr;
+		if (UI && !UI->ShowingTitle())
+			UI->TroopCue(Act == HollowExchange::Block ? TEXT("Salute") :
+				Act == HollowExchange::Counter ? TEXT("Forge") : TEXT("Strike"),Here);
+	}
+	const double Yaw = GetActorRotation().Yaw;
+	DisplayYaw += FMath::FindDeltaAngleDegrees(DisplayYaw,Yaw)*(1. - FMath::Exp(-19. * DeltaSeconds));
+	const FQuat Turn(FVector::UpVector,FMath::DegreesToRadians(DisplayYaw-Yaw));
 	const bool bRefreshHit = Flash > 0 || Life < SeenLife;
 	Flash = Life < SeenLife ? .18f : FMath::Max(0.f, Flash - DeltaSeconds);
 	SeenLife = Life;
@@ -433,13 +455,13 @@ void AVillageGuard::Animate(float DeltaSeconds)
 		const FBox Bounds = Survey->TroopShapes[Part.Form]->GetBoundingBox();
 		const double Size = EnemyKind == 3 ? 1.32 : EnemyKind == 2 ? .91 : 1.;
 		const FVector Scale = Size * FVector(Part.Size.X, Part.Size.Y, Part.Size.Z) / Bounds.GetSize();
-		const FQuat Rotation = FRotator(Part.Pitch, Part.Yaw, Part.Roll).Quaternion();
+		const FQuat Rotation = Turn * FRotator(Part.Pitch, Part.Yaw, Part.Roll).Quaternion();
 		const FVector Centre((Part.Centre.X - Flinch*FMath::Clamp((Part.Centre.Z-70.)/90.,0.,1.)) * Size, Part.Centre.Y * Size, Part.Centre.Z * Size + Ground - HollowPatrol::CentreHeight);
-		Poses[Id].Emplace(Rotation, Centre - Rotation.RotateVector(Bounds.GetCenter() * Scale), Scale);
+		Poses[Id].Emplace(Rotation, Turn.RotateVector(Centre) - Rotation.RotateVector(Bounds.GetCenter() * Scale), Scale);
 	};
 	HollowPose::Draw(Emit, bArcher, RosterSlot, Pose, GetWorld()->GetTimeSeconds(), Phase, Motion,
-		Gesture, bArmoured, bLocket, EnemyKind, AttackAge);
-	if (bArcher && AttackAge < .46f)
+		Gesture, bArmoured, bLocket, EnemyKind, AttackAge, Act);
+	if (Act == HollowExchange::Shot && AttackAge < .46f)
 	{
 		const double T = AttackAge / .46;
 		const FVector End = GetActorTransform().InverseTransformPosition(Impact);

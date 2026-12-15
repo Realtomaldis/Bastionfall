@@ -1,4 +1,5 @@
 #include "Blackthorn/BlackthornSurvey.h"
+#include "Blackthorn/VillageExchange.h"
 #include "Blackthorn/EndlessRules.h"
 #include "Blackthorn/VillageGuard.h"
 #include "Blackthorn/VillageLedger.h"
@@ -83,18 +84,65 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		Query.AddIgnoredActor(B);
 		return !GetWorld()->LineTraceTestByChannel(A->GetActorLocation(), B->GetActorLocation(), ECC_Visibility, Query);
 	};
-	auto Strike = [Now](AVillageGuard* Unit, FVector Target, double Period)
+	using namespace HollowExchange;
+	auto PoseUnit = [Now](AVillageGuard* Unit, FVector Target, Action Act, double Recovery)
 	{
 		Unit->Impact = Target;
 		Unit->SetActorRotation(FRotator(0,(Target-Unit->GetActorLocation()).Rotation().Yaw,0));
-		Unit->Activity = uint8(HollowPose::Duty::Watch);
-		Unit->AttackAt = Now + Period;
+		Unit->Activity = uint8(HollowPose::Duty::Wait);
+		Unit->AttackAt = Now + Recovery;
+		Unit->HoldUntil = Now + .76;
+		Unit->ExchangeStart = Now;
+		Unit->Exchange = Act;
 		++Unit->Swing;
+		Unit->ForceNetUpdate();
+	};
+	auto Begin = [&](AVillageGuard* Unit, AActor* Intended, FVector Aim, AVillageGuard* Rival)
+	{
+		const bool Fire = Unit->bArcher && (!Rival || FVector::Dist(Unit->GetActorLocation(),Aim)>Reach);
+		Unit->Intended = Intended;
+		Unit->ContactAt = Now + (Fire ? .46 : Contact);
+		const double Period = Unit->EnemyKind ? (Fire ? 1.8 : 1.35) : (Fire ? 1.12 : .98);
+		PoseUnit(Unit,Aim,Fire ? Shot : (Unit->Swing%2 ? ReturnCut : Cut),Period);
+		if (!Rival || Fire || Rival->ContactAt || Rival->HoldUntil > Now || Rival->DefenceAt > Now) return;
+		const FVector Incoming = (Unit->GetActorLocation()-Aim).GetSafeNormal2D();
+		const double Facing = FVector::DotProduct(Incoming,Rival->GetActorForwardVector());
+		const Action Reaction = Response(FMath::RandHelper(100),Rival->EnemyKind==3,Rival->bArcher,Facing);
+		if (Reaction == Rest) return;
+		Rival->ChallengedBy = Unit;
+		Rival->DefenceAt = Now + 1.55;
+		PoseUnit(Rival,Unit->GetActorLocation(),Reaction,.81);
+	};
+	auto Resolve = [Now](AVillageGuard* Unit, AVillageGuard* Rival, int32 Base)
+	{
+		const Action Act = Action(Unit->Exchange);
+		if (!Rival || Act == Shot || Act == Counter || Rival->ChallengedBy.Get() != Unit ||
+			Rival->ExchangeStart != Unit->ExchangeStart) return Damage(Base,Act,Rest);
+		Rival->ChallengedBy.Reset();
+		const Action Defence = Action(Rival->Exchange);
+		if (Defence == Parry)
+		{
+			// Continue the same timeline. The return stroke cannot trigger another parry.
+			Unit->Exchange = Act == ReturnCut ? DeflectedReturn : Deflected;
+			Unit->AttackAt = Now + 1.2;
+			Unit->HoldUntil = Now + .8;
+			Rival->Exchange = Counter;
+			Rival->ContactAt = Rival->ExchangeStart + Reply;
+			Rival->Intended = Unit;
+			Rival->HoldUntil = Rival->ExchangeStart + 1.14;
+			Rival->AttackAt = Now + 1.03;
+			Unit->ForceNetUpdate();
+			Rival->ForceNetUpdate();
+		}
+		return Damage(Base,Act,Defence);
 	};
 	auto SetDown = [](Fighter& Ally, bool bOut)
 	{
 		if (Ally.Guard)
 		{
+			Ally.Guard->ContactAt = 0.;
+			Ally.Guard->ChallengedBy.Reset();
+			Ally.Guard->Exchange = Rest;
 			Ally.Guard->bDown = bOut;
 			Ally.Guard->SetActorEnableCollision(!bOut);
 		}
@@ -125,25 +173,32 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			}
 			if (!Duel.Contact(Now)) continue;
 		}
-		else if (Ally.Guard->AttackAt > Now) continue;
+		else if (Ally.Guard->ContactAt ? Now < Ally.Guard->ContactAt : Now < Ally.Guard->AttackAt) continue;
+		const bool Landing = Ally.Guard && Ally.Guard->ContactAt > 0.;
+		if (Landing) Ally.Guard->ContactAt = 0.;
 		const auto Move = HollowMelee::Spec(Duel.Beat);
 		const FVector Facing = CastChecked<APlayerController>(Ally.Ledger->GetOwner())->GetControlRotation().Vector().GetSafeNormal2D();
-		double Best = !Ally.Guard ? Move.Reach : Member.ClassId ? 1250 : 225;
+		double Best = !Ally.Guard ? Move.Reach : Member.ClassId && (!Landing || Ally.Guard->Exchange == Shot) ? 1250 : Reach+1;
 		AVillageGuard* Victim = nullptr;
 		for (auto& Entry : Raiders)
 		{
 			auto* Mob = Entry.Get();
 			if (!Mob || Mob->Life <= 0 || Mob->DistanceLeft > 7070) continue;
+			if (Landing && Ally.Guard->Intended.Get()!=Mob) continue;
 			const double D = FVector::Dist(Ally.Body->GetActorLocation(), Mob->GetActorLocation());
 			if (!Ally.Guard && FVector::DotProduct(Facing,
 				(Mob->GetActorLocation()-Ally.Body->GetActorLocation()).GetSafeNormal2D()) < Move.Cosine) continue;
 			if (D < Best && Visible(Ally.Body,Mob)) { Best = D; Victim = Mob; }
 		}
 		if (!Victim) continue;
-		Victim->Life -= Member.Power() * (Ally.Guard ? 1 : Move.Power);
-		if (Ally.Guard) Strike(Ally.Guard, Victim->GetActorLocation(), .92);
+		if (Ally.Guard)
+		{
+			if (Landing) Victim->Life -= Resolve(Ally.Guard,Victim,Member.Power());
+			else Begin(Ally.Guard,Victim,Victim->GetActorLocation(),Victim);
+		}
 		else
 		{
+			Victim->Life -= Member.Power() * Move.Power;
 			Ally.Ledger->ClientMelee(4);
 			if (Duel.Beat == 3)
 			{
@@ -167,7 +222,8 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		const FVector Direction = Roads[Mob->Lane];
 		const double Wall = Mob->Lane == 0 ? 280. : 780.;
 		Fighter* Target = nullptr;
-		double Best = Stats.Reach;
+		double Best = Mob->ContactAt && Mob->Exchange != Shot && Mob->Intended.Get()!=this ?
+			FMath::Max(Reach,double(Stats.Reach)) : Stats.Reach;
 		for (Fighter& Ally : Allies)
 		{
 			if (!Ally.Stats->Health || Mob->DistanceLeft > 7070) continue;
@@ -180,10 +236,9 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			if (!Mob->ContactAt)
 			{
 				if (Now < Mob->AttackAt) continue;
-				Mob->Intended = Target ? Target->Body : static_cast<AActor*>(this);
-				Mob->ContactAt = Now + (Mob->bArcher ? .46 : .32);
-				Strike(Mob, Target ? Target->Body->GetActorLocation() : Direction*Wall + FVector(0,0,110),
-					Mob->bArcher ? 1.8 : 1.35);
+				Begin(Mob,Target ? Target->Body : static_cast<AActor*>(this),
+					Target ? Target->Body->GetActorLocation() : Direction*Wall + FVector(0,0,110),
+					Target ? Target->Guard : nullptr);
 				continue;
 			}
 			if (Now < Mob->ContactAt) continue;
@@ -208,6 +263,11 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 					}
 					if (Defence) Damage = FMath::Max(1,Damage/4);
 				}
+				else
+				{
+					Damage = Resolve(Mob,Target->Guard,Damage);
+					if (!Damage) continue;
+				}
 				Member.Health = FMath::Max(0, Member.Health - Damage);
 				++Target->Ledger->Roster.Revision;
 				if (!Member.Health)
@@ -224,6 +284,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		}
 		else
 		{
+			if (Mob->HoldUntil > Now) continue;
 			// Queue behind the next enemy on this road, including stopped casters.
 			double Travel = Stats.Speed * Step;
 			for (auto& Other : Raiders)

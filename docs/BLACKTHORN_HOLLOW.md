@@ -12,6 +12,12 @@ Use the first 25 seconds to hire guards. Recruits attack automatically. On foot,
 
 Waxbound march in from wave one. Fragile Wisps attack at range from wave two. Heavy Wardens join in wave three. Each cleared wave grants 75 crowns and 14 seconds to prepare. Downed recruits return at half health between waves. The leader recovers after seven seconds. At zero Bastion health the siege ends. Stop Play and start again to retry. The keep remains standing visually.
 
+### Watching a duel
+
+Hire a Footman and follow a patrol to a road during Endless. Watch in first person and from a low command view. Look for alternating swings, a raised guard, recoil and a return stroke. Archers and Wisps switch to melee against troops within 1.85 metres. Wardens favour blocking. Attacks from behind bypass the automated defence.
+
+The host checks the original target again at contact, 0.32 seconds into a cut. A block takes one quarter damage rounded down with a minimum of one. A parry prevents damage and sets up a single counter at 0.71 seconds, dealing 150% damage rounded up if the attacker is still in reach and visible. Compare the same exchange on host and guest, including a downed recruit and a target leaving reach. Check for sliding feet, clipping and abrupt transitions into patrol.
+
 ## Wilds walk
 
 The new map has six additional homes. They are residential exteriors with closed doors. The four shops and the castle still provide services.

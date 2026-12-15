@@ -35,6 +35,10 @@ private:
 	UPROPERTY(Replicated)
 	bool bDown = false;
 	UPROPERTY(Replicated)
+	uint8 Exchange = 0;
+	UPROPERTY(Replicated)
+	double ExchangeStart = -10.;
+	UPROPERTY(Replicated)
 	uint8 Swing = 0;
 	UPROPERTY(Replicated)
 	FVector Impact = FVector::ZeroVector;
@@ -48,6 +52,11 @@ private:
 	float Flash = 0.f;
 	double DistanceLeft = 0.;
 	double AttackAt = 0.;
+	double DefenceAt = 0.;
+	double HoldUntil = 0.;
+	double DisplayYaw = 0.;
+	bool bClashPlayed = false;
+	TWeakObjectPtr<AVillageGuard> ChallengedBy;
 	double ContactAt = 0.;
 	TWeakObjectPtr<AActor> Intended;
 	void PlanRoute();
