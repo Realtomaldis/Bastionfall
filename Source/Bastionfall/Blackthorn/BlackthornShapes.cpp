@@ -60,7 +60,8 @@ UStaticMesh* ABlackthornBatch::BakeShape(const FString& PackagePath, const TArra
 		Geometry.CreateTriangle(Group, Corners);
 	}
 	auto Creases = Attributes.GetEdgeHardnesses();
-	for (const FEdgeID Edge : Geometry.Edges().GetElementIDs()) Creases[Edge] = true;
+	const bool bHard = !PackagePath.Contains(TEXT("/Meshes/SM_Kit"));
+	for (const FEdgeID Edge : Geometry.Edges().GetElementIDs()) Creases[Edge] = bHard;
 
 	UPackage* Package = CreatePackage(*PackagePath);
 	UStaticMesh* Mesh = NewObject<UStaticMesh>(Package, *FPackageName::GetLongPackageAssetName(PackagePath),

@@ -110,8 +110,24 @@ def animate(master, mode, base, rough, glow, node, wire, scalar):
     return base, rough, glow
 
 
-def uniform(master):
-    """One draw group per primitive. RGBA carries linear tint and roughness."""
+def uniform(master, handheld=False):
+    """Vertex alpha distinguishes cloth from steel, including on mixed meshes."""
+    vertex = MEL.create_material_expression(master, ue.MaterialExpressionVertexColor, -910, -400)
+    metal = MEL.create_material_expression(master, ue.MaterialExpressionOneMinus, -700, -400)
+    finish = MEL.create_material_expression(master, ue.MaterialExpressionLinearInterpolate, -480, -400)
+    finish.set_editor_property("const_a", 1.)
+    finish.set_editor_property("const_b", .42)
+    if not (MEL.connect_material_expressions(vertex, "A", metal, "")
+            and MEL.connect_material_expressions(metal, "", finish, "Alpha")
+            and MEL.connect_material_property(metal, "", ue.MaterialProperty.MP_METALLIC)):
+        raise RuntimeError("Missing harness metal mask")
+    if handheld:
+        finish.set_editor_property("const_a", .76)
+        finish.set_editor_property("const_b", .32)
+        if not (MEL.connect_material_property(vertex, "", ue.MaterialProperty.MP_BASE_COLOR)
+                and MEL.connect_material_property(finish, "", ue.MaterialProperty.MP_ROUGHNESS)):
+            raise RuntimeError("Missing equipment finish")
+        return
     master.set_editor_property("blend_mode", ue.BlendMode.BLEND_MASKED)
     master.set_editor_property("dither_opacity_mask", True)
     channels = []
@@ -135,7 +151,14 @@ def uniform(master):
         (channels[4], ue.MaterialProperty.MP_OPACITY_MASK),
     ):
         varying = MEL.create_material_expression(master, ue.MaterialExpressionVertexInterpolator, -360, 100)
-        if not MEL.connect_material_expressions(value, "", varying, "") or not MEL.connect_material_property(
-            varying, "", prop
-        ):
+        if not MEL.connect_material_expressions(value, "", varying, ""):
+            raise RuntimeError("Could not interpolate uniform data")
+        if value != channels[4]:
+            product = MEL.create_material_expression(master, ue.MaterialExpressionMultiply, -180, 100)
+            surface = vertex if value == colour else finish
+            if not (MEL.connect_material_expressions(varying, "", product, "A")
+                    and MEL.connect_material_expressions(surface, "", product, "B")):
+                raise RuntimeError("Could not modulate equipment")
+            varying = product
+        if not MEL.connect_material_property(varying, "", prop):
             raise RuntimeError("Could not connect uniform instance data")

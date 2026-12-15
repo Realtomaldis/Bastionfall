@@ -92,6 +92,9 @@ public:
 	TObjectPtr<UMaterialInterface> UniformMaterial;
 
 	UPROPERTY(EditAnywhere, Category="Village")
+	TObjectPtr<UMaterialInterface> HarnessMaterial;
+
+	UPROPERTY(EditAnywhere, Category="Village")
 	TArray<FLinearColor> UniformColours;
 
 	UPROPERTY(EditAnywhere, Category="Village")
@@ -165,6 +168,7 @@ public:
 	int32 MinuteOfDay() const;
 	bool InCommandView() const { return bOrbit; }
 	uint8 CurrentWeather() const { return bLivingVillage ? WeatherId : (bStorm ? 4 : 0); }
+	float KitWetness() const { return Wetness; }
 	bool IsRaining() const { return bStorm; }
 	const HollowPaths::Streets& GetStreets() const { return Streets; }
 

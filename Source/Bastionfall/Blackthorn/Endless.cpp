@@ -48,7 +48,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			Mob->DistanceLeft = 7380;
 			Mob->Life = Endless::Enemy(Type,Wave).Health;
 			Mob->bArcher = Type == Endless::Wisp;
-			Mob->bArmoured = Type == Endless::Warden;
+			Mob->GearTier = Type == Endless::Warden ? 3 : 0;
 			Mob->Activity = uint8(HollowPose::Duty::Walk);
 			Raiders.Add(Mob);
 			++Spawned;
@@ -213,7 +213,15 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		auto* Mob = Raiders[I].Get();
 		if (!Mob || Mob->Life <= 0)
 		{
-			if (Mob) Mob->Destroy();
+			if (Mob)
+			{
+				// Remove from combat immediately. Keep only the visual recovery time.
+				Mob->SetActorEnableCollision(false);
+				Mob->ExchangeStart = Now;
+				Mob->Exchange = HollowExchange::Rest;
+				Mob->SetLifeSpan(1.35f);
+				Mob->ForceNetUpdate();
+			}
 			Raiders.RemoveAtSwap(I);
 			--Remaining;
 			continue;

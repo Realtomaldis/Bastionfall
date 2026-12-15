@@ -27,8 +27,11 @@ from motion import animate, uniform
 from patrol import LIVERY, MUSTER, POSTS, walk_cells
 from village import SERVICES
 from wild_meshes import shapes
+from harness import harness
 
-TROOP_SHAPES = ("Sphere", "Cylinder", "Cube", "Cone")
+KIT = harness()
+
+TROOP_SHAPES = ("Sphere", "Cylinder", "Cube", "Cone", *KIT)
 
 MEL = ue.MaterialEditingLibrary
 ASSETS = ue.get_editor_subsystem(ue.EditorAssetSubsystem)
@@ -186,6 +189,11 @@ def materials(path):
     MEL.recompile_material(cloth)
     save(cloth)
     result["Uniform"] = cloth
+    hands = create(path, "M_Hollow_Harness", ue.Material, ue.MaterialFactoryNew())
+    uniform(hands, handheld=True)
+    MEL.recompile_material(hands)
+    save(hands)
+    result["Harness"] = hands
     return result
 
 
@@ -253,6 +261,7 @@ def place(layout, meshes, palette):
     survey.set_editor_property(
         "door_inwards", {name: ue.Vector(*inward(yaw)) for name, _, _, yaw in PORTALS.values()}
     )
+    survey.set_editor_property("harness_material", palette["Harness"])
     survey.set_editor_property("uniform_material", palette["Uniform"])
     survey.set_editor_property("endless_ready", True)
     colours = []
@@ -308,6 +317,8 @@ def check_saved_level(editor, package, layout):
             raise RuntimeError(f"Incomplete {field} on reload")
     if not survey.get_editor_property("living_village") or not survey.get_editor_property("uniform_material"):
         raise RuntimeError("Missing village lighting or the guard material")
+    if not survey.get_editor_property("harness_material"):
+        raise RuntimeError("Missing player harness material")
     if len(survey.get_editor_property("uniform_colours")) != len(LIVERY):
         raise RuntimeError("Missing uniform colours")
     expected_doors = {name for name, _, _, _ in PORTALS.values()}
@@ -346,7 +357,7 @@ def main():
 
     layout = Hollow().build()
     required = {part.mesh for part in layout.parts}.union(TROOP_SHAPES)
-    library = shapes()
+    library = {**shapes(), **KIT}
     meshes = {
         mesh: ue.load_asset("/Engine/BasicShapes/" + mesh) for mesh in sorted(required.difference(library))
     }
@@ -359,7 +370,7 @@ def main():
             f"{path}/Meshes/SM_{name}",
             [cm(point) for point in data.points],
             [i for face in data.faces for i in face],
-            [ue.LinearColor(*colour, 1) for colour in data.colours],
+            [ue.LinearColor(*colour[:3], colour[3] if len(colour)==4 else 1) for colour in data.colours],
         )
         if not mesh:
             raise RuntimeError(f"Could not bake {name}")

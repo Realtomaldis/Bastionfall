@@ -35,7 +35,7 @@ From the north road, the cottage on the right has a thick straw roof with a roll
 
 Plaster, cloth and water have clean colours. Boards, tiles and straw bundles vary slightly from piece to piece. Grass has broad patches, soil has smaller patches and masonry has faint grain. Rain leaves straw mostly matte while slate and wheel tracks catch more light.
 
-The launcher defaults to `Content/BlackthornHollow_Endless`. If you have a previous version, close the editor, check that you are on `m1/blackthorn-hollow`, run `git pull --ff-only` and continue at step 2. The maps share the same tab name. Check the Content Browser folder. Wilds includes the Living level’s shop doors, materials and clock. Opening the older saved level will show its original scenery. Earlier levels keep their original entrances. For fixed lighting comparisons, turn off **Living Village** on **Blackthorn Survey** and use **Dusk Lighting** before playing.
+The launcher defaults to `Content/BlackthornHollow_Harness`. If you have a previous version, close the editor, check that you are on `m1/blackthorn-hollow`, run `git pull --ff-only` and continue at step 2. The maps share the same tab name. Check the Content Browser folder. Wilds includes the Living level’s shop doors, materials and clock. Opening the older saved level will show its original scenery. Earlier levels keep their original entrances. For fixed lighting comparisons, turn off **Living Village** on **Blackthorn Survey** and use **Dusk Lighting** before playing.
 
 ## Open the level
 
@@ -64,9 +64,9 @@ The launcher defaults to `Content/BlackthornHollow_Endless`. If you have a previ
 
 ### Repeat or recover
 
-- The launcher reuses an existing level. The normal project startup map remains Third Person. Open the saved map again through the launcher or the Content Browser under `Content/BlackthornHollow_Endless`. For an existing earlier version, append `-Folder BlackthornHollow_Wilds`, `-Folder BlackthornHollow_Living`, `-Folder BlackthornHollow_Patrol`, `-Folder BlackthornHollow_Trades`, `-Folder BlackthornHollow_Thatch`, `-Folder BlackthornHollow_Dusk` or `-Folder BlackthornHollow`. An unused folder always generates the latest version.
-- The generator leaves occupied folders untouched. To test a revised generator or recover from a partial run, append `-Folder BlackthornHollow_Endless2` to the launcher command. Use an unused suffix. Keep existing work until the new version is reviewed.
-- If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow_Endless.pending` means the first run did not confirm success. A partially written map may exist.
+- The launcher reuses an existing level. The normal project startup map remains Third Person. Open the saved map again through the launcher or the Content Browser under `Content/BlackthornHollow_Harness`. For an existing earlier version, append `-Folder BlackthornHollow_Wilds`, `-Folder BlackthornHollow_Living`, `-Folder BlackthornHollow_Patrol`, `-Folder BlackthornHollow_Trades`, `-Folder BlackthornHollow_Thatch`, `-Folder BlackthornHollow_Dusk` or `-Folder BlackthornHollow`. An unused folder always generates the latest version.
+- The generator leaves occupied folders untouched. To test a revised generator or recover from a partial run, append `-Folder BlackthornHollow_Harness2` to the launcher command. Use an unused suffix. Keep existing work until the new version is reviewed.
+- If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow_Harness.pending` means the first run did not confirm success. A partially written map may exist.
 - The generated map and materials are local Unreal assets. Review them in the editor before adding them to Git. Keep the chosen map and its Materials folder together under Git LFS. Leave alternate drafts, logs and build output out of the commit.
 
 ## Start screen and HUD
@@ -164,3 +164,26 @@ The markers are non-colliding scale references. Review keys and transition time 
 [Layout](../Tools/Blackthorn/hollow.py) uses metres, with north along +X and east along +Y. The [walk-in halls and hinged leaves](../Tools/Blackthorn/entrances.py) share the same thresholds as the HUD and host. The [village buildings](../Tools/Blackthorn/village.py) are assembled in local coordinates and rotated into place. The [editor script](../Tools/Blackthorn/generate.py) converts dimensions to centimetres and builds the materials from the [surface finishes](../Tools/Blackthorn/finishes.py). The [survey actor](../Source/Bastionfall/Blackthorn/BlackthornSurvey.cpp) handles the cameras, inspection controls and weather in this map. The [source tests](../Tools/Blackthorn/test_hollow.py) check bounds and projections independently of Unreal physics.
 
 The [articulated figures and poses](../Source/Bastionfall/Blackthorn/VillagePose.h), layout, structures, foliage arrangements, material graphs and colour palette were authored for Bastionfall. The 16 [environment shapes](../Tools/Blackthorn/wild_meshes.py) are original procedural geometry with vertex tints. The [editor mesh builder](../Source/Bastionfall/Blackthorn/BlackthornShapes.cpp) saves one reusable static mesh per shape. [Shape and route checks](../Tools/Blackthorn/test_wilds.py) validate the geometry before editor testing. The four primitive meshes reference Unreal Engine's built-in BasicShapes. Movement and the pawn come from the project's existing Epic Third Person template. Use those references under the project's Unreal Engine licence. No externally sourced art or additional attribution was introduced.
+
+## Character equipment review
+
+The Harness map bakes 18 original modular meshes from [harness.py](../Tools/Blackthorn/harness.py) using the project’s editor mesh builder. No third-party assets were imported. The generator and [pose code](../Source/Bastionfall/Blackthorn/VillagePose.h) share an ordered list of slots after the original four primitives. Older saved maps keep the earlier figures. The detailed figures use rigid parts with procedural joints within 48 metres. Beyond that distance the earlier poses reduce geometry and can cause a visible transition.
+
+The Footman sets the benchmark. Look for a slotted visor, narrow brass brow band, layered shoulder plates and a red coat. Upgrades introduce steel forearm plates, a crested helm and a shaped breastplate. The Archer keeps a forest hood. The Waxbound wear scarred funeral masks. The Wisp has tall swept horns and the Warden has broken horns and broad layered shoulders. First-person equipment follows the leader’s stored tiers. The command-view player body still uses the template rig.
+
+### Windows acceptance pass
+
+1. Open the Harness map via the launcher. In Play, recruit both classes. Follow them during a salute, patrol and idle from street height and command view. Cross the 48 metre boundary and check silhouette changes.
+2. Compare each affordable forge tier on the leader and recruits. Inspect both sides of the shield, check the grip through the full combat sequence and verify the old meshes disappear. Attempt an unaffordable upgrade. Gold, stats and equipment should stay unchanged.
+3. Press T to toggle rain and Y to advance time. Watch highlights on the guards change gradually. Check that cloth remains duller than metal. Test a wave and verify each death counts once, stops blocking movement immediately and fades within 1.35 seconds. Check the last enemy as the wave changes.
+4. Repeat on a listen host and guest, including a late join, denied purchase and disconnect. Verify matching equipment and remaining enemy totals. Compare frame time, instance counts and draw calls during a quiet patrol and a crowded wave using the same camera path and graphics preset. Test packaging separately.
+
+### Production art still needed
+
+The first asset to commission is a full-body Footman and matching first-person arms. Author anatomical deformation loops, fitted mail, a separate quilted skirt and leather straps. Bake normal, occlusion and roughness maps from sculpted source onto UV-mapped game meshes. Validate shoulder deformation in a high guard before sharing the skeleton with the Archer and player. Author cloth constraints, terrain-aware foot placement, hand sockets and animation blueprints. Build silhouette-preserving LOD meshes and measure their cost before increasing crowd density. Mud, dust, contact effects, additional dodges and individual facial variation remain open.
+
+The following are design proposals only. They need roster definitions and bespoke assets before implementation.
+
+- For allied ranks, use a short riding mantle and high visor on knights, a broad rectangular shield on shield bearers, open-sided coats on spearmen, a split crimson sash on captains and a pale apron with satchels on support units.
+- Distinguish goblins by long fingers and low crouches, hobgoblins by upright posture and overlapping salvage plates, orcs by heavy jaws and uneven hide layers, trolls by long forelimbs and mossed backs, ogres by barrel chests and weighted steps, and feral creatures by a four-footed gait.
+- An elite bell keeper could carry a crooked bell frame over one shoulder with a limping recovery. A boss called the Procession could have a fused rib cage, four load-bearing arms and a suspended funeral shrine. Both require separate motion studies and readable attack silhouettes.

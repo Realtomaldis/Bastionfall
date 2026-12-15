@@ -49,6 +49,7 @@ private:
 	UPROPERTY(Replicated)
 	int32 Life = 0;
 	int32 SeenLife = 0;
+	int32 WetBand = -1;
 	float Flash = 0.f;
 	double DistanceLeft = 0.;
 	double AttackAt = 0.;
@@ -69,7 +70,9 @@ private:
 	UPROPERTY(Replicated)
 	bool bArcher = false;
 	UPROPERTY(Replicated)
-	bool bArmoured = false;
+	uint8 GearTier = 0;
+	UPROPERTY(Replicated)
+	uint8 WeaponTier = 0;
 	UPROPERTY(Replicated)
 	bool bLocket = false;
 	UPROPERTY(Replicated)

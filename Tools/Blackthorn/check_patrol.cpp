@@ -143,5 +143,22 @@ int main()
 {
 	CheckRoutes();
 	CheckPoses();
+	using namespace HollowPose;
+	for (int Role = 0; Role < 5; ++Role)
+	for (int Tier = 0; Tier <= 3; ++Tier)
+	for (int Frame = 0; Frame < 60; ++Frame)
+	{
+		const double Age = Frame / 60.;
+		bool Head = false, Body = false;
+		Draw([&](Part P)
+		{
+			assert(P.Form >= Ball && P.Form < ShapeCount);
+			assert(std::isfinite(P.Centre.Length()+P.Size.Length()+P.Pitch+P.Roll+P.Yaw));
+			Head |= P.Form >= KitHelm && P.Form <= KitWarden;
+			Body |= P.Form >= KitCoat && P.Form <= KitMail;
+		}, Role == 1 || Role == 3, Role+1, Duty::Walk, Age, Age, 1., 0., Tier,
+			false, std::max(0,Role-1), Age, HollowExchange::Counter, true, Tier);
+		assert(Head && Body);
+	}
 	CheckVillage();
 }

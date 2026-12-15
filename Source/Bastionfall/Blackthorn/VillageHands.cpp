@@ -1,3 +1,4 @@
+#include "Blackthorn/VillagePose.h"
 #include "Blackthorn/VillageLedger.h"
 #include "Blackthorn/BlackthornSurvey.h"
 #include "Blackthorn/VillageHUD.h"
@@ -48,13 +49,15 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 	auto* PC = CastChecked<APlayerController>(GetOwner());
 	auto* Walker = Cast<ABastionfallCharacter>(PC->GetPawn());
 	auto* Map = GetSurvey();
-	if (!bVisible || !Walker || !Map || Map->TroopShapes.Num()<4 || Map->TroopMaterials.Num()<13)
+	if (!bVisible || Roster.Defenders.IsEmpty() || !Walker || !Map || Map->TroopShapes.Num()<4 || Map->TroopMaterials.Num()<13)
 	{
 		for (UStaticMeshComponent* Part : Hands) if (Part) Part->SetVisibility(false);
 		GuardBlend = 0;
 		return;
 	}
 	auto* Eye = Walker->GetFollowCamera();
+	const bool bKit = Map->HarnessMaterial && Map->TroopShapes.Num() == HollowPose::ShapeCount;
+	const auto& Leader = Roster.Defenders[0];
 	int32 Index = 0;
 	// Reuse the same local geometry each frame. Endpoints are in camera space.
 	auto Piece = [&](int32 Form, int32 Tint, FVector A, FVector B, double Width, double Depth)
@@ -70,11 +73,14 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 			NewPart->SetCastShadow(false);
 			NewPart->SetOnlyOwnerSee(true);
 			NewPart->SetStaticMesh(Mesh);
-			NewPart->SetMaterial(0,Map->TroopMaterials[Tint]);
+
 			NewPart->RegisterComponent();
 			Hands.Add(NewPart);
 		}
 		auto* Part = Hands[Index++].Get();
+		auto* Finish = Form > HollowPose::Peak ? Map->HarnessMaterial.Get() : Map->TroopMaterials[Tint].Get();
+		if (Part->GetStaticMesh() != Mesh) Part->SetStaticMesh(Mesh);
+		if (Part->GetMaterial(0) != Finish) Part->SetMaterial(0,Finish);
 		Part->SetVisibility(true);
 		const FBox Box = Mesh->GetBoundingBox();
 		const FVector Scale = FVector(Depth, Width, (B-A).Size()) / Box.GetSize();
@@ -101,8 +107,9 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 	const FVector Elbow(13,34-11*Guard,-34+Guard*36+Grip.Z*.42);
 	const FVector Cuff = FMath::Lerp(Elbow,Hand,.69);
 	Piece(1,6,Elbow,Cuff,12,13);
-	Piece(1,3,Cuff,Hand,11,12);
-	Piece(1,5,Cuff,FMath::Lerp(Cuff,Hand,.13),12,13);
+	Piece(bKit ? int32(Leader.Gear ? HollowPose::KitVambrace : HollowPose::KitWrap) : 1,
+		3,Cuff,Hand,11+Leader.Gear*.6,12+Leader.Gear*.6);
+	Piece(1,Leader.Gear >= 2 ? 5 : 0,Cuff,FMath::Lerp(Cuff,Hand,.13),12,13);
 	Piece(0,1,Hand-FVector(0,0,4),Hand+FVector(0,0,5),12,12);
 	Piece(1,0,Hand-Axis*11,Hilt,4,4);
 	Piece(0,5,Hand-Axis*14,Hand-Axis*8,7,7);
@@ -119,13 +126,26 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 		Piece(1,5,Hilt+Across*(Sign*5),End,2.7,2.7);
 		Piece(0,5,End-Axis*1.7,End+Axis*1.7,3.6,3.6);
 	}
-	Piece(2,1,Hilt,Point,5,2);
-	Piece(3,1,Point,Point+Axis*11,5,2);
-	Piece(1,5,Hilt,Point,.92,.92);
+	if (bKit)
+	{
+		Piece(Leader.Weapon >= 2 ? HollowPose::KitInlay : HollowPose::KitBlade,1,
+			Hilt,Point+Axis*11,5+Leader.Weapon*.46,2);
+	}
+	else
+	{
+		Piece(2,1,Hilt,Point,5,2);
+		Piece(3,1,Point,Point+Axis*11,5,2);
+		Piece(1,5,Hilt,Point,.92,.92);
+	}
 	const FVector Shield(37+5*Guard-5*Hit,-32+13*Guard,-33+Bob+7*Guard);
 	const FVector Normal = FVector(1,-.34+.34*Guard,.2).GetSafeNormal();
 	Piece(1,3,{11,-29,-36},Shield,12,12);
-	Piece(1,5,Shield,Shield+Normal*4,37,37);
-	Piece(1,6,Shield-Normal,Shield,34,34);
+	if (bKit)
+		Piece(HollowPose::KitShield,1,Shield-Normal*2,Shield+Normal*7,37+Leader.Gear,37+Leader.Gear);
+	else
+	{
+		Piece(1,5,Shield,Shield+Normal*4,37,37);
+		Piece(1,6,Shield-Normal,Shield,34,34);
+	}
 	Piece(0,0,Shield-Normal*5,Shield,13,13);
 }

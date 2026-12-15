@@ -12,7 +12,10 @@ namespace HollowPose
 	{
 		Muster, Walk, Watch, Salute, Pray, Drink, Eat, Warm, Read, Stretch, Greet, Wait, Shelter
 	};
-	enum Shape { Ball, Round, Box, Peak };
+	enum Shape { Ball, Round, Box, Peak,
+		KitHelm, KitCrest, KitHood, KitMask, KitWisp, KitWarden,
+		KitCoat, KitCuirass, KitJack, KitRags, KitMail, KitSpaulder,
+		KitWrap, KitVambrace, KitBlade, KitInlay, KitShield, KitMantle, ShapeCount };
 	enum Cloth { Iron, Steel, Boot, Leather, Linen, Gilt, Red, Green, Shadow, Skin, Umber, Blue, Gold, MaterialCount };
 
 	struct V
@@ -47,7 +50,8 @@ namespace HollowPose
 
 	template<class Emit>
 	void Draw(Emit Add, bool Archer, int Slot, Duty Task, double Seconds, double Phase, double Motion,
-		double Gesture, int Gear, bool Locket, int Enemy = 0, double AttackAge = 1., HollowExchange::Action Act = HollowExchange::Rest)
+		double Gesture, int Gear, bool Locket, int Enemy = 0, double AttackAge = 1., HollowExchange::Action Act = HollowExchange::Rest,
+		bool Detailed = false, int WeaponTier = 0)
 	{
 		constexpr double Tau = 6.283185307179586;
 		constexpr double Degrees = 360 / Tau;
@@ -65,17 +69,17 @@ namespace HollowPose
 		const double Push = 8*Drive - 7*Frame.Recoil;
 		const double Hips = 88.5 - Frame.Drop + Motion * (1.3 - 1.6 * std::cos(2 * Tau * Phase)) - 7 * Bow;
 		const double Chest = Hips + 33 + .67 * Breath - 4 * Bow - 1.8 * Hunch;
-		const double Lean = Push + 2.5 * Motion + 9 * Bow + 6 * Hunch;
+		const double Lean = (Detailed && Enemy ? (Enemy == 3 ? 4. : 7.) : 0.) + Push + 2.5 * Motion + 9 * Bow + 6 * Hunch;
 		// Shift weight over the supporting leg. Opposing hip and shoulder
 		// rotation keeps the torso balanced through the step.
 		const double Idle = (1.-Motion)*(1.-Gesture);
 		const double Sway = 2.25 * Motion * std::sin(Tau * Phase) + Idle * 1.6 * std::sin(.71*Beat);
 		const double Stride = Motion * std::cos(Tau*Phase);
 		const double ShoulderRoll = 1.35 * Motion * std::sin(Tau*Phase);
-		auto Link = [&](Cloth Colour, V A, V B, double Width)
+		auto Link = [&](Cloth Colour, V A, V B, double Width, Shape Form = Round)
 		{
 			const V D = B-A;
-			Add(Part{Round, Colour, (A+B)*.5, {Width,Width,D.Length()+1}, 0.,
+			Add(Part{Form, Colour, (A+B)*.5, {Width,Width,D.Length()+1}, 0.,
 				-Degrees * std::atan2(std::hypot(D.X,D.Y), D.Z), Degrees * std::atan2(D.Y,D.X)});
 		};
 
@@ -98,16 +102,38 @@ namespace HollowPose
 			Add(Part{Box,Shadow,Ankle+V{6,0,-7.5},{26,14,4.5},0,-Lift*.85});
 		}
 
-		Add(Part{Round,Tunic,{0,Sway,Hips+2},{47,55,25}});
-		Add(Part{Round,Trim,{0,Sway,Hips-9},{47.5,55.5,3}});
-		Add(Part{Ball,Tunic,{Lean,Sway,Chest},{39,53,65},0,-Lean});
+		if (Detailed)
+		{
+			const Shape Body = Enemy == 3 ? KitMail : Enemy ? KitRags : Gear >= 2 ? KitCuirass :
+				Archer ? KitJack : KitCoat;
+			Add(Part{Body,Tunic,{Lean*.65,Sway,Chest-6},{43.,(Enemy==3 ? 65. : Archer ? 48. : 53.)+Slot%3,76.},
+				ShoulderRoll,-Lean*.65,Frame.Twist*9});
+		}
+		else
+		{
+			Add(Part{Round,Tunic,{0,Sway,Hips+2},{47,55,25}});
+			Add(Part{Round,Trim,{0,Sway,Hips-9},{47.5,55.5,3}});
+			Add(Part{Ball,Tunic,{Lean,Sway,Chest},{39,53,65},0,-Lean});
+		}
 		Add(Part{Round,Boot,{Lean*.34,Sway,Hips+14},{45,55,10}});
 		Add(Part{Box,Gilt,{22+Lean*.34,Sway,Hips+14},{4,11,9}});
 		Add(Part{Box,Leather,{9+Lean*.34,Sway+25,Hips+9},{16,11,17},0,0,-15});
-		Link(Leather,{14+Lean,Sway-17,Chest+20},{19+Lean,Sway+16,Chest-15},6.2);
-		Add(Part{Ball,Gilt,{20+Lean,Sway-9,Chest+10},{4,7,7}});
-		Add(Part{Round,Archer ? Green : Steel,{Lean,Sway,Chest+22},{39,47,12}});
-		Add(Part{Round,Trim,{Lean,Sway,Chest+25},{40,47.5,3}});
+		if (Detailed)
+		{
+			Add(Part{Ball,Gilt,{18+Lean,Sway-12,Chest+10},{5,7,7}});
+			if (Enemy == 3)
+			{
+				for (double Side : {-1.,1.})
+					Add(Part{Peak,Iron,{Lean,Sway+Side*36,Chest+27},{14,13,Side<0 ? 29. : 19.},-Side*27});
+			}
+		}
+		else
+		{
+			Link(Leather,{14+Lean,Sway-17,Chest+20},{19+Lean,Sway+16,Chest-15},6.2);
+			Add(Part{Ball,Gilt,{20+Lean,Sway-9,Chest+10},{4,7,7}});
+			Add(Part{Round,Archer ? Green : Steel,{Lean,Sway,Chest+22},{39,47,12}});
+			Add(Part{Round,Trim,{Lean,Sway,Chest+25},{40,47.5,3}});
+		}
 		if (Locket)
 		{
 			Add(Part{Box,Gilt,{21+Lean,Sway,Chest+15},{4,8,8},45});
@@ -115,7 +141,7 @@ namespace HollowPose
 
 		// Different silhouettes from both cameras. A crested cap and round back
 		// plate for Footmen, a deep cowl and travelling pack for Archers.
-		if (Archer)
+		if (Archer && !(Enemy && Detailed))
 		{
 			Add(Part{Box,Boot,{-20+Lean,Sway,Chest-1},{16,36,40},0,-Lean});
 			Add(Part{Round,Linen,{-21+Lean,Sway,Chest+20},{14,14,46},90});
@@ -124,7 +150,12 @@ namespace HollowPose
 				Add(Part{Round,Leather,{-21+Lean,Sway+Side*12,Chest+20},{15,15,4},90});
 			}
 		}
-		else
+		else if (Detailed && !Enemy)
+		{
+			if (Set < .99)
+				Add(Part{KitShield,Iron,{-23+Lean,Sway,Chest-2},V{54,54,12}*(1-Set),0,90});
+		}
+		else if (!Detailed)
 		{
 			Add(Part{Round,Steel,{-19+Lean,Sway,Chest-2},{56,56,6},0,90});
 			Add(Part{Round,Red,{-23+Lean,Sway,Chest-2},{48,48,4},0,90});
@@ -140,48 +171,60 @@ namespace HollowPose
 			return Head + V{X*std::cos(Look/Degrees)-Y*std::sin(Look/Degrees),
 				Y*std::cos(Look/Degrees)+X*std::sin(Look/Degrees),Z-X*Nod*.025};
 		};
-		Add(Part{Ball,Archer ? Green : Iron,Head,{34,35,39}});
-		Add(Part{Ball,Face,Local(10,0,-2),{22,25,26},0,-Nod,Look});
-		Add(Part{Ball,Slot%2 ? Boot : Leather,Local(10,0,-10),{22,24,14},0,-Nod,Look});
-		if (Archer)
+		if (Detailed)
 		{
-			Add(Part{Ball,Green,Local(-7,0,9),{36,38,34},0,0,Look});
-			Add(Part{Ball,Green,Local(5,0,11),{36,36,12},0,0,Look});
+			const bool Crest = Gear >= 2 || (Gear && Slot%2);
+			const Shape Faceplate = Enemy == 3 ? KitWarden : Enemy == 2 ? KitWisp : Enemy ? KitMask :
+				Archer ? KitHood : Crest ? KitCrest : KitHelm;
+			const double Rise = Enemy == 2 ? 10 : Enemy ? 6 : !Archer && Crest ? 4 : 0;
+			Add(Part{Faceplate,Iron,Local(Enemy ? 4 : 0,0,Rise-2),
+				{36.,Enemy == 3 ? 57. : Enemy == 2 ? 46. : 34.+Slot%3,39.+Rise*2},0,-Nod,Look});
 		}
 		else
 		{
-			Add(Part{Ball,Steel,Local(0,0,9),{37,38,28}});
-			Add(Part{Round,Iron,Local(0,0,5),{44,44,5}});
-			Add(Part{Round,Gilt,Local(0,0,9),{38,39,3}});
-			Add(Part{Ball,Red,Local(-3,0,23),{22,7,11},0,14,Look});
-		}
-		const double Blink = std::fmod(Seconds+Slot*.5,4.1) > 3.96 ? .4 : 4.3;
-		for (double Side : {-1.,1.})
-		{
-			Add(Part{Ball,Shadow,Local(20.1,Side*5,-1),{3,3.6,Blink},0,0,Look});
-			Add(Part{Box,Boot,Local(19.6,Side*5,2.5),{3,7.4,1.9},Side*8,0,Look});
-		}
-		Add(Part{Ball,Face,Local(21.1,0,-4),{6,5,6}});
-
-		// Wax death masks, mint eye slits and a crown of blackened votives.
-		if (Enemy)
-		{
-			Add(Part{Ball,Skin,Local(17,0,-5),{21,31,33},0,0,Look});
+			Add(Part{Ball,Archer ? Green : Iron,Head,{34,35,39}});
+			Add(Part{Ball,Face,Local(10,0,-2),{22,25,26},0,-Nod,Look});
+			Add(Part{Ball,Slot%2 ? Boot : Leather,Local(10,0,-10),{22,24,14},0,-Nod,Look});
+			if (Archer)
+			{
+				Add(Part{Ball,Green,Local(-7,0,9),{36,38,34},0,0,Look});
+				Add(Part{Ball,Green,Local(5,0,11),{36,36,12},0,0,Look});
+			}
+			else
+			{
+				Add(Part{Ball,Steel,Local(0,0,9),{37,38,28}});
+				Add(Part{Round,Iron,Local(0,0,5),{44,44,5}});
+				Add(Part{Round,Gilt,Local(0,0,9),{38,39,3}});
+				Add(Part{Ball,Red,Local(-3,0,23),{22,7,11},0,14,Look});
+			}
+			const double Blink = std::fmod(Seconds+Slot*.5,4.1) > 3.96 ? .4 : 4.3;
 			for (double Side : {-1.,1.})
 			{
-				Add(Part{Box,Shadow,Local(27,Side*6,-2),{4,11,8},Side*18,0,Look});
-				Add(Part{Ball,Gold,Local(29,Side*6,-2),{4,8,4},0,0,Look});
-				Add(Part{Peak,Skin,Local(22,Side*7,-17),{6,6,13},0,180,Look});
-				if (Enemy == 3)
-				{
-					Add(Part{Ball,Iron,{Lean,Sway+Side*31,Chest+13},{49,41,38}});
-					Add(Part{Peak,Gilt,{Lean,Sway+Side*37,Chest+37},{18,18,36},-Side*21});
-				}
-				else if (Enemy == 2)
-					Add(Part{Peak,Green,Local(-9,Side*12,25),{23,19,52},-Side*28,24,Look});
+				Add(Part{Ball,Shadow,Local(20.1,Side*5,-1),{3,3.6,Blink},0,0,Look});
+				Add(Part{Box,Boot,Local(19.6,Side*5,2.5),{3,7.4,1.9},Side*8,0,Look});
 			}
-			Add(Part{Round,Skin,Local(0,0,29),{12,12,22}});
-			Add(Part{Peak,Gold,Local(0,0,46),{11,11,18+3*Breath}});
+			Add(Part{Ball,Face,Local(21.1,0,-4),{6,5,6}});
+
+			// Wax death masks, mint eye slits and a crown of blackened votives.
+			if (Enemy)
+			{
+				Add(Part{Ball,Skin,Local(17,0,-5),{21,31,33},0,0,Look});
+				for (double Side : {-1.,1.})
+				{
+					Add(Part{Box,Shadow,Local(27,Side*6,-2),{4,11,8},Side*18,0,Look});
+					Add(Part{Ball,Gold,Local(29,Side*6,-2),{4,8,4},0,0,Look});
+					Add(Part{Peak,Skin,Local(22,Side*7,-17),{6,6,13},0,180,Look});
+					if (Enemy == 3)
+					{
+						Add(Part{Ball,Iron,{Lean,Sway+Side*31,Chest+13},{49,41,38}});
+						Add(Part{Peak,Gilt,{Lean,Sway+Side*37,Chest+37},{18,18,36},-Side*21});
+					}
+					else if (Enemy == 2)
+						Add(Part{Peak,Green,Local(-9,Side*12,25),{23,19,52},-Side*28,24,Look});
+				}
+				Add(Part{Round,Skin,Local(0,0,29),{12,12,22}});
+				Add(Part{Peak,Gold,Local(0,0,46),{11,11,18+3*Breath}});
+			}
 		}
 		if (Task == Duty::Read && Gesture > .8)
 		{
@@ -247,8 +290,13 @@ namespace HollowPose
 					const V Tip = Guard+Axis*(Set*(Enemy==3 ? 66. : 78.));
 					Link(Boot,Wrist-Axis*8,Guard,4.8*Set);
 					Link(Gilt,Guard-Cross*(Set*13),Guard+Cross*(Set*13),4*Set);
-					Link(Steel,Guard,Tip,(Enemy==3 ? 10. : 6.)*Set);
+					Link(Steel,Guard,Tip,(Enemy==3 ? 11. : 6.+WeaponTier*.5)*Set,
+						Detailed ? (WeaponTier>=2 ? KitInlay : KitBlade) : Round);
 					Add(Part{Ball,Gilt,Wrist-Axis*9,V{7,7,7}*Set});
+				}
+				else if (Detailed && !Enemy)
+				{
+					Add(Part{KitShield,Iron,Wrist+V{7,0,0},V{46,46,11}*Set,0,-90});
 				}
 				else
 				{
@@ -259,9 +307,14 @@ namespace HollowPose
 			}
 			const V Elbow = Joint(Shoulder,Wrist,{-1,Side*.74,-.5},30,29);
 			Link(Tunic,Shoulder,Elbow,14);
-			Link(Leather,Elbow,Wrist,12);
+			Link(Leather,Elbow,Wrist,13,Detailed ? (Gear ? KitVambrace : KitWrap) : Round);
 			Link(Gear ? Gilt : Boot,Elbow,Elbow*.78+Wrist*.22,14);
-			Add(Part{Ball,Archer ? Leather : Steel,Shoulder,{23,21,24}});
+			if (Detailed)
+				{
+					const double Span = Enemy == 3 ? 38. : Gear >= 3 ? 29. : 23.;
+					Add(Part{Gear || (!Archer && Side < 0) ? KitSpaulder : KitMantle,Steel,Shoulder,{Span,Span,Span},-Side*18,ShoulderRoll});
+				}
+				else Add(Part{Ball,Archer ? Leather : Steel,Shoulder,{23,21,24}});
 			Add(Part{Ball,Tunic,Elbow,{15,15,15}});
 			Add(Part{Ball,Boot,Wrist,{13,13,15}});
 			if (Side > 0 && Task == Duty::Drink)
