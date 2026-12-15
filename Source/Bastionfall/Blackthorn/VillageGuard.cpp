@@ -1,6 +1,7 @@
 #include "Blackthorn/VillageGuard.h"
 
 #include "Blackthorn/BlackthornSurvey.h"
+#include "Blackthorn/VillageHUD.h"
 #include "Blackthorn/VillageRoster.h"
 #include "Blackthorn/VillageCycle.h"
 #include "CollisionShape.h"
@@ -383,6 +384,27 @@ void AVillageGuard::Animate(float DeltaSeconds)
 	}
 	const double Travel = FVector::Dist2D(Here, LastPosition);
 	LastPosition = Here;
+	if (!EnemyKind)
+	{
+		auto* PC = GetWorld()->GetFirstPlayerController();
+		auto* UI = PC ? Cast<AVillageHUD>(PC->GetHUD()) : nullptr;
+		if (UI && !UI->ShowingTitle())
+		{
+			if (bWasDown != bDown) UI->TroopCue(bDown ? TEXT("Down") : TEXT("Rally"), Here);
+			else if (SeenSwing != Swing) UI->TroopCue(bArcher ? TEXT("Loose") : TEXT("Strike"), Here);
+			else if (Pose == Duty::Muster && StepNumber == 0)
+			{
+				UI->TroopCue(TEXT("Salute"), Here);
+				++StepNumber;
+			}
+			else if (!bDown && Travel > 0 && int32(Phase*2) != int32(Phase*2 + Travel/60.))
+			{
+				static const FName Steps[] = {TEXT("Step0"), TEXT("Step1"), TEXT("Step2")};
+				UI->TroopCue(Steps[(++StepNumber)%3], Here);
+			}
+		}
+		bWasDown = bDown;
+	}
 	Phase = std::fmod(Phase + Travel / 120., 1.);
 	Ground = FMath::FInterpTo(Ground, Floor, DeltaSeconds, 18.);
 	if (SeenSwing != Swing) { SeenSwing = Swing; AttackAge = 0.f; }

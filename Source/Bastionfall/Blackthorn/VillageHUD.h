@@ -8,6 +8,8 @@
 class ABlackthornSurvey;
 class UVillageLedger;
 class UTexture2D;
+class USoundWave;
+class UAudioComponent;
 class UFont;
 
 /** Local interface for service maps. Only the ledger can issue a purchase on the host. */
@@ -22,6 +24,8 @@ public:
 	virtual void DrawHUD() override;
 	void HandleKey(FName Action);
 	bool BlocksRun() const { return ShowingTitle() || bMenuInput; }
+	void Cue(FName Sound, float Volume = .55f);
+	void TroopCue(FName Sound, FVector Origin);
 	bool ShowingTitle() const { return Page != EPage::Village; }
 
 private:
@@ -68,6 +72,15 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UFont> Body;
 
+	UPROPERTY(Transient)
+	TMap<FName, TObjectPtr<USoundWave>> Sounds;
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> Score;
+	USoundWave* Recording(FName Sound);
+	void UpdateScore(const ABlackthornSurvey& Map);
+	FName Playing;
+	int32 LastHP = INDEX_NONE;
+	double NextCrack = 0.;
 	float Unit = 1.f;
 	float Left = 0.f;
 	float Top = 0.f;

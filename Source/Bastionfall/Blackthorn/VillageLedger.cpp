@@ -1,6 +1,7 @@
 #include "Blackthorn/VillageLedger.h"
 
 #include "Blackthorn/BlackthornSurvey.h"
+#include "Blackthorn/VillageHUD.h"
 #include "Blackthorn/VillageGuard.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -101,7 +102,7 @@ void UVillageLedger::ServerOrder_Implementation(uint8 Site, int32 Choice, int32 
 	if (!Roster.Defenders[0].Health ||
 		(Roster.Defenders.IsValidIndex(Slot) && !Roster.Defenders[Slot].Health && Site != uint8(EVillageSite::Barracks)))
 	{
-		ClientReceipt(TEXT("Wait for the defender to recover."), false);
+		ClientReceipt(TEXT("Wait for the defender to recover."), false, TEXT("Denied"));
 		return;
 	}
 	const EVillageSite Requested = static_cast<EVillageSite>(Site);
@@ -111,7 +112,7 @@ void UVillageLedger::ServerOrder_Implementation(uint8 Site, int32 Choice, int32 
 	const TCHAR* Error = Pending.Purchase(Nearby(), Requested, Choice, Slot, Revision);
 	if (Error)
 	{
-		ClientReceipt(Error, false);
+		ClientReceipt(Error, false, TEXT("Denied"));
 		return;
 	}
 
@@ -122,14 +123,14 @@ void UVillageLedger::ServerOrder_Implementation(uint8 Site, int32 Choice, int32 
 		ABlackthornSurvey* Map = GetSurvey();
 		if (!Map || Map->MusterPoints.IsEmpty() || Map->WalkCells.IsEmpty())
 		{
-			ClientReceipt(TEXT("Open BlackthornHollow_Living to recruit."), false);
+			ClientReceipt(TEXT("Open BlackthornHollow_Living to recruit."), false, TEXT("Denied"));
 			return;
 		}
 		AVillageGuard* Guard = AVillageGuard::Muster(Cast<APlayerController>(GetOwner()), Map,
 			Recipient, Pending.Defenders[Recipient]);
 		if (!Guard)
 		{
-			ClientReceipt(TEXT("Barracks yard blocked. Try again shortly."), false);
+			ClientReceipt(TEXT("Barracks yard blocked. Try again shortly."), false, TEXT("Denied"));
 			return;
 		}
 		Recruits.SetNum(Recipient + 1);
@@ -141,12 +142,15 @@ void UVillageLedger::ServerOrder_Implementation(uint8 Site, int32 Choice, int32 
 	}
 	Roster = MoveTemp(Pending);
 	GetOwner()->ForceNetUpdate();
+	static const FName Sounds[] = {TEXT("Page"), TEXT("Hire"), TEXT("Heal"), TEXT("Bless"), TEXT("Forge")};
 	ClientReceipt(FString::Printf(TEXT("%s   /   %s   /   -%d Crowns"),
-		FVillageRoster::Name(Recipient), Item.Label, Item.Price), bRecruit);
+		FVillageRoster::Name(Recipient), Item.Label, Item.Price), bRecruit, Sounds[Site]);
 }
 
-void UVillageLedger::ClientReceipt_Implementation(const FString& Text, bool bRecruited)
+void UVillageLedger::ClientReceipt_Implementation(const FString& Text, bool bRecruited, FName Sound)
 {
+	if (auto* PC = Cast<APlayerController>(GetOwner()))
+		if (auto* UI = Cast<AVillageHUD>(PC->GetHUD())) UI->Cue(Sound);
 	Receipt = Text;
 	bAwaitingReply = false;
 	bShowRecruit = bRecruited;

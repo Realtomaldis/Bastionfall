@@ -39,7 +39,7 @@ private:
 	double RecoverAt = 0.;
 	double StrikeAt = 0.;
 	UFUNCTION(Client, Reliable)
-	void ClientReceipt(const FString& Text, bool bRecruited);
+	void ClientReceipt(const FString& Text, bool bRecruited, FName Sound);
 
 	UPROPERTY(Replicated)
 	FVillageRoster Roster;

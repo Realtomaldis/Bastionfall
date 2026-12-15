@@ -3,6 +3,10 @@
 #include "Blackthorn/BlackthornSurvey.h"
 #include "Blackthorn/VillageLedger.h"
 #include "Blackthorn/VillageCycle.h"
+#include "Components/AudioComponent.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundWave.h"
 #include "Engine/Canvas.h"
 #include "Engine/Font.h"
 #include "Engine/Texture2D.h"
@@ -38,6 +42,7 @@ void AVillageHUD::BeginPlay()
 
 void AVillageHUD::EndPlay(const EEndPlayReason::Type Reason)
 {
+	if (IsValid(Score)) Score->Stop();
 	SetMenuInput(false);
 	Super::EndPlay(Reason);
 }
@@ -82,6 +87,11 @@ bool AVillageHUD::Control(FName Action, float X, float Y, float W, float H)
 
 void AVillageHUD::Open(EVillageSite Site, UVillageLedger& Ledger)
 {
+	if (Site != OpenSite)
+	{
+		static const FName Chimes[] = {TEXT("Castle"), TEXT("Barracks"), TEXT("Food"), TEXT("Chapel"), TEXT("Smith"), TEXT("Close")};
+		Cue(Chimes[static_cast<int32>(Site)]);
+	}
 	OpenSite = Site;
 	Choice = 0;
 	ShownRevision = INDEX_NONE;
@@ -187,17 +197,27 @@ void AVillageHUD::HandleKey(FName Action)
 			Open(EVillageSite::None, *Ledger);
 			return;
 		}
+		if (bPrevious || bNext || Action == FName(FVillageRoster::Name(Slot))) Cue(TEXT("Page"));
+		const int32 OldSlot = Slot;
 		if (bPrevious || bNext) Slot = (Slot + Count + (bNext ? 1 : -1)) % Count;
 		for (int32 Index = 0; Index < Count; ++Index)
 		{
-			if (Action == FName(FVillageRoster::Name(Index))) Slot = Index;
+			if (Action == FName(FVillageRoster::Name(Index)))
+			{
+				Slot = Index;
+				if (OldSlot != Slot) Cue(TEXT("Page"));
+			}
 		}
 		return;
 	}
 	if (Action == TEXT("Confirm"))
 	{
 		// Only buy a quote already displayed for this exact selection and revision.
-		if (ShownRevision != Roster.Revision || Roster.Quote(OpenSite, Choice, Slot).Blocked) return;
+		if (ShownRevision != Roster.Revision || Roster.Quote(OpenSite, Choice, Slot).Blocked)
+		{
+			Cue(TEXT("Denied"));
+			return;
+		}
 		ShownRevision = INDEX_NONE;
 		Ledger->bAwaitingReply = true;
 		Ledger->Receipt.Reset();
@@ -213,6 +233,7 @@ void AVillageHUD::HandleKey(FName Action)
 		else Slot = (Slot + Count + (bNext ? 1 : -1)) % Count;
 	}
 	else return;
+	Cue(TEXT("Choose"), .32f);
 	ShownRevision = INDEX_NONE;
 	Ledger->Receipt.Reset();
 }
@@ -234,6 +255,7 @@ void AVillageHUD::DrawHUD()
 		SetMenuInput(false);
 		return;
 	}
+	UpdateScore(*Map);
 	Unit = FMath::Min(Canvas->SizeX / 1440.f, Canvas->SizeY / 810.f);
 	Left = (Canvas->SizeX - 1440.f * Unit) * .5f;
 	Top = (Canvas->SizeY - 810.f * Unit) * .5f;
@@ -286,7 +308,7 @@ void AVillageHUD::DrawHUD()
 		InsideSite = Entered;
 		Open(Entered, *Ledger);
 	}
-	if (OpenSite != Nearby) OpenSite = EVillageSite::None;
+	if (OpenSite != Nearby && OpenSite != EVillageSite::None) Open(EVillageSite::None, *Ledger);
 	SetMenuInput(OpenSite != EVillageSite::None);
 	if (bMenuInput)
 	{
@@ -294,4 +316,53 @@ void AVillageHUD::DrawHUD()
 		ShownRevision = Ledger->GetRoster().Revision;
 	}
 	else DrawGuide(*Map, *Ledger, Nearby);
+}
+
+USoundWave* AVillageHUD::Recording(FName Sound)
+{
+	if (const auto* Found = Sounds.Find(Sound)) return Found->Get();
+	const FString Path = FString::Printf(TEXT("/Game/BlackthornAudio/%s.%s"), *Sound.ToString(), *Sound.ToString());
+	auto* WaveAsset = LoadObject<USoundWave>(nullptr, *Path);
+	Sounds.Add(Sound, WaveAsset);
+	return WaveAsset;
+}
+
+void AVillageHUD::Cue(FName Sound, float Volume)
+{
+	if (auto* Clip = Recording(Sound))
+		UGameplayStatics::PlaySound2D(this, Clip, Volume);
+}
+
+void AVillageHUD::TroopCue(FName Sound, FVector Origin)
+{
+	if (!PlayerOwner || !PlayerOwner->PlayerCameraManager) return;
+	const auto Range = FVector::Dist(PlayerOwner->PlayerCameraManager->GetCameraLocation(), Origin);
+	const float Gain = FMath::Clamp(1.f - float(Range / 1650.), 0.f, 1.f);
+	if (Gain > .02f)
+		Cue(Sound, Gain * (Sound.ToString().StartsWith(TEXT("Step")) ? .14f : .45f));
+}
+
+void AVillageHUD::UpdateScore(const ABlackthornSurvey& Map)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (LastHP > Map.BastionHP && Map.BastionHP && Now >= NextCrack)
+	{
+		static const FName Cracks[] = {TEXT("Crack0"), TEXT("Crack1"), TEXT("Crack2")};
+		Cue(Cracks[FMath::RandHelper(3)], .72f);
+		NextCrack = Now + .32;
+	}
+	if (!Map.BastionHP && LastHP > 0) Cue(TEXT("Fall"), .8f);
+	LastHP = Map.BastionHP;
+	const bool bBattle = !ShowingTitle() && Map.Wave > 0 && Map.Countdown == 0;
+	const FName Desired = Map.BastionHP ? FName(bBattle ? TEXT("AshMarch") : TEXT("Lanterns")) : NAME_None;
+	if (Desired == Playing) return;
+	if (IsValid(Score)) Score->FadeOut(.85f, 0.f);
+	Score = nullptr;
+	Playing = Desired;
+	if (Playing.IsNone()) return;
+	if (auto* Theme = Recording(Playing))
+	{
+		Score = UGameplayStatics::CreateSound2D(this, Theme);
+		if (Score) Score->FadeIn(.75f, bBattle ? .43f : .36f);
+	}
 }

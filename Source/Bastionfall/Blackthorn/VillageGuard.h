@@ -87,6 +87,8 @@ private:
 	bool bFirstPose = true;
 	float Motion = 0.f;
 	float Gesture = 0.f;
+	bool bWasDown = false;
+	int32 StepNumber = 0;
 	double Phase = 0.;
 	double Ground = 0.;
 };

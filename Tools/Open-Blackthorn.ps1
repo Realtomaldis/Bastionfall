@@ -37,6 +37,23 @@ if ($LASTEXITCODE -ne 0) {
     throw "Build failed ($LASTEXITCODE). Fix the first compiler error before opening the level."
 }
 
+$Sources = @(Get-ChildItem -LiteralPath (Join-Path $Root 'Audio') -Filter '*.wav')
+if ($Sources.Count -lt 27) { throw 'Incomplete Blackthorn audio sources.' }
+function Get-MissingSounds {
+    $Sources | Where-Object { -not (Test-Path -LiteralPath (Join-Path $Root ("Content\BlackthornAudio\" + $_.BaseName + ".uasset"))) }
+}
+if (Get-MissingSounds) {
+    Write-Host 'Importing Blackthorn music and sound effects...'
+    $Importer = Join-Path $PSScriptRoot 'Blackthorn\import_audio.py'
+    $Options = '"{0}" -EnablePlugins=PythonScriptPlugin,EditorScriptingUtilities -unattended -nosplash -nosound -ExecutePythonScript="{1}"' -f $Project, $Importer
+    $ImportProcess = Start-Process -FilePath $Editor -ArgumentList $Options -PassThru
+    $null = $ImportProcess.Handle
+    $ImportProcess.WaitForExit()
+    if ($ImportProcess.ExitCode -ne 0 -or (Get-MissingSounds)) {
+        throw "Audio import failed. See $Log for LogPython errors."
+    }
+}
+
 if (-not (Test-Path -LiteralPath $MapFile -PathType Leaf)) {
     Write-Host "Creating $Map. Wait for the automated editor to finish."
     New-Item -ItemType Directory -Path (Split-Path -Parent $Pending) -Force | Out-Null
