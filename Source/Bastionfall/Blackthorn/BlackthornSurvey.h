@@ -4,6 +4,8 @@
 #include "GameFramework/Actor.h"
 #include "InputCoreTypes.h"
 #include "Blackthorn/VillagePaths.h"
+#include "Blackthorn/VillageCombat.h"
+#include "Engine/NetSerialization.h"
 #include "BlackthornSurvey.generated.h"
 
 class ABastionfallCharacter;
@@ -172,7 +174,24 @@ public:
 	bool IsRaining() const { return bStorm; }
 	const HollowPaths::Streets& GetStreets() const { return Streets; }
 
+	// Local effects share one bounded instance pool. Only contact events cross the network.
+	void Scatter(FVector Point, FVector Direction, HollowCombat::Impact Hit);
+	void Streak(FVector A, FVector B, float Width, FLinearColor Colour, float Seconds);
 private:
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastContact(FVector_NetQuantize Point, FVector_NetQuantizeNormal Direction,
+		uint8 Kind, AVillageGuard* Recipient);
+	void UpdateMarks(float DeltaSeconds);
+	struct FMark
+	{
+		FVector Position, Velocity, Axis;
+		FLinearColor Colour;
+		float Width, Length, Age, Duration, Gravity;
+	};
+	TArray<FMark> Marks;
+	UPROPERTY(Transient)
+	TObjectPtr<UInstancedStaticMeshComponent> Fragments;
+	int32 UploadedMarks = 0;
 	TArray<TWeakObjectPtr<AVillageGuard>> Raiders;
 	float SiegeClock = 0.f;
 	float SpawnDelay = 0.f;

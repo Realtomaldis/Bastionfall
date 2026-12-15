@@ -25,6 +25,8 @@ public:
 	void HandleKey(FName Action);
 	bool BlocksRun() const { return ShowingTitle() || bMenuInput; }
 	void Cue(FName Sound, float Volume = .55f);
+	void Threat(FVector Origin, double Remaining, bool bSpell);
+	void ConfirmContact(int32 Kind);
 	void TroopCue(FName Sound, FVector Origin);
 	bool ShowingTitle() const { return Page != EPage::Village; }
 
@@ -79,6 +81,13 @@ private:
 	USoundWave* Recording(FName Sound);
 	void UpdateScore(const ABlackthornSurvey& Map);
 	FName Playing;
+	FVector ThreatOrigin = FVector::ZeroVector;
+	double ThreatEnd = -10.;
+	double ConfirmAt = -10.;
+	int32 Confirmation = 0;
+	bool bArcane = false;
+	double NextStep = 0., ResetVoices = 0.;
+	int32 Voices = 0;
 	int32 LastLeaderHealth = INDEX_NONE;
 	double HurtAt = -10.;
 	int32 LastHP = INDEX_NONE;

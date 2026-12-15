@@ -85,10 +85,19 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		return !GetWorld()->LineTraceTestByChannel(A->GetActorLocation(), B->GetActorLocation(), ECC_Visibility, Query);
 	};
 	using namespace HollowExchange;
+	using EHit = HollowCombat::Impact;
+	auto ContactFX = [this](const AActor* Source, FVector Point, EHit Kind, AVillageGuard* Recipient)
+	{
+		const FVector Direction = (Point-Source->GetActorLocation()).GetSafeNormal2D();
+		MulticastContact(FVector_NetQuantize(Point-Direction*18.),FVector_NetQuantizeNormal(Direction),
+			uint8(Kind),Recipient);
+	};
 	auto PoseUnit = [Now](AVillageGuard* Unit, FVector Target, Action Act, double Recovery)
 	{
 		Unit->Impact = Target;
+		Unit->FocusTarget = Act == Shot || Act == Cut || Act == ReturnCut ? Unit->Intended.Get() : nullptr;
 		Unit->SetActorRotation(FRotator(0,(Target-Unit->GetActorLocation()).Rotation().Yaw,0));
+		Unit->TravelSpeed = 0.f;
 		Unit->Activity = uint8(HollowPose::Duty::Wait);
 		Unit->AttackAt = Now + Recovery;
 		Unit->HoldUntil = Now + .76;
@@ -101,7 +110,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 	{
 		const bool Fire = Unit->bArcher && (!Rival || FVector::Dist(Unit->GetActorLocation(),Aim)>Reach);
 		Unit->Intended = Intended;
-		Unit->ContactAt = Now + (Fire ? .46 : Contact);
+		Unit->ContactAt = Now + (Fire ? HollowCombat::Arrival : Contact);
 		const double Period = Unit->EnemyKind ? (Fire ? 1.8 : 1.35) : (Fire ? 1.12 : .98);
 		PoseUnit(Unit,Aim,Fire ? Shot : (Unit->Swing%2 ? ReturnCut : Cut),Period);
 		if (!Rival || Fire || Rival->ContactAt || Rival->HoldUntil > Now || Rival->DefenceAt > Now) return;
@@ -113,13 +122,18 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		Rival->DefenceAt = Now + 1.55;
 		PoseUnit(Rival,Unit->GetActorLocation(),Reaction,.81);
 	};
-	auto Resolve = [Now](AVillageGuard* Unit, AVillageGuard* Rival, int32 Base)
+	auto Resolve = [Now,&ContactFX](AVillageGuard* Unit, AVillageGuard* Rival, int32 Base)
 	{
 		const Action Act = Action(Unit->Exchange);
-		if (!Rival || Act == Shot || Act == Counter || Rival->ChallengedBy.Get() != Unit ||
-			Rival->ExchangeStart != Unit->ExchangeStart) return Damage(Base,Act,Rest);
-		Rival->ChallengedBy.Reset();
-		const Action Defence = Action(Rival->Exchange);
+		const bool bDuel = Act != Shot && Act != Counter && Rival->ChallengedBy.Get() == Unit &&
+			Rival->ExchangeStart == Unit->ExchangeStart;
+		const Action Defence = bDuel ? Action(Rival->Exchange) : Rest;
+		if (bDuel) Rival->ChallengedBy.Reset();
+		const EHit Kind = Defence == Parry ? EHit::Parry : Defence == Block ? EHit::Block :
+			Act == Shot ? (Unit->EnemyKind ? EHit::Hex : EHit::Arrow) :
+			Act == Counter ? EHit::Counter : Unit->EnemyKind == 3 ? EHit::Heavy :
+			Rival->GearTier ? EHit::Armour : EHit::Cut;
+		ContactFX(Unit,Rival->GetActorLocation(),Kind,Rival);
 		if (Defence == Parry)
 		{
 			// Continue the same timeline. The return stroke cannot trigger another parry.
@@ -186,11 +200,18 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			if (!Mob || Mob->Life <= 0 || Mob->DistanceLeft > 7070) continue;
 			if (Landing && Ally.Guard->Intended.Get()!=Mob) continue;
 			const double D = FVector::Dist(Ally.Body->GetActorLocation(), Mob->GetActorLocation());
-			if (!Ally.Guard && FVector::DotProduct(Facing,
-				(Mob->GetActorLocation()-Ally.Body->GetActorLocation()).GetSafeNormal2D()) < Move.Cosine) continue;
-			if (D < Best && Visible(Ally.Body,Mob)) { Best = D; Victim = Mob; }
+			if (D > Best) continue;
+			const FVector ToMob = (Mob->GetActorLocation()-Ally.Body->GetActorLocation()).GetSafeNormal2D();
+			if (!Ally.Guard && !HollowCombat::InArc(D,FVector::DotProduct(Facing,ToMob),Move.Reach,Move.Cosine)) continue;
+			if (Landing && Ally.Guard->Exchange != Shot &&
+				FVector::DotProduct(Ally.Guard->GetActorForwardVector(),ToMob) < 0.) continue;
+			if (Visible(Ally.Body,Mob)) { Best = D; Victim = Mob; }
 		}
-		if (!Victim) continue;
+		if (!Victim)
+		{
+			if (!Ally.Guard) Duel.Miss(Now);
+			continue;
+		}
 		if (Ally.Guard)
 		{
 			if (Landing) Victim->Life -= Resolve(Ally.Guard,Victim,Member.Power());
@@ -199,10 +220,16 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		else
 		{
 			Victim->Life -= Member.Power() * Move.Power;
+			ContactFX(Ally.Body,Victim->GetActorLocation(),Duel.Beat == 3 ? EHit::Heavy :
+				Victim->GearTier ? EHit::Armour : EHit::Cut,Victim);
 			Ally.Ledger->ClientMelee(4);
 			if (Duel.Beat == 3)
 			{
 				Victim->ContactAt = 0.;
+				Victim->Exchange = Rest;
+				Victim->FocusTarget = nullptr;
+				Victim->HoldUntil = FMath::Max(Victim->HoldUntil, Now+(Victim->EnemyKind == 3 ? .12 : .26));
+				Victim->ForceNetUpdate();
 				Victim->AttackAt = FMath::Max(Victim->AttackAt, Now+.65);
 			}
 		}
@@ -231,12 +258,14 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		const double Wall = Mob->Lane == 0 ? 280. : 780.;
 		Fighter* Target = nullptr;
 		double Best = Mob->ContactAt && Mob->Exchange != Shot && Mob->Intended.Get()!=this ?
-			FMath::Max(Reach,double(Stats.Reach)) : Stats.Reach;
+			Reach : Stats.Reach;
 		for (Fighter& Ally : Allies)
 		{
 			if (!Ally.Stats->Health || Mob->DistanceLeft > 7070) continue;
-			if (Mob->ContactAt && Mob->Intended.Get() != Ally.Body) continue;
+			if (Mob->ContactAt && (Mob->Intended.Get() != Ally.Body || Now < Mob->ContactAt)) continue;
 			const double D = FVector::Dist(Ally.Body->GetActorLocation(), Mob->GetActorLocation());
+			if (Mob->ContactAt && Mob->Exchange != Shot &&
+				FVector::DotProduct(Mob->GetActorForwardVector(),Ally.Body->GetActorLocation()-Mob->GetActorLocation()) < 0.) continue;
 			if (D <= Best && Visible(Mob,Ally.Body)) { Best = D; Target = &Ally; }
 		}
 		if (Mob->ContactAt || Target || Mob->DistanceLeft <= Wall + Stats.Reach)
@@ -263,9 +292,14 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 					const double Dot = FVector::DotProduct(PC->GetControlRotation().Vector().GetSafeNormal2D(),
 						(Mob->GetActorLocation()-Target->Body->GetActorLocation()).GetSafeNormal2D());
 					const int32 Defence = Target->Ledger->Duel.Defend(Now, Dot, Mob->bArcher);
-					if (Defence) Target->Ledger->ClientMelee(4 + Defence);
+					ContactFX(Mob,Target->Body->GetActorLocation(),Defence == 2 ? EHit::Parry :
+						Defence ? EHit::Block : Mob->Exchange == Shot ? EHit::Hex :
+						Mob->EnemyKind == 3 ? EHit::Heavy : Member.Gear ? EHit::Armour : EHit::Cut,nullptr);
+					Target->Ledger->ClientMelee(Defence ? 4 + Defence : 7);
 					if (Defence == 2)
 					{
+						Mob->Exchange = Mob->Exchange == ReturnCut ? DeflectedReturn : Deflected;
+						Mob->ForceNetUpdate();
 						Mob->AttackAt = Now + 2.3;
 						continue;
 					}
@@ -288,17 +322,25 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 					}
 				}
 			}
-			else BastionHP = FMath::Max(0,BastionHP - Stats.Damage);
+			else
+			{
+				ContactFX(Mob,Mob->Impact,EHit::Masonry,nullptr);
+				BastionHP = FMath::Max(0,BastionHP - Stats.Damage);
+				if (!BastionHP) break;
+			}
 		}
 		else
 		{
 			if (Mob->HoldUntil > Now) continue;
 			// Queue behind the next enemy on this road, including stopped casters.
-			double Travel = Stats.Speed * Step;
+			Mob->TravelSpeed = FMath::Min(float(Stats.Speed), Mob->TravelSpeed +
+				(Mob->EnemyKind == 3 ? 380.f : 950.f)*Step);
+			double Travel = Mob->TravelSpeed * Step;
 			for (auto& Other : Raiders)
 				if (Other.IsValid() && Other->Lane == Mob->Lane && Other->DistanceLeft < Mob->DistanceLeft)
-					Travel = FMath::Min(Travel, Mob->DistanceLeft - Other->DistanceLeft - 112.);
-			if (Travel <= 0) { Mob->Activity = uint8(HollowPose::Duty::Wait); continue; }
+					Travel = FMath::Min(Travel, Mob->DistanceLeft - Other->DistanceLeft -
+						HollowCombat::Spacing(Mob->EnemyKind == 3, Other->EnemyKind == 3));
+			if (Travel <= 0) { Mob->TravelSpeed = 0.f; Mob->Activity = uint8(HollowPose::Duty::Wait); continue; }
 			Mob->DistanceLeft -= Travel;
 			Mob->Activity = uint8(HollowPose::Duty::Walk);
 			Mob->SetActorLocationAndRotation(Direction*Mob->DistanceLeft +

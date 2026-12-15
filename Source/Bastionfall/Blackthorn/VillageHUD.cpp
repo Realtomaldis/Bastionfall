@@ -38,6 +38,13 @@ void AVillageHUD::BeginPlay()
 	Ornament = FImageUtils::ImportFileAsTexture2D(Root / TEXT("Trim.png"));
 	Footman = FImageUtils::ImportFileAsTexture2D(Root / TEXT("Footman.png"));
 	Archer = FImageUtils::ImportFileAsTexture2D(Root / TEXT("Archer.png"));
+	// Keep synchronous loading of these short cues out of the first exchange.
+	for (const TCHAR* Name : {TEXT("Sweep"),TEXT("Lunge"),TEXT("Buckler"),TEXT("Ring"),
+		TEXT("Rivet"),TEXT("Crush"),TEXT("Fletch"),TEXT("Kindle"),TEXT("Cinder"),
+		TEXT("Step0"),TEXT("Step1"),TEXT("Step2"),TEXT("Loose"),TEXT("Strike")})
+	{
+		Recording(FName(Name));
+	}
 }
 
 void AVillageHUD::EndPlay(const EEndPlayReason::Type Reason)
@@ -138,7 +145,7 @@ void AVillageHUD::HandleKey(FName Action)
 	if (Action == TEXT("Select") && !BlocksRun() && OpenSite == EVillageSite::None)
 	{
 		const auto* Map = Ledger->GetSurvey();
-		if (Map && Map->Wave && Map->BastionHP) Ledger->ServerCut();
+		if (Map && Map->Wave && Map->BastionHP) Ledger->RequestCut();
 		return;
 	}
 	if (Action == TEXT("Select"))
@@ -244,6 +251,21 @@ void AVillageHUD::HandleKey(FName Action)
 	Ledger->Receipt.Reset();
 }
 
+void AVillageHUD::Threat(FVector Origin, double Remaining, bool bSpell)
+{
+	const double Time = GetWorld()->GetTimeSeconds();
+	if (ThreatEnd > Time && ThreatEnd < Time+Remaining-.03) return;
+	ThreatEnd = Time+Remaining;
+	bArcane = bSpell;
+	ThreatOrigin = Origin;
+}
+
+void AVillageHUD::ConfirmContact(int32 Kind)
+{
+	Confirmation = Kind;
+	ConfirmAt = GetWorld()->GetTimeSeconds();
+}
+
 void AVillageHUD::DrawHUD()
 {
 	Super::DrawHUD();
@@ -306,6 +328,41 @@ void AVillageHUD::DrawHUD()
 		DrawTitle(*Map);
 		return;
 	}
+	if (Map->Wave && Health && !BlocksRun())
+	{
+		const FVector2D Middle(Canvas->SizeX*.5,Canvas->SizeY*.5);
+		// One closing pair of brackets for the nearest deadline. Keep the aim point clear.
+		if (ThreatEnd > Now)
+		{
+			const FVector Local = FRotator(0,PlayerOwner->GetControlRotation().Yaw,0).UnrotateVector(
+				ThreatOrigin-PlayerOwner->GetPawn()->GetActorLocation());
+			const FVector2D Out = FVector2D(Local.Y,-Local.X).GetSafeNormal();
+			const FVector2D Across(-Out.Y,Out.X);
+			const FVector2D Centre = Middle+Out*(78.*Unit);
+			const double Gap = (ThreatEnd-Now)*68.*Unit;
+			const FLinearColor Ink = bArcane ? FLinearColor(.21f,.89f,.68f,.92f) : FLinearColor(1.f,.4f,.095f,.92f);
+			for (double Sign : {-1.,1.})
+			{
+				const FVector2D A = Centre+Across*(Sign*Gap);
+				const FVector2D B = A+Across*(Sign*12.*Unit)+Out*(7.*Unit);
+				DrawLine(A.X,A.Y,B.X,B.Y,Ink,2.5f*Unit);
+			}
+		}
+		if (Now-ConfirmAt < .16 && Confirmation != 7)
+		{
+			const float Alpha = 1.f-float((Now-ConfirmAt)/.16);
+			const FLinearColor Ink = Confirmation == 6 ? FLinearColor(1.f,.65f,.14f,Alpha) :
+				Confirmation == 5 ? FLinearColor(.35f,.7f,1.f,Alpha) : FLinearColor(.96f,.9f,.78f,Alpha);
+			for (double X : {-1.,1.})
+				for (double Y : {-1.,1.})
+				{
+					const FVector2D D(X*Unit,Y*Unit);
+					const FVector2D A = Middle+D*(14.-6.*Alpha);
+					const FVector2D B = A+D*(Confirmation == 6 ? 11. : 6.);
+					DrawLine(A.X,A.Y,B.X,B.Y,Ink,2.f*Unit);
+				}
+		}
+	}
 	const EVillageSite Nearby = Ledger->Nearby();
 	// Edge-triggered so closing or hiring while inside never immediately reopens.
 	EVillageSite Entered = EVillageSite::None;
@@ -362,8 +419,19 @@ void AVillageHUD::TroopCue(FName Sound, FVector Origin)
 	if (!PlayerOwner || !PlayerOwner->PlayerCameraManager) return;
 	const auto Range = FVector::Dist(PlayerOwner->PlayerCameraManager->GetCameraLocation(), Origin);
 	const float Gain = FMath::Clamp(1.f - float(Range / 1650.), 0.f, 1.f);
-	if (Gain > .02f)
-		Cue(Sound, Gain * (Sound.ToString().StartsWith(TEXT("Step")) ? .14f : .45f));
+	if (Gain <= .02f) return;
+	const double Time = GetWorld()->GetTimeSeconds();
+	const bool bStep = Sound == TEXT("Step0") || Sound == TEXT("Step1") || Sound == TEXT("Step2");
+	if (bStep && Time < NextStep) return;
+	if (bStep) NextStep = Time+.068;
+	if (Time >= ResetVoices) { ResetVoices = Time+.1; Voices = 0; }
+	if (Voices >= 6) return;
+	if (auto* Clip = Recording(Sound))
+	{
+		++Voices;
+		UGameplayStatics::PlaySound2D(this,Clip,Gain*(bStep ? .14f : .46f)*FMath::FRandRange(.89f,1.f),
+			FMath::FRandRange(.94f,1.06f));
+	}
 }
 
 void AVillageHUD::UpdateScore(const ABlackthornSurvey& Map)

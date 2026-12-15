@@ -30,6 +30,8 @@ namespace HollowMelee
 				Perfect = Now >= NextParry;
 				NextParry = Now + .72;
 			}
+			// Guard cancels a queued follow-up, never an already committed hit.
+			if (Held) Buffered = false;
 			Guard = Held;
 		}
 		bool Press(double Now)
@@ -46,11 +48,20 @@ namespace HollowMelee
 			Pending = true;
 			return true;
 		}
+		// Retry only an empty trace during the active window. A landed blow consumes it.
+		double ActiveEnd() const
+		{
+			return Start + Spec(Beat).Contact + (Beat == 3 ? .075 : .095);
+		}
+		void Miss(double Now)
+		{
+			Pending = Now < ActiveEnd();
+		}
 		bool Contact(double Now)
 		{
 			if (!Pending || Now < Start + Spec(Beat).Contact) return false;
 			Pending = false;
-			return Now <= Start + Spec(Beat).Duration;
+			return Now <= ActiveEnd();
 		}
 		int Defend(double Now, double Facing, bool Ranged)
 		{

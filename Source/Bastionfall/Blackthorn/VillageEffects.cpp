@@ -1,0 +1,139 @@
+#include "Blackthorn/BlackthornSurvey.h"
+#include "Blackthorn/VillageGuard.h"
+#include "Blackthorn/VillageHUD.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
+#include "Materials/MaterialInterface.h"
+
+namespace HollowCombat
+{
+	static TAutoConsoleVariable<int32> Quality(TEXT("bf.CombatFX"),2,
+		TEXT("Local combat fragments and trails. 0 off, 1 reduced, 2 full."));
+
+	static FName Sound(Impact Kind)
+	{
+		switch (Kind)
+		{
+		case Impact::Block: return TEXT("Buckler");
+		case Impact::Counter:
+		case Impact::Parry: return TEXT("Ring");
+		case Impact::Armour: return TEXT("Rivet");
+		case Impact::Heavy: return TEXT("Crush");
+		case Impact::Arrow: return TEXT("Fletch");
+		case Impact::Hex: return TEXT("Cinder");
+		case Impact::Cut: return TEXT("Strike");
+		default: return NAME_None; // The HUD already plays masonry and defeat cues.
+		}
+	}
+}
+
+void ABlackthornSurvey::Streak(FVector A, FVector B, float Width, FLinearColor Colour, float Seconds)
+{
+	const int32 Limit = HollowCombat::Budget(HollowCombat::Quality.GetValueOnGameThread());
+	if (Marks.Num() >= Limit/2 || FVector::DistSquared(A,ViewLocation()) > 1700.*1700.) return;
+	const FVector D = B-A;
+	if (D.SizeSquared() < 1. || D.SizeSquared() > 150.*150.) return;
+	Marks.Add(FMark{(A+B)*.5,FVector::ZeroVector,D.GetSafeNormal(),Colour,Width,float(D.Size()),0.f,Seconds,0.f});
+}
+
+void ABlackthornSurvey::MulticastContact_Implementation(FVector_NetQuantize Point,
+	FVector_NetQuantizeNormal Direction, uint8 Kind, AVillageGuard* Recipient)
+{
+	if (GetNetMode() == NM_DedicatedServer) return;
+	using EHit = HollowCombat::Impact;
+	const EHit Hit = EHit(Kind);
+	if (IsValid(Recipient))
+	{
+		Recipient->HitTime = GetWorld()->GetTimeSeconds();
+		Recipient->HitDirection = FVector(Direction)*(Hit == EHit::Parry ? .1 : Hit == EHit::Block ? .34 : 1.);
+	}
+	Scatter(Point,Direction,Hit);
+}
+
+void ABlackthornSurvey::Scatter(FVector Point, FVector Direction, HollowCombat::Impact Hit)
+{
+	using EHit = HollowCombat::Impact;
+	const double Range = FVector::Dist(Point,ViewLocation());
+	if (Range > 4200. || ShowingTitle()) return;
+	auto* PC = GetWorld()->GetFirstPlayerController();
+	auto* UI = PC ? Cast<AVillageHUD>(PC->GetHUD()) : nullptr;
+	const FName Sound = HollowCombat::Sound(Hit);
+	if (UI && !Sound.IsNone()) UI->TroopCue(Sound,Point);
+
+	const int32 Quality = HollowCombat::Quality.GetValueOnGameThread();
+	const int32 Count = HollowCombat::Available(Hit,Range,Quality,Marks.Num());
+	const bool bDust = Hit == EHit::Masonry || Hit == EHit::Arrow || Hit == EHit::Ash;
+	const bool bRing = Hit == EHit::Heavy || Hit == EHit::Parry || Hit == EHit::Counter;
+	const bool bMagic = Hit == EHit::Hex;
+	const FVector Side = FVector::CrossProduct(FVector::UpVector,Direction);
+	for (int32 I=0; I<Count; ++I)
+	{
+		const float Angle = 2.f*PI*I/Count;
+		const FVector Fan = Side*FMath::Cos(Angle)+FVector::UpVector*FMath::Sin(Angle);
+		const FVector Axis = Hit == EHit::Ash ? Side*FMath::Cos(Angle)+Direction*FMath::Sin(Angle) :
+			(Fan - Direction*FMath::FRandRange(.1f,.84f)).GetSafeNormal();
+		const float Speed = FMath::FRandRange(115.f, bRing ? 415.f : 250.f);
+		const bool bArc = bRing && I%2 == 0;
+		const FLinearColor Ink = bMagic ? FLinearColor(.17f,.85f,.62f) :
+			bDust ? FLinearColor(.42f,.29f,.18f) :
+			I%3 ? FLinearColor(1.6f,.65f,.12f) : FLinearColor(1.4f,1.27f,.91f);
+		Marks.Add(FMark{Point,Axis*Speed + FVector(0,0,Hit == EHit::Ash ? 165. : bDust ? 88. : 0.),
+			bArc ? Side*-FMath::Sin(Angle)+FVector::UpVector*FMath::Cos(Angle) : Axis, Ink,
+			bDust ? 4.f : 1.25f, bArc ? 18.f : bDust ? 6.f : 10.f,0.f,
+			FMath::FRandRange(.13f,bDust ? .39f : .25f), bMagic ? -190.f : bArc ? 0.f : 920.f});
+	}
+}
+
+void ABlackthornSurvey::UpdateMarks(float DeltaSeconds)
+{
+	if (!UniformMaterial || !TroopShapes.IsValidIndex(2) || !TroopShapes[2])
+	{
+		Marks.Reset();
+		return;
+	}
+	const int32 Limit = HollowCombat::Budget(HollowCombat::Quality.GetValueOnGameThread());
+	if (Marks.Num() > Limit) Marks.SetNum(Limit,EAllowShrinking::No);
+	if (!Fragments)
+	{
+		if (Marks.IsEmpty()) return;
+		Fragments = NewObject<UInstancedStaticMeshComponent>(this);
+		Fragments->SetMobility(EComponentMobility::Movable);
+		Fragments->SetStaticMesh(TroopShapes[2]);
+		Fragments->SetMaterial(0,UniformMaterial);
+		Fragments->SetNumCustomDataFloats(5);
+		Fragments->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Fragments->SetCanEverAffectNavigation(false);
+		Fragments->SetCastShadow(false);
+		Fragments->RegisterComponent();
+		Marks.Reserve(HollowCombat::Capacity);
+
+	}
+	const FVector Bounds = TroopShapes[2]->GetBoundingBox().GetSize();
+	for (int32 I=Marks.Num()-1; I>=0; --I)
+	{
+		if (!HollowCombat::Advance(Marks[I].Age,Marks[I].Duration,DeltaSeconds))
+			Marks.RemoveAtSwap(I,1,EAllowShrinking::No);
+	}
+	for (int32 I=0; I<Marks.Num(); ++I)
+	{
+		const FMark& M = Marks[I];
+		const float T = M.Age, Fade = 1.f-T/M.Duration;
+		const FVector P = M.Position+M.Velocity*T-FVector(0,0,.5*M.Gravity*T*T);
+		const FVector Scale = FVector(M.Length,M.Width,M.Width)*FMath::Sqrt(Fade)/Bounds;
+		const FTransform X(M.Axis.Rotation(),P,Scale);
+		if (I == Fragments->GetInstanceCount()) Fragments->AddInstance(X,true);
+		else Fragments->UpdateInstanceTransform(I,X,true,false,true);
+		Fragments->SetCustomDataValue(I,0,M.Colour.R,false);
+		Fragments->SetCustomDataValue(I,1,M.Colour.G,false);
+		Fragments->SetCustomDataValue(I,2,M.Colour.B,false);
+		Fragments->SetCustomDataValue(I,3,.5f,false);
+		Fragments->SetCustomDataValue(I,4,FMath::Min(1.f,Fade*2.f),false);
+	}
+	for (int32 I=Marks.Num(); I<UploadedMarks; ++I)
+		Fragments->UpdateInstanceTransform(I,FTransform(FQuat::Identity,FVector::ZeroVector,FVector::ZeroVector),false,false,true);
+	UploadedMarks = Marks.Num();
+	Fragments->MarkRenderStateDirty();
+}

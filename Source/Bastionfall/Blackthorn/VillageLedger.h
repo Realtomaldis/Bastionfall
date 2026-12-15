@@ -33,6 +33,7 @@ public:
 
 	UFUNCTION(Server, Reliable)
 	void ServerCut();
+	void RequestCut();
 	UFUNCTION(Server, Reliable)
 	void ServerGuard(bool bHeld);
 	void PoseHands(bool bVisible, bool bHeld, float DeltaSeconds);
@@ -51,6 +52,16 @@ private:
 	int32 VisualBeat = 1;
 	double VisualStart = -10.;
 	double ImpactTime = -10.;
+	double PredictedAt = -10.;
+	double LastInputAt = -10.;
+	int32 ImpactKind = 0;
+	float Strafe = 0.f;
+	float Forward = 0.f;
+	float TurnLag = 0.f;
+	double LastLook = 0.;
+	bool bInView = false;
+	bool bTrail = false;
+	FVector LastTip = FVector::ZeroVector;
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> Hands;
 	UFUNCTION(Client, Reliable)

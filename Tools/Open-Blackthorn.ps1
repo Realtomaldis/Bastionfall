@@ -38,7 +38,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $Sources = @(Get-ChildItem -LiteralPath (Join-Path $Root 'Audio') -Filter '*.wav')
-if ($Sources.Count -lt 27) { throw 'Incomplete Blackthorn audio sources.' }
+if ($Sources.Count -lt 36) { throw 'Incomplete Blackthorn audio sources.' }
 function Get-MissingSounds {
     $Sources | Where-Object { -not (Test-Path -LiteralPath (Join-Path $Root ("Content\BlackthornAudio\" + $_.BaseName + ".uasset"))) }
 }

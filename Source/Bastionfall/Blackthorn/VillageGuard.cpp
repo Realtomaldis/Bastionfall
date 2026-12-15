@@ -77,6 +77,7 @@ void AVillageGuard::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AVillageGuard, Life);
+	DOREPLIFETIME(AVillageGuard, FocusTarget);
 	DOREPLIFETIME(AVillageGuard, EnemyKind);
 	DOREPLIFETIME(AVillageGuard, bDown);
 	DOREPLIFETIME(AVillageGuard, Exchange);
@@ -274,7 +275,9 @@ void AVillageGuard::Patrol(float DeltaSeconds)
 
 	// If someone steps into the route, stop short, stagger retries and replan
 	// around their new position. Allow walking away from someone already close.
-	const FVector Next = Here + Offset.GetClampedToMaxSize(Speed * FMath::Min(DeltaSeconds, .08f));
+	const float Desired = Route.size() == 1 ? FMath::Min(Speed,float(FMath::Sqrt(1100.*Offset.Size()))) : Speed;
+	WalkSpeed = FMath::FInterpConstantTo(WalkSpeed,Desired,DeltaSeconds,600.f);
+	const FVector Next = Here + Offset.GetClampedToMaxSize(WalkSpeed * FMath::Min(DeltaSeconds, .08f));
 	auto Approaching = [&](const FVector& Other)
 	{
 		const double Distance = FVector::DistSquared2D(Next, Other);
@@ -354,6 +357,7 @@ void AVillageGuard::Tick(float DeltaSeconds)
 	}
 	if (HasAuthority() && !EnemyKind && !bDown && GetWorld()->GetTimeSeconds() >= FMath::Max(HoldUntil,AttackAt - .22))
 	{
+		if (Activity != uint8(HollowPose::Duty::Walk)) WalkSpeed = 0.f;
 		Patrol(DeltaSeconds);
 	}
 	if (GetNetMode() != NM_DedicatedServer)
@@ -380,7 +384,7 @@ void AVillageGuard::Animate(float DeltaSeconds)
 	if (bFirstPose)
 	{
 		DisplayYaw = GetActorRotation().Yaw;
-		LastPosition = Here;
+		LastPosition = LastRoot = Here;
 		Ground = Floor;
 		bPalette = Survey->UniformMaterial && Survey->UniformColours.Num() == HollowPose::MaterialCount;
 		Groups.SetNum(bPalette ? Survey->TroopShapes.Num() : 4 * HollowPose::MaterialCount);
@@ -389,17 +393,23 @@ void AVillageGuard::Animate(float DeltaSeconds)
 		Poses.SetNum(Groups.Num());
 		bFirstPose = false;
 	}
-	const double Travel = FVector::Dist2D(Here, LastPosition);
-	LastPosition = Here;
-	if (!EnemyKind)
+	// Smooth 20 Hz lane motion and remote corrections without moving collision.
+	const FVector Correction = LastRoot-Here;
+	LastRoot = Here;
+	RenderOffset = (RenderOffset+Correction).GetClampedToMaxSize(32.)*FMath::Exp(-27.*DeltaSeconds);
+	RenderOffset.Z = 0.;
+	const FVector Feet = Here+RenderOffset;
+	const double HeightScale = EnemyKind == 3 ? 1.32 : EnemyKind == 2 ? .91 : 1.;
+	const double Travel = FVector::Dist2D(Feet,LastPosition)/HeightScale;
+	LastPosition = Feet;
+	if (!EnemyKind || Life > 0)
 	{
 		auto* PC = GetWorld()->GetFirstPlayerController();
 		auto* UI = PC ? Cast<AVillageHUD>(PC->GetHUD()) : nullptr;
 		if (UI && !UI->ShowingTitle())
 		{
 			if (bWasDown != bDown) UI->TroopCue(bDown ? TEXT("Down") : TEXT("Rally"), Here);
-			else if (SeenSwing != Swing && Exchange == HollowExchange::Shot) UI->TroopCue(TEXT("Loose"), Here);
-			else if (Pose == Duty::Muster && StepNumber == 0)
+			else if (!EnemyKind && Pose == Duty::Muster && StepNumber == 0)
 			{
 				UI->TroopCue(TEXT("Salute"), Here);
 				++StepNumber;
@@ -416,19 +426,33 @@ void AVillageGuard::Animate(float DeltaSeconds)
 	Ground = FMath::FInterpTo(Ground, Floor, DeltaSeconds, 18.);
 	const auto* State = GetWorld()->GetGameState();
 	const double Clock = State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
-	if (SeenSwing != Swing) { SeenSwing = Swing; bClashPlayed = false; }
+	if (SeenSwing != Swing) { SeenSwing = Swing; bReleased = false; bHadTip = false; }
 	AttackAge = float(FMath::Max(0.,Clock - ExchangeStart));
 	const auto Act = bDown ? HollowExchange::Rest : HollowExchange::Action(Exchange);
-	if (!bClashPlayed && AttackAge >= HollowExchange::Contact && AttackAge < .56f &&
-		(Act == HollowExchange::Block || Act == HollowExchange::Counter || Act == HollowExchange::Cut ||
-		 Act == HollowExchange::ReturnCut))
+	const bool bShot = Act == HollowExchange::Shot;
+	if (EnemyKind && Life > 0 && (bShot || Act == HollowExchange::Cut || Act == HollowExchange::ReturnCut))
 	{
-		bClashPlayed = true;
+		const double Due = bShot ? HollowCombat::Arrival : HollowExchange::Contact;
+		if (AttackAge < Due)
+		{
+			auto* PC = GetWorld()->GetFirstPlayerController();
+			if (PC && PC->GetPawn() && FocusTarget.Get() == PC->GetPawn())
+			{
+				if (auto* UI = Cast<AVillageHUD>(PC->GetHUD()))
+					UI->Threat(Here,Due-AttackAge,bShot);
+			}
+		}
+	}
+	const double ReleaseAt = bShot ? HollowCombat::Release : HollowExchange::Contact-.12;
+	if (!bReleased && AttackAge >= ReleaseAt && AttackAge < ReleaseAt+.21 &&
+		(bShot || Act == HollowExchange::Cut || Act == HollowExchange::ReturnCut))
+	{
+		bReleased = true;
 		auto* PC = GetWorld()->GetFirstPlayerController();
 		auto* UI = PC ? Cast<AVillageHUD>(PC->GetHUD()) : nullptr;
 		if (UI && !UI->ShowingTitle())
-			UI->TroopCue(Act == HollowExchange::Block ? TEXT("Salute") :
-				Act == HollowExchange::Counter ? TEXT("Forge") : TEXT("Strike"),Here);
+			UI->TroopCue(bShot ? (EnemyKind ? TEXT("Kindle") : TEXT("Loose")) :
+				EnemyKind == 3 ? TEXT("Lunge") : TEXT("Sweep"),Here);
 	}
 	const double Yaw = GetActorRotation().Yaw;
 	DisplayYaw += FMath::FindDeltaAngleDegrees(DisplayYaw,Yaw)*(1. - FMath::Exp(-19. * DeltaSeconds));
@@ -441,18 +465,28 @@ void AVillageGuard::Animate(float DeltaSeconds)
 	const bool bFallen = EnemyKind && Life <= 0;
 	const bool bFading = EnemyKind && (Fade < 1.f || bFallen);
 	Fade = EnemyKind ? FMath::Min(1.f, Fade + DeltaSeconds / 1.6f) : 1.f;
-	const double Fall = bFallen ? FMath::SmoothStep(0., EnemyKind == 3 ? .84 : .64, double(AttackAge)) : 0.;
+	const double Fall = bFallen ? HollowCombat::Fall(AttackAge,EnemyKind == 3) : 0.;
+	if (bFallen && !bAsh && Fall >= .97 && AttackAge < 1.25f)
+	{
+		bAsh = true;
+		Survey->Scatter(Feet-FVector(0,0,96)-GetActorForwardVector()*85.,
+			GetActorForwardVector(),HollowCombat::Impact::Ash);
+	}
 	if (bFallen) Fade = FMath::Min(Fade,1.f-FMath::SmoothStep(.85f,1.3f,AttackAge));
 	const Duty Task = (bDown || bFallen) ? Duty::Pray : static_cast<Duty>(Activity);
-	Motion = FMath::FInterpConstantTo(Motion, Task == Duty::Walk ? 1.f : 0.f, DeltaSeconds, 6.f);
+	Motion = FMath::FInterpConstantTo(Motion, Task == Duty::Walk ? 1.f : 0.f, DeltaSeconds,
+		EnemyKind == 3 ? 5.f : 8.f);
 	Gesture = FMath::FInterpConstantTo(Gesture, Pose == Task && Task != Duty::Walk ? 1.f : 0.f, DeltaSeconds, 4.f);
 	if (Gesture <= 0.f) Pose = Task;
 
 	for (auto& Batch : Poses) Batch.Reset();
 	for (auto& Colours : Tints) Colours.Reset();
-	const double Flinch = FMath::Sin(Flash * (3.14159265/.18)) * (EnemyKind == 3 ? 4. : 10.);
+	const FVector LocalHit = GetActorQuat().UnrotateVector(HitDirection) *
+		HollowCombat::Stagger(GetWorld()->GetTimeSeconds()-HitTime,EnemyKind == 3);
 	const double Range2 = FVector::DistSquared(Survey->ViewLocation(), Here);
 	const FQuat Tumble = FRotator(90.*Fall,0.,0.).Quaternion();
+	const FVector LocalOffset = GetActorQuat().UnrotateVector(RenderOffset);
+	const double Buckle = bFallen ? FMath::Sin(PI*Fall) : 0.;
 	auto Emit = [&](const HollowPose::Part& Part)
 	{
 		// Below a few screen pixels skip fasteners and facial detail, never the silhouette.
@@ -461,27 +495,68 @@ void AVillageGuard::Animate(float DeltaSeconds)
 		const int32 Id = bPalette ? int32(Part.Form) : int32(Part.Form) * HollowPose::MaterialCount + Part.Tint;
 		if (bPalette) Tints[Id].Add(static_cast<uint8>(Part.Tint));
 		const FBox Bounds = Survey->TroopShapes[Part.Form]->GetBoundingBox();
-		const double Size = EnemyKind == 3 ? 1.32 : EnemyKind == 2 ? .91 : 1.;
+		const double Size = HeightScale;
 		const FVector Scale = Size * FVector(Part.Size.X, Part.Size.Y, Part.Size.Z) / Bounds.GetSize();
 		const FQuat Rotation = Turn * Tumble * FRotator(Part.Pitch, Part.Yaw, Part.Roll).Quaternion();
-		FVector Centre((Part.Centre.X - Flinch*FMath::Clamp((Part.Centre.Z-70.)/90.,0.,1.)) * Size, Part.Centre.Y * Size, Part.Centre.Z * Size + Ground - HollowPatrol::CentreHeight);
+		FVector Centre(Part.Centre.X*Size,Part.Centre.Y*Size,Part.Centre.Z*Size+Ground-HollowPatrol::CentreHeight);
+		Centre += LocalHit*FMath::Clamp((Part.Centre.Z-60.)/80.,0.,1.);
 		if (bFallen)
 		{
+			// Buckle the knees before the back touches down. Keep both heels low.
+			const double Bend = Buckle*FMath::Clamp(1.-FMath::Abs(Part.Centre.Z-46.)/46.,0.,1.);
+			Centre.X += 17.*Bend;
+			Centre.Z -= 13.*Buckle*FMath::Clamp(Part.Centre.Z/84.,0.,1.);
 			const FVector Foot(0,0,Ground-HollowPatrol::CentreHeight);
 			Centre = Foot + Tumble.RotateVector(Centre-Foot) + FVector(0,0,22.*Size*Fall);
 		}
-		Poses[Id].Emplace(Rotation, Turn.RotateVector(Centre) - Rotation.RotateVector(Bounds.GetCenter() * Scale), Scale);
+		Poses[Id].Emplace(Rotation, LocalOffset+Turn.RotateVector(Centre)
+			- Rotation.RotateVector(Bounds.GetCenter()*Scale),Scale);
 	};
-	HollowPose::Draw(Emit, bArcher, RosterSlot, Pose, GetWorld()->GetTimeSeconds(), Phase, Motion,
-		Gesture, GearTier, bLocket, EnemyKind, AttackAge, Act,
-		bPalette && Survey->TroopShapes.Num() == HollowPose::ShapeCount && Range2 < 4800.*4800., WeaponTier);
-	if (Act == HollowExchange::Shot && AttackAge < .46f)
+	const double Slope = EnemyKind && Here.X < -1800. && Here.X > -5800. ?
+		-.1*FMath::Cos(FMath::DegreesToRadians(DisplayYaw)) : 0.;
+	HollowPose::V Tip{};
+	HollowPose::Draw(Emit,bArcher,RosterSlot,Pose,Clock,Phase,Motion,Gesture,GearTier,bLocket,EnemyKind,
+		AttackAge,Act,bPalette && Survey->TroopShapes.Num() == HollowPose::ShapeCount &&
+		Range2 < 4800.*4800.,WeaponTier,Slope,&Tip);
+	const FVector Base = Feet+FVector(0,0,Ground-HollowPatrol::CentreHeight);
+	const FQuat Display = GetActorQuat()*Turn;
+	if (Tip.Z > 0.)
 	{
-		const double T = AttackAge / .46;
-		const FVector End = GetActorTransform().InverseTransformPosition(Impact);
-		const FVector P = (FMath::Lerp(FVector(54,0,30), End, T) + FVector(0,0,180*T*(1-T)))
-			/ (EnemyKind ? .91 : 1.);
-		Emit({HollowPose::Ball, HollowPose::Gold, {P.X, P.Y, P.Z+106}, {19,19,19}});
+		const FVector End = Base+Display.RotateVector(FVector(Tip.X,Tip.Y,Tip.Z)*HeightScale);
+		if (bHadTip) Survey->Streak(BladeEnd,End,EnemyKind == 3 ? 2.4f : 1.4f,
+			EnemyKind ? FLinearColor(.89f,.44f,.15f) : FLinearColor(.8f,.85f,.91f),.095f);
+		BladeEnd = End;
+	}
+	bHadTip = Tip.Z > 0.;
+	if (bShot && AttackAge >= HollowCombat::Release && AttackAge < HollowCombat::Arrival)
+	{
+		// Track the original actor only. The server rechecks sight and range on arrival.
+		const double T = HollowCombat::Flight(AttackAge);
+		const FVector Target = IsValid(FocusTarget.Get()) && FocusTarget.Get() != Survey.Get() ?
+			FocusTarget->GetActorLocation() : Impact;
+		const FVector End = Display.UnrotateVector(Target-Base)/HeightScale;
+		const FVector Start = EnemyKind ? FVector(48,16,177) : FVector(53,-12,140);
+		const FVector P = FMath::Lerp(Start,End,T)+FVector(0,0,HollowCombat::Arc(T,EnemyKind != 0));
+		const FVector Axis = (End-Start+FVector(0,0,(EnemyKind ? 56. : 148.)*(1.-2.*T))).GetSafeNormal();
+		const FRotator Angle = Axis.Rotation();
+		auto Dart = [&](double Offset,double Length,double Width,HollowPose::Cloth Dye)
+		{
+			const FVector C = P-Axis*Offset;
+			Emit({HollowPose::Round,Dye,{C.X,C.Y,C.Z},{Width,Width,Length},0.,Angle.Pitch-90.,Angle.Yaw});
+		};
+		if (EnemyKind)
+		{
+			Dart(7,18,8,HollowPose::Gold);
+			Dart(25,23,4,HollowPose::Green);
+			Survey->Streak(Base+Display.RotateVector((P-Axis*36)*HeightScale),
+				Base+Display.RotateVector(P*HeightScale),3.f,FLinearColor(.16f,.89f,.65f),.125f);
+		}
+		else
+		{
+			Dart(31,62,2.2,HollowPose::Leather);
+			Dart(4,9,4.5,HollowPose::Steel);
+			Dart(56,12,5,HollowPose::Linen);
+		}
 	}
 
 	for (int32 Id = 0; Id < Groups.Num(); ++Id)

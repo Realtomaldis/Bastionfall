@@ -1,6 +1,7 @@
 #pragma once
 
 #include "VillageExchange.h"
+#include "VillageCombat.h"
 #include <algorithm>
 #include <cmath>
 
@@ -51,23 +52,25 @@ namespace HollowPose
 	template<class Emit>
 	void Draw(Emit Add, bool Archer, int Slot, Duty Task, double Seconds, double Phase, double Motion,
 		double Gesture, int Gear, bool Locket, int Enemy = 0, double AttackAge = 1., HollowExchange::Action Act = HollowExchange::Rest,
-		bool Detailed = false, int WeaponTier = 0)
+		bool Detailed = false, int WeaponTier = 0, double Slope = 0., V* BladeTip = nullptr)
 	{
 		constexpr double Tau = 6.283185307179586;
 		constexpr double Degrees = 360 / Tau;
 		const Cloth Tunic = Archer ? Green : Red;
 		const Cloth Face = Slot % 3 == 2 ? Umber : Skin;
 		const Cloth Trim = Slot % 2 ? Gold : Linen;
-		const double Beat = Seconds * (1.9 + Slot * .07);
-		const double Breath = std::sin(Beat);
+		const double Weight = Enemy == 3 ? 1. : Enemy == 2 ? -.45 : .13*Gear;
+		const double Beat = Seconds * (1.9 + Slot * .07 - Weight*.38) + Slot*1.618;
+		const double Breath = .82*std::sin(Beat)+.18*std::sin(.68*Beat+Slot);
 		const double Bow = Task == Duty::Pray ? Gesture : 0.;
 		const double Hunch = (Task == Duty::Warm || Task == Duty::Shelter) ? Gesture : 0.;
 		const auto Frame = HollowExchange::Sample(Act,AttackAge);
 		const double Drive = Frame.ReachOut;
 		const double Cover = Frame.Brace;
 		const double Set = Frame.Ready;
-		const double Push = 8*Drive - 7*Frame.Recoil;
-		const double Hips = 88.5 - Frame.Drop + Motion * (1.3 - 1.6 * std::cos(2 * Tau * Phase)) - 7 * Bow;
+		const double Wind = Frame.Ready*(1.-Cover)*(1.-Drive);
+		const double Push = (8+2*Weight)*Drive - 7*Frame.Recoil - (3.+3*Weight)*Wind;
+		const double Hips = 88.5 - Frame.Drop - 3.*Weight*Wind + Motion * (1.3 - 1.6 * std::cos(2 * Tau * Phase)) - 7 * Bow;
 		const double Chest = Hips + 33 + .67 * Breath - 4 * Bow - 1.8 * Hunch;
 		const double Lean = (Detailed && Enemy ? (Enemy == 3 ? 4. : 7.) : 0.) + Push + 2.5 * Motion + 9 * Bow + 6 * Hunch;
 		// Shift weight over the supporting leg. Opposing hip and shoulder
@@ -75,7 +78,7 @@ namespace HollowPose
 		const double Idle = (1.-Motion)*(1.-Gesture);
 		const double Sway = 2.25 * Motion * std::sin(Tau * Phase) + Idle * 1.6 * std::sin(.71*Beat);
 		const double Stride = Motion * std::cos(Tau*Phase);
-		const double ShoulderRoll = 1.35 * Motion * std::sin(Tau*Phase);
+		const double ShoulderRoll = (1.35+.74*Weight) * Motion * std::sin(Tau*Phase);
 		auto Link = [&](Cloth Colour, V A, V B, double Width, Shape Form = Round)
 		{
 			const V D = B-A;
@@ -90,16 +93,17 @@ namespace HollowPose
 			const double T = std::fmod(Phase + (Side < 0 ? .5 : 0.), 1.);
 			const double Swing = std::max(0., 2*T-1);
 			const double Step = T <= .5 ? 30-120*T : -30*std::cos(Tau*.5*Swing);
-			const double Lift = Motion * 15 * std::sin(Tau*.5*Swing);
+			const double Lift = Motion * (15-Weight*3) * std::sin(Tau*.5*Swing);
 			const V Hip{Side*2.3*Stride,Side*10+Sway,Hips-Side*ShoulderRoll};
-			const V Ankle{Motion*Step + (1-Motion)*Side*4-Side*Set*12,Side*(12+3*Set),10+Lift};
+			const double FootX = Motion*Step + (1-Motion)*Side*4-Side*Set*12;
+			const V Ankle{FootX,Side*(12+3*Set),10+Lift+Slope*FootX};
 			const V Knee = Joint(Hip,Ankle,{1,Side*.1,0},40,39);
 			Link(Shadow,Hip,Knee,17);
 			Link(Boot,Knee,Ankle,14);
 			Link(Leather,Knee,(Knee*.78 + Ankle*.22),16.5);
 			Add(Part{Ball,Gear ? Steel : Boot,Knee+V{5,0,0},{13,16,18}});
-			Add(Part{Ball,Boot,Ankle+V{6,0,-1},{30,15,16},0,-Lift*.85});
-			Add(Part{Box,Shadow,Ankle+V{6,0,-7.5},{26,14,4.5},0,-Lift*.85});
+			Add(Part{Ball,Boot,Ankle+V{6,0,-1},{30,15,16},0,Degrees*std::atan(Slope)-Lift*.85});
+			Add(Part{Box,Shadow,Ankle+V{6,0,-7.5},{26,14,4.5},0,Degrees*std::atan(Slope)-Lift*.85});
 		}
 
 		if (Detailed)
@@ -117,7 +121,7 @@ namespace HollowPose
 		}
 		Add(Part{Round,Boot,{Lean*.34,Sway,Hips+14},{45,55,10}});
 		Add(Part{Box,Gilt,{22+Lean*.34,Sway,Hips+14},{4,11,9}});
-		Add(Part{Box,Leather,{9+Lean*.34,Sway+25,Hips+9},{16,11,17},0,0,-15});
+		Add(Part{Box,Leather,{9+Lean*.34,Sway+25,Hips+9},{16,11,17},4*Stride,Motion*9*std::sin(Tau*Phase-.6),-15});
 		if (Detailed)
 		{
 			Add(Part{Ball,Gilt,{18+Lean,Sway-12,Chest+10},{5,7,7}});
@@ -259,11 +263,27 @@ namespace HollowPose
 			}
 			const double Reach = Gesture*Gesture*(3.-2.*Gesture);
 			Wrist = Wrist*(1-Reach)+Goal*Reach;
-			if (Act == HollowExchange::Shot && AttackAge < .64)
+			if (Act == HollowExchange::Shot && AttackAge < .68)
 			{
-				const double Pulse = std::sin(AttackAge * Tau / 1.28);
-				const V Aim{Archer ? 50. : 61.,Side*18,Chest+14+11*std::cos(AttackAge*8)};
-				Wrist = Wrist*(1-Pulse) + Aim*Pulse;
+				const double Raise = HollowExchange::Ease(AttackAge/HollowCombat::Release)*
+					(1.-HollowExchange::Ease((AttackAge-.33)/.35));
+				const double Loose = HollowExchange::Ease((AttackAge-HollowCombat::Release)/.085);
+				const V Aim = Enemy ? V{48+7*Loose,Side*16,Chest+15+Side*6} :
+					Side < 0 ? V{53,-12,Chest+18} : V{15-13*Loose,8+9*Loose,Chest+23};
+				Wrist = Wrist*(1-Raise) + Aim*Raise;
+				if (!Enemy && Side < 0 && Raise > .025)
+				{
+					const V DrawPoint{15-13*Loose,8+9*Loose,Chest+23};
+					const V String = Wrist+(DrawPoint-Wrist)*(Raise*(1-Loose))+V{-9*Loose,0,0};
+					for (double Half : {-1.,1.})
+					{
+						const V Bend = Wrist+V{-5,0,Half*32}*Raise;
+						const V Nock = Wrist+V{-14,0,Half*53}*Raise;
+						Link(Leather,Wrist,Bend,3.7*Raise);
+						Link(Boot,Bend,Nock,2.6*Raise);
+						Link(Linen,Nock,String,.74*Raise);
+					}
+				}
 			}
 			if (Enemy == 2 && Side > 0 && !Set)
 			{
@@ -275,7 +295,7 @@ namespace HollowPose
 			if (Set > 0.)
 			{
 				const V Attack{25+42*Drive-7*Frame.Recoil, 21+17*Frame.Twist-16*Drive,
-					Chest+12+13*Frame.Twist+6*Drive};
+					Chest+12+13*Frame.Twist+6*Drive+Wind*(8+7*Weight)};
 				const V High{39-9*Frame.Recoil,25,Chest+31};
 				const V Support{35+7*Cover,-21+10*Cover,Chest+5+9*Cover};
 				const V Target = Side > 0 ? Attack*(1-Cover)+High*Cover : Support;
@@ -288,6 +308,7 @@ namespace HollowPose
 					const V Cross{0,Axis.Z,-Axis.Y};
 					const V Guard = Wrist+Axis*9;
 					const V Tip = Guard+Axis*(Set*(Enemy==3 ? 66. : 78.));
+					if (BladeTip && Set > .93 && Drive > .08) *BladeTip = Tip;
 					Link(Boot,Wrist-Axis*8,Guard,4.8*Set);
 					Link(Gilt,Guard-Cross*(Set*13),Guard+Cross*(Set*13),4*Set);
 					Link(Steel,Guard,Tip,(Enemy==3 ? 11. : 6.+WeaponTier*.5)*Set,

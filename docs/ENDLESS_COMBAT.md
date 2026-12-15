@@ -1,0 +1,39 @@
+# Blackthorn Hollow combat pass
+
+## Scope and changes
+
+The reference encounter is the first three Endless waves on the four roads around the Bastion. UE 5.9 C++ drives the session. The Third Person template still supplies the player skeleton, locomotion and CharacterMovement. The active encounter uses procedural camera hands and articulated instanced troops, separate from Epic’s example combat maps. No template map, class stats, shop costs, rewards or wave composition changed.
+
+- [Endless](../Source/Bastionfall/Blackthorn/Endless.cpp) rechecks the intended defender, facing for melee, visibility and range on the host. A Wisp’s close swing can no longer hit at casting range. Units accelerate into their lane and leave more space around Wardens. The host stops resolving attacks when the Bastion falls.
+- [Melee](../Source/Bastionfall/Blackthorn/VillageMelee.h) and [hands](../Source/Bastionfall/Blackthorn/VillageHands.cpp) start a remote player's opening wind-up locally. The host accepts or rejects it and starts buffered follow-ups. Right mouse cancels the queue while preserving a committed strike. Empty attacks can retry for 95 ms after slash contact or 75 ms after thrust contact. One success consumes the hit. Timing still depends on the host's 20 Hz siege update. A severe hitch can skip an active window.
+- [Guard](../Source/Bastionfall/Blackthorn/VillageGuard.cpp) and [pose](../Source/Bastionfall/Blackthorn/VillagePose.h) smooth motion, scale strides, pitch feet on the southern grade and vary breathing, anticipation, recoil and falls. The Archer draws a bow and the Wisp raises a focus. Shots leave at 0.18 s and reach the original target at 0.46 s. Flight is cosmetic and tracks the actor. Range and sight at contact decide damage. These are not free-flying collision projectiles.
+- [HUD](../Source/Bastionfall/Blackthorn/VillageHUD.cpp) shows one incoming direction at a time. Amber brackets signal a close swing and green signals a cast. Contact ticks are cream on hit, blue on block and gold on parry. The hand pauses briefly on a confirmed strike without stopping world time. The camera impulse leaves control rotation alone.
+- [Effects](../Source/Bastionfall/Blackthorn/VillageEffects.cpp) and [shared rules](../Source/Bastionfall/Blackthorn/VillageCombat.h) use one reusable instanced mesh component, the level’s cube and uniform material. Local trails, metal fragments, magical flecks, masonry debris and death dust expire without spawning particle actors or lights. Cosmetic contacts use an unreliable multicast. Missing packets can suppress sparks, reactions or sounds without changing health. The guard replicates its focus and reuses the existing action clock. The [audio bank](../Audio/README.md) adds nine original cues. Nearby sounds have distance falloff, pitch variation and a six-start limit per 100 ms.
+
+## Verification
+
+Linux source checks passed with Python unittest discovery and GCC C++20. The [encounter test](../Tools/Blackthorn/test_combat.py) also passed with address and undefined-behaviour sanitizers. It samples timing offsets, poses, effect quotas and lifetimes. It does not run Unreal, physics, actual replication or GPU code.
+
+### Windows checklist
+
+1. Close Unreal. In PowerShell run the following on a clean checkout.
+
+```powershell
+Set-Location C:\Dev\Bastionfall
+git switch m1/blackthorn-hollow
+git pull --ff-only
+git lfs pull
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\Open-Blackthorn.ps1
+```
+
+2. Confirm the Harness map opens. The launcher builds BastionfallEditor Win64 Development and imports missing WAVs. Use Play in Selected Viewport. Choose Endless and hire a Footman and Archer during preparation. Follow the north approach on foot. Move forward, strafe, back up and hold Shift. Check hand lag on turns, steps and sprint transitions.
+3. Click left during recovery twice for the three-hit chain. Repeat with right mouse held after queuing. Confirm only the committed blow lands. Strike empty air and behind cover. Expect a swing without contact ticks or impact audio. Raise right mouse in the last 0.20 s before a frontal melee hit. Compare the gold parry with an earlier blue block. Step out of reach during wind-up. Check that no other unit inherits the hit.
+4. In wave two watch arrow and Wisp releases. Break sight during flight. Confirm a blocked path causes no damage. In wave three compare Warden spacing, recoil, dust and slower fall. Press Tab for command view, T for rain and Y to advance time on the host. Inspect both bridge and southern slope. Let one lane reach the keep. Check the HP change, debris and crack cue, then defeat and restart. Verify 75 crowns per player exactly once per cleared wave.
+5. In the console compare `bf.CombatFX 0`, `1` and `2` (off, 48 or 128 marks). Trails use at most half the pool. Bursts reduce beyond 11 m and 22.5 m and stop beyond 42 m. Compare `bf.ImpactKick 0` with the default `bf.ImpactKick 0.55`. Use `stat unit`, `stat game`, `stat RHI` and `stat memory` on a quiet road and at the same camera position during repeated busy waves. Check that the fragment component count stays at one after its first use and no marks remain visible after a second of calm.
+6. Repeat with two PIE players, Play As Listen Server and separate windows. Start Endless on the host and enter the village on the guest. Compare a guest attack, parry, rejected purchase, simultaneous hits and wave rewards. Add latency and packet loss through network emulation. Disconnect the guest during a cast, verify no retargeted damage or lingering recruits, then test a late join. Check a packaged Windows build separately, including cooked audio.
+
+## Remaining production work
+
+Windows build, editor play, packaged build, multiplayer and frame cost are unverified. The highest priority is a two-player capture comparing input, contact and sound under latency. Check predicted swing corrections, shot tracking near cover, crowd intersections and ground contact on uneven paving. Blade arcs still use reach and angle checks with line of sight. Pose recoil is cosmetic. The player body seen by others retains template animations. Authored attack montages, full-body foot IK, cloth simulation, recorded performance audio and custom Niagara assets would need content production and editor validation.
+
+The current encounter has a damageable keep. It has no firing towers, explosion abilities, critical-hit roll or dedicated dodge action. Those events were left out to preserve balance and avoid misleading cues.

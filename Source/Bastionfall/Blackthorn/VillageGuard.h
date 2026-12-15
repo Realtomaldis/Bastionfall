@@ -56,7 +56,17 @@ private:
 	double DefenceAt = 0.;
 	double HoldUntil = 0.;
 	double DisplayYaw = 0.;
-	bool bClashPlayed = false;
+	bool bReleased = false;
+	double HitTime = -10.;
+	FVector HitDirection = FVector::ZeroVector;
+	FVector BladeEnd = FVector::ZeroVector;
+	bool bHadTip = false;
+	bool bAsh = false;
+	float TravelSpeed = 0.f;
+	FVector RenderOffset = FVector::ZeroVector;
+	FVector LastRoot = FVector::ZeroVector;
+	UPROPERTY(Replicated)
+	TObjectPtr<AActor> FocusTarget;
 	TWeakObjectPtr<AVillageGuard> ChallengedBy;
 	double ContactAt = 0.;
 	TWeakObjectPtr<AActor> Intended;
@@ -85,6 +95,7 @@ private:
 	float PauseLeft = 0.f;
 	float GreetingDelay = 0.f;
 	float Speed = 0.f;
+	float WalkSpeed = 0.f;
 	double TargetYaw = 0.;
 
 	// Local pose, never replicated. Keep buffers and instances between frames.
