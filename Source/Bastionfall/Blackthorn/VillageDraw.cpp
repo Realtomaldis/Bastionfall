@@ -1,6 +1,8 @@
 #include "Blackthorn/VillageHUD.h"
 
 #include "Blackthorn/BlackthornSurvey.h"
+#include "Blackthorn/EndlessRules.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Blackthorn/VillageLedger.h"
 #include "Engine/Canvas.h"
 #include "Engine/Font.h"
@@ -204,6 +206,30 @@ void AVillageHUD::DrawTitle(const ABlackthornSurvey& Map)
 	Button(TEXT("Confirm"), TEXT("Back"), 572, 651, 296, true);
 }
 
+void AVillageHUD::DrawForecast(const ABlackthornSurvey& Map, float Y)
+{
+	if (!Map.Countdown || !Map.BastionHP || Map.IncomingRoads.IsEmpty()) return;
+	const TCHAR* Names[] = {TEXT("North"),TEXT("East"),TEXT("South"),TEXT("West")};
+	const float Width = 480.f / Map.IncomingRoads.Num();
+	const double Heading = PlayerOwner->PlayerCameraManager ?
+		PlayerOwner->PlayerCameraManager->GetCameraRotation().Yaw : PlayerOwner->GetControlRotation().Yaw;
+	Frame(299,Y-23,842,46,Night,Brass);
+	Label(TEXT("Incoming"),320,Y,23,Saffron,112,false,true);
+	for (int32 I=0; I<Map.IncomingRoads.Num(); ++I)
+	{
+		const int32 Road = Map.IncomingRoads[I];
+		if (Road < 0 || Road >= 4) continue;
+		const float X = 449.f + Width*I;
+		const double Angle = FMath::DegreesToRadians(90.*Road-Heading);
+		const float DX = float(FMath::Sin(Angle)), DY = -float(FMath::Cos(Angle));
+		for (float Side : {-1.f,1.f})
+			DrawLine(Left+(X+9*DX)*Unit,Top+(Y+9*DY)*Unit,
+				Left+(X-6*DX+Side*DY*7)*Unit,Top+(Y-6*DY-Side*DX*7)*Unit,Chilli,3*Unit);
+		Label(FString::Printf(TEXT("%d. %s"),I+1,Names[Road]),X+17,Y,23,Milk,90);
+	}
+	Label(FString::Printf(TEXT("Clear   +%d crowns"),Endless::Reward(Map.Wave)),927,Y,22,Saffron,197);
+}
+
 void AVillageHUD::DrawGuide(const ABlackthornSurvey& Map, const UVillageLedger& Ledger, EVillageSite Nearby)
 {
 	const FVillageRoster& Roster = Ledger.GetRoster();
@@ -222,6 +248,7 @@ void AVillageHUD::DrawGuide(const ABlackthornSurvey& Map, const UVillageLedger& 
 			Map.Countdown ? FString::Printf(TEXT("Prepare   %ds"), Map.Countdown) :
 			FString::Printf(TEXT("%d enemies   /   %d HP"), Map.Remaining, HP);
 		Frame(391,104,658,48,Glass,Brass);
+		DrawForecast(Map,181);
 		Label(FString::Printf(TEXT("Endless   /   Wave %d     Bastion %d / 500     %s"), Map.Wave, Map.BastionHP, *State),
 			720,128,25,Saffron,630,true);
 	}
@@ -407,7 +434,7 @@ void AVillageHUD::DrawCastle(const ABlackthornSurvey& Map, const UVillageLedger&
 		if (Index == Count) Label(TEXT("Recruit at the barracks"), 447, Y, 23, Silver, 236);
 	}
 	Label(FString::Printf(TEXT("Garrison   %d / %d        Full health   %d        Upgrades   %d        Charms   %d        Spent   %d"),
-		Count, FVillageRoster::Capacity, Healthy, Upgrades, Charms, FVillageRoster::StartingCrowns - Roster.Crowns),
+		Count, FVillageRoster::Capacity, Healthy, Upgrades, Charms, Roster.Spent),
 		720, 185, 27, Milk, 810, true);
 	Frame(735, 236, 412, 380, Cloth, Brass, 15);
 	Portrait(Member.ClassId, 820, 314, 114);
@@ -430,6 +457,7 @@ void AVillageHUD::DrawPanel(const ABlackthornSurvey& Map, const UVillageLedger& 
 	const int32 Count = Roster.Defenders.Num();
 	DrawRect(VillageColour(3, 0, 23, 113), 0, 0, Canvas->SizeX, Canvas->SizeY);
 	Frame(248, 64, 944, 652, Glass, Brass, 20);
+	DrawForecast(Map,34);
 	Price(Roster.Crowns, 344, 115);
 	Label(UVillageLedger::Title(OpenSite), 720, 114, 54, Milk, 478, true, true);
 	Trim(407, 86, 118, 58, 0, 384, 255, 127, Brass);

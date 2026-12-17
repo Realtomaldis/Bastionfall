@@ -15,6 +15,8 @@ namespace Endless
 		return S;
 	}
 	inline int Count(int Wave) { return 4 + 2 * (Wave - 1); }
+	inline int Reward(int Wave) { return 85 + 5*(Wave-1); }
+	inline int HomeIndex(int Index, int Roads) { return Index % Roads; }
 	inline int Fronts(int Wave) { return Wave <= 2 ? 1 : Wave <= 4 ? 2 : Wave <= 6 ? 3 : 4; }
 
 	// Shuffle the road order once. Open each selected front on a separate
@@ -44,7 +46,7 @@ namespace Endless
 		for (int I=0; I<4; ++I)
 		{
 			const auto& F = Lines[I];
-			if (!F.Living || F.Assigned >= 10) continue;
+			if (!F.Living || F.Assigned >= 40) continue;
 			const double Need = (F.Living + (F.Nearest < 2700. ? 4. : 0.))/(1.+F.Assigned);
 			if (Need > Score) { Best = I; Score = Need; }
 		}
@@ -66,6 +68,19 @@ namespace Endless
 	inline Post Formation(Front& Line, int Road, bool Archer)
 	{
 		const int Seat = Archer ? Line.Bows++ : Line.Feet++;
+		// A full co-op roster can converge on one road. Pack from opposite
+		// ends of the same grid, narrowing at the bridge and upper slope.
+		if (Line.Assigned > 10)
+		{
+			const int Slot = Archer ? 41-Seat : Seat;
+			if (Slot < 6)
+			{
+				const int Front[] = {0,-150,150};
+				return {Road,2500-150*(Slot/3),Front[Slot%3]};
+			}
+			const int Wide[] = {50,-100,200,-250};
+			return {Road,2200-150*((Slot-6)/4),Wide[(Slot-6)%4]};
+		}
 		const int Row = Seat / 3;
 		const int Columns[] = {0,-150,150};
 		return {Road, Archer ? 1100+150*Row : FrontDepth(Line)-150*Row, Columns[Seat%3]};

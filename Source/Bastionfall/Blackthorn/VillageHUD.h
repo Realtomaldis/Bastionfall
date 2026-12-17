@@ -45,6 +45,7 @@ private:
 	bool Mouse(float& X, float& Y) const;
 	bool Control(FName Action, float X, float Y, float W, float H);
 	void DrawTitle(const ABlackthornSurvey& Map);
+	void DrawForecast(const ABlackthornSurvey& Map, float Y);
 	void DrawGuide(const ABlackthornSurvey& Map, const UVillageLedger& Ledger, EVillageSite Nearby);
 	void DrawPanel(const ABlackthornSurvey& Map, const UVillageLedger& Ledger);
 	void DrawOffer(const ABlackthornSurvey& Map, const FVillageRoster& Roster, int32 Index);

@@ -77,6 +77,9 @@ struct FVillageRoster
 	int32 Crowns = StartingCrowns;
 
 	UPROPERTY()
+	int32 Spent = 0;
+
+	UPROPERTY()
 	int32 Revision = 0;
 
 	FVillageOffer Quote(EVillageSite Site, int32 Choice, int32 Slot) const;

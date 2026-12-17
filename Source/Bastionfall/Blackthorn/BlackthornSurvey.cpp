@@ -575,6 +575,7 @@ void ABlackthornSurvey::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 	DOREPLIFETIME(ABlackthornSurvey, BastionHP);
 	DOREPLIFETIME(ABlackthornSurvey, Remaining);
 	DOREPLIFETIME(ABlackthornSurvey, Countdown);
+	DOREPLIFETIME(ABlackthornSurvey, IncomingRoads);
 	DOREPLIFETIME(ABlackthornSurvey, OpenDoors);
 	DOREPLIFETIME(ABlackthornSurvey, WeatherId);
 	DOREPLIFETIME(ABlackthornSurvey, WeatherFrom);

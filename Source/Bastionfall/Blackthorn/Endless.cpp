@@ -33,6 +33,9 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		for (int32& Last : LastArrival) Last = -1;
 		Endless::Schedule(Wave, [](int Limit) { return FMath::RandHelper(Limit); },
 			[this](int Road) { LastArrival[Road] = SpawnRoads.Add(Road); });
+		IncomingRoads.Reset();
+		for (int32 I=0; I<Endless::Fronts(Wave); ++I) IncomingRoads.Add(SpawnRoads[I]);
+		ForceNetUpdate();
 	}
 	SpawnDelay -= Step;
 	Countdown = Spawned ? 0 : FMath::Max(0, FMath::CeilToInt(SpawnDelay));
@@ -113,13 +116,15 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 	// Reserve home positions before assigning relief. Keep each squad's
 	// original road through the wave even when a member goes down.
 	int32 Infantry = 0, Archers = 0;
+	for (const auto& Entry : Patrol)
+		if (Entry.IsValid() && !Entry->bArcher) ++Archers;
 
 	for (const auto& Entry : Patrol)
 	{
 		AVillageGuard* Soldier = Entry.Get();
 		if (!Soldier) continue;
 		const int32 Index = Soldier->bArcher ? Archers++ : Infantry++;
-		const int32 Home = Index%4;
+		const int32 Home = IncomingRoads[Endless::HomeIndex(Index,IncomingRoads.Num())];
 		Soldier->Lane = Home;
 		if (!Soldier->bDown && (Lines[Home].Pending || Lines[Home].Living)) ++Lines[Home].Assigned;
 	}
@@ -129,8 +134,15 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		if (!Soldier || Soldier->bDown) continue;
 		const int32 Home = Soldier->Lane;
 		const int32 Road = Endless::Support(Lines,Home);
+		if (Road != Home) ++Lines[Road].Assigned;
+		Soldier->Lane = Road;
+	}
+	for (const auto& Entry : Patrol)
+	{
+		AVillageGuard* Soldier = Entry.Get();
+		if (!Soldier || Soldier->bDown) continue;
+		const int32 Road = Soldier->Lane;
 		auto& Line = Lines[Road];
-		if (Road != Home) ++Line.Assigned;
 		const auto Post = Endless::Formation(Line,Road,Soldier->bArcher);
 		const FVector Out = Roads[Road];
 		const FVector Goal = Out*Post.Depth + FVector(-Out.Y,Out.X,0)*Post.Across;
@@ -473,7 +485,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 				Ally.Stats->Health = Ally.Stats->MaxHealth()/2;
 				SetDown(Ally,false);
 			}
-			if (!Ally.Guard && BastionHP) Ally.Ledger->Roster.Crowns += 75;
+			if (!Ally.Guard && BastionHP) Ally.Ledger->Roster.Crowns += Endless::Reward(Wave);
 			++Ally.Ledger->Roster.Revision;
 		}
 		if (!BastionHP)

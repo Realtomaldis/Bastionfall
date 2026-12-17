@@ -20,6 +20,7 @@ class SiegeTest(unittest.TestCase):
 int main() {
     using namespace Endless;
     std::mt19937 rng(123);
+    assert(Reward(1)==85 && Reward(2)==90 && Reward(10)==130);
     Front lines[4];
     lines[1].Pending=true;
     lines[2].Living=2;
@@ -34,6 +35,7 @@ int main() {
     assert(FrontDepth(lines[2])==1700);
     for (int w=1; w<=500; ++w) {
         assert(Count(w)>Count(w-1));
+        assert(Reward(w)-Reward(w-1)==5);
         int lanes=0, types=0;
         int total=0;
         Schedule(w,[&](int n){return rng()%n;},[&](int road){

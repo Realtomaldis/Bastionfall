@@ -117,6 +117,8 @@ public:
 	int32 Remaining = 0;
 	UPROPERTY(Replicated)
 	int32 Countdown = 0;
+	UPROPERTY(Replicated)
+	TArray<int32> IncomingRoads;
 	void StartEndless();
 	void AdvanceSiege(float DeltaSeconds);
 

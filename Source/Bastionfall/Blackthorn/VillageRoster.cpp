@@ -122,6 +122,7 @@ const TCHAR* FVillageRoster::Purchase(EVillageSite Nearby, EVillageSite Requeste
 		Defenders[Slot] = Offer.Preview;
 	}
 	Crowns -= Offer.Price;
+	Spent += Offer.Price;
 	++Revision;
 	return nullptr;
 }
