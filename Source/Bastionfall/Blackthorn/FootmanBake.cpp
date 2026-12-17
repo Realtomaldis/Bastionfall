@@ -2,6 +2,7 @@
 
 #if WITH_EDITOR
 #include "Blackthorn/RaiderMotion.h"
+#include "Blackthorn/RaiderStride.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/Skeleton.h"
 #include "Animation/AnimData/IAnimationDataModel.h"
@@ -289,6 +290,56 @@ static bool ShapeRaider(UAnimSequence* Clip, FootmanBake::FPose& Pose, int32 Cou
 	return true;
 }
 
+// Align both Blend Space samples to the same leading foot. Reorder the
+// entire pose so shoulders and weapons stay in phase with the legs.
+static RaiderStride::Cycle MeasureStride(FootmanBake::FPose& Pose, int32 Left, int32 Right, int32 Count)
+{
+	const FVector Across = (Pose.Bind[Right].GetTranslation()-Pose.Bind[Left].GetTranslation()).GetSafeNormal();
+	const FVector Forward = FVector::CrossProduct(Across, FVector::UpVector);
+	RaiderStride::Cycle Cycle;
+	for (int32 I=0; I<Count; ++I)
+	{
+		Pose.Sample(I);
+		const FVector Span = Pose.World[Left].GetTranslation()-Pose.World[Right].GetTranslation();
+		Cycle.Observe(I, FVector::DotProduct(Span,Forward), Span.Z);
+	}
+	return Cycle;
+}
+
+static bool AlignStride(UAnimSequence* Clip, FootmanBake::FPose& Pose, int32 Left, int32 Right, int32 Count, double Speed)
+{
+	if (Count < 4) return false;
+	const RaiderStride::Cycle Cycle = MeasureStride(Pose, Left, Right, Count);
+	auto& Writer = Clip->GetController();
+	for (int32 Id=0; Id<Pose.Names.Num(); ++Id)
+	{
+		const FName Key = Pose.Names[Id];
+		if (!Clip->GetDataModel()->IsValidBoneTrackName(Key)) continue;
+		const auto Original = Pose.Tracks[Id];
+		TArray<FVector3f> Positions, Scales;
+		TArray<FQuat4f> Rotations;
+		for (int32 I=0; I<Count; ++I)
+		{
+			FTransform Local = Original[Cycle.Source(I, Count)];
+			if (I)
+			{
+				FQuat Q = Local.GetRotation();
+				Q.EnforceShortestArcWith(Pose.Tracks[Id][I-1].GetRotation());
+				Local.SetRotation(Q);
+			}
+			Pose.Tracks[Id][I] = Local;
+			Positions.Add(FVector3f(Local.GetTranslation()));
+			Rotations.Add(FQuat4f(Local.GetRotation()));
+			Scales.Add(FVector3f(Local.GetScale3D()));
+		}
+		if (!Writer.SetBoneTrackKeys(Key,Positions,Rotations,Scales,false)) return false;
+	}
+	Clip->RateScale = float(Cycle.Rate(Count, Clip->GetPlayLength(), Speed));
+	UE_LOG(LogTemp, Display, TEXT("Raider stride %s reversed=%d phase=%d rate=%.2f"), *Clip->GetPathName(),
+		int32(Cycle.Backwards()), Cycle.First, Clip->RateScale);
+	return true;
+}
+
 // Only applied to gameplay duplicates. AI owns horizontal travel.
 bool PrepareFootmanTravel(UAnimSequence* Clip, const FString& UnitKind)
 {
@@ -303,6 +354,7 @@ bool PrepareFootmanTravel(UAnimSequence* Clip, const FString& UnitKind)
 	if (Left == INDEX_NONE || Right == INDEX_NONE || Hips == INDEX_NONE ||
 		!Clip->GetDataModel()->IsValidBoneTrackName(TEXT("pelvis"))) return false;
 	const bool bFall = Clip->GetName().EndsWith(TEXT("_Fall"));
+	const bool bGait = bRaider && (Clip->GetName().EndsWith(TEXT("_Walk")) || Clip->GetName().EndsWith(TEXT("_Run")));
 	auto ContactHeight = [&](const FootmanBake::FPose& Sampled)
 	{
 		double Height = SoleHeight(Sampled, Left, Right);
@@ -332,28 +384,47 @@ bool PrepareFootmanTravel(UAnimSequence* Clip, const FString& UnitKind)
 		{
 			FVector Offset = Keys[I].GetTranslation() - Start - Drift * (double(I)/(Count-1));
 			Offset.Z = 0.;
-			FVector Position = Origin + Offset.GetClampedToMaxSize(14.);
+			// Falls are one-shot poses. Keep the hips over the death location
+			// and let the limbs and spine perform the collapse.
+			FVector Position = bFall ? Origin : Origin + Offset.GetClampedToMaxSize(bGait ? 4. : 14.);
 			Position.Z = Keys[I].GetTranslation().Z;
 			Pose.Tracks[Id][I].SetTranslation(Position);
 			if (Id == Hips)
 			{
 				Pose.Sample(I);
+				if (bFall)
+				{
+					// Pin in component space even if the imported root turns.
+					FVector Pin = Pose.Bind[Hips].GetTranslation() - Pose.World[Hips].GetTranslation();
+					Pin.Z = 0.;
+					Position += Pose.World[Pose.Parents[Hips]].InverseTransformVector(Pin);
+				}
 				const FVector Lift(0,0,-ContactHeight(Pose));
 				Position += Pose.World[Pose.Parents[Hips]].InverseTransformVector(Lift);
 				if (Position.ContainsNaN()) return false;
 			}
+			Pose.Tracks[Id][I].SetTranslation(Position);
 			P.Add(FVector3f(Position));
 			Q.Add(FQuat4f(Keys[I].GetRotation()));
 			Scales.Add(FVector3f(Keys[I].GetScale3D()));
 		}
 		if (!Writer.SetBoneTrackKeys(Key,P,Q,Scales,false)) return false;
 	}
+	if (bGait)
+	{
+		const bool bRun = Clip->GetName().EndsWith(TEXT("_Run"));
+		const double Speed = RaiderStride::Pace(UnitKind == TEXT("Warden"), UnitKind == TEXT("Wisp"), bRun);
+		if (!AlignStride(Clip, Pose, Left, Right, Count, Speed)) return false;
+	}
 	FootmanBake::FPose Check;
 	if (!Check.Read(Clip, Count)) return false;
+	if (bGait && MeasureStride(Check, Left, Right, Count).Backwards()) return false;
 	double Worst = 0.;
 	for (int32 I=0; I<Count; ++I)
 	{
 		Check.Sample(I);
+		if (bFall && FVector::Dist2D(Check.World[Hips].GetTranslation(), Check.Bind[Hips].GetTranslation()) > .1)
+			return false;
 		const double Error = FMath::Abs(ContactHeight(Check));
 		if (!FMath::IsFinite(Error)) return false;
 		Worst = FMath::Max(Worst, Error);

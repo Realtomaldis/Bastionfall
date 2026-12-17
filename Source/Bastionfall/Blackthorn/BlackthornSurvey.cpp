@@ -173,6 +173,12 @@ void ABlackthornSurvey::BlendWeather()
 void ABlackthornSurvey::BeginPlay()
 {
 	Super::BeginPlay();
+	// Override the grade on already-generated maps as well as fresh ones.
+	if (auto* Exposure = FindComponentByClass<UPostProcessComponent>())
+	{
+		Exposure->Settings.bOverride_MotionBlurAmount = true;
+		Exposure->Settings.MotionBlurAmount = 0.f;
+	}
 #if WITH_EDITOR
 	for (const FString& LoadoutRole : {FString(TEXT("Footman")), FString(TEXT("Archer")),
 		FString(TEXT("Waxbound")), FString(TEXT("Warden")), FString(TEXT("Wisp"))})

@@ -3,6 +3,7 @@
 #include "Animation/AnimSequence.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Blackthorn/EndlessRules.h"
+#include "Blackthorn/RaiderStride.h"
 
 #include "Blackthorn/BlackthornSurvey.h"
 #include "Blackthorn/VillageHUD.h"
@@ -503,10 +504,8 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 		LastVeil = Fade;
 	}
 	// Travel is measured in unscaled mesh space, including on the hill.
-	const float March = EnemyKind == Endless::Warden ? 97.5f : EnemyKind == Endless::Wisp ? 132.5f :
-		EnemyKind == Endless::Waxbound ? 117.5f : 125.f;
-	const float Sprint = EnemyKind == Endless::Warden ? 280.f/1.32f : EnemyKind == Endless::Wisp ? 205.f/.91f :
-		EnemyKind == Endless::Waxbound ? 232.f : 430.f;
+	const float March = EnemyKind ? float(RaiderStride::Pace(EnemyKind == Endless::Warden, EnemyKind == Endless::Wisp, false)) : 125.f;
+	const float Sprint = EnemyKind ? float(RaiderStride::Pace(EnemyKind == Endless::Warden, EnemyKind == Endless::Wisp, true)) : 430.f;
 	const float Goal = Pace <= March ? 50.f * Pace / March : 50.f + 50.f * (Pace - March) / (Sprint - March);
 	Anim->GroundPace = FMath::FInterpTo(Anim->GroundPace, FMath::Min(Goal, 100.f), DeltaSeconds, 13.f);
 
@@ -637,10 +636,14 @@ void AVillageGuard::Animate(float DeltaSeconds)
 		Poses.SetNum(Groups.Num());
 		bFirstPose = false;
 	}
+	const bool bFallen = EnemyKind && Life <= 0;
 	// Smooth 20 Hz lane motion and remote corrections without moving collision.
 	const FVector Correction = LastRoot-Here;
 	LastRoot = Here;
-	RenderOffset = (RenderOffset+Correction).GetClampedToMaxSize(32.)*FMath::Exp(-27.*DeltaSeconds);
+	// Freeze the last displayed contact point instead of easing the body
+	// back towards the actor during the death montage.
+	if (bFallen) RenderOffset += Correction;
+	else RenderOffset = (RenderOffset+Correction).GetClampedToMaxSize(32.)*FMath::Exp(-27.*DeltaSeconds);
 	RenderOffset.Z = 0.;
 	const FVector Feet = Here+RenderOffset;
 	const double HeightScale = EnemyKind == 3 ? 1.32 : EnemyKind == 2 ? .91 : 1.;
@@ -703,13 +706,12 @@ void AVillageGuard::Animate(float DeltaSeconds)
 				EnemyKind == 3 ? TEXT("Lunge") : TEXT("Sweep"),Here);
 	}
 	const double Yaw = GetActorRotation().Yaw;
-	DisplayYaw += FMath::FindDeltaAngleDegrees(DisplayYaw,Yaw)*(1. - FMath::Exp(-19. * DeltaSeconds));
+	if (!bFallen) DisplayYaw += FMath::FindDeltaAngleDegrees(DisplayYaw,Yaw)*(1. - FMath::Exp(-19. * DeltaSeconds));
 	const FQuat Turn(FVector::UpVector,FMath::DegreesToRadians(DisplayYaw-Yaw));
 	const int32 Wet = FMath::RoundToInt(Survey->KitWetness()*12.f);
 	const bool bRefreshHit = Wet != WetBand || Flash > 0 || Life < SeenLife;
 	WetBand = Wet;
 	Flash = Life < SeenLife ? .18f : FMath::Max(0.f, Flash - DeltaSeconds);
-	const bool bFallen = EnemyKind && Life <= 0;
 	const bool bFading = EnemyKind && (Fade < 1.f || bFallen);
 	Fade = EnemyKind ? FMath::Min(1.f, Fade + DeltaSeconds / 1.6f) : 1.f;
 	const double Fall = bFallen ? HollowCombat::Fall(AttackAge,EnemyKind == 3) : 0.;
@@ -728,7 +730,7 @@ void AVillageGuard::Animate(float DeltaSeconds)
 
 	for (auto& Batch : Poses) Batch.Reset();
 	for (auto& Colours : Tints) Colours.Reset();
-	const FVector LocalHit = GetActorQuat().UnrotateVector(HitDirection) *
+	const FVector LocalHit = bFallen ? FVector::ZeroVector : GetActorQuat().UnrotateVector(HitDirection) *
 		HollowCombat::Stagger(GetWorld()->GetTimeSeconds()-HitTime,EnemyKind == 3);
 	const double Range2 = FVector::DistSquared(Survey->ViewLocation(), Here);
 	const FQuat Tumble = FRotator(90.*Fall,0.,0.).Quaternion();

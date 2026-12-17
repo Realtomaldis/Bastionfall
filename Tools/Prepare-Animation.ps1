@@ -71,3 +71,4 @@ if ($Process.ExitCode -ne 0 -or -not (Select-String -LiteralPath $Log -SimpleMat
 if ($Retarget) { Select-String -LiteralPath $Log -SimpleMatch "max limb error" | Select-Object -Last 3 }
 Select-String -LiteralPath $Log -SimpleMatch $Marker
 if ($Archers -or $ApplyFootman -or $Enemies) { Select-String -LiteralPath $Log -SimpleMatch "Company soles" | Select-Object -Last 3 }
+if ($Enemies) { Select-String -LiteralPath $Log -SimpleMatch "Raider stride" | ForEach-Object { Write-Host $_.Line } }

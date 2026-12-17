@@ -38,10 +38,34 @@ class RaiderMotionTests(unittest.TestCase):
             subprocess.run(['g++','-std=c++20','-Wall','-Werror','-I',str(header),'-x','c++','-','-o',str(exe)],
                            check=True, text=True, input=r'''
 #include "RaiderMotion.h"
+#include "RaiderStride.h"
 #include <cassert>
 #include <initializer_list>
 using namespace RaiderMotion;
 int main() {
+    RaiderStride::Cycle idle;
+    for(int i=0; i<=60; ++i) idle.Observe(i,0,0);
+    assert(!idle.Backwards() && idle.Rate(61,1.,200.)==1.);
+    for(int direction : {-1,1}) for(int phase : {0,17,38}) {
+        RaiderStride::Cycle measured, corrected;
+        double lead[61], height[61];
+        for(int i=0; i<=60; ++i) {
+            double t = (i+phase)*6.283185307179586/60;
+            lead[i] = 60*std::cos(t);
+            height[i] = -direction*20*std::sin(t);
+            measured.Observe(i,lead[i],height[i]);
+        }
+        assert(measured.Backwards()==(direction<0));
+        assert(measured.Source(0,61)==measured.Source(60,61));
+        assert(lead[measured.Source(0,61)]>59.);
+        assert(measured.Rate(61,1.,232.)>measured.Rate(61,1.,100.));
+        for(int i=0; i<=60; ++i) {
+            int j = measured.Source(i,61);
+            assert(j>=0 && j<60);
+            corrected.Observe(i,lead[j],height[j]);
+        }
+        assert(corrected.SignedTravel>0 && !corrected.Backwards());
+    }
     for (auto kind : {Kind::Waxbound,Kind::Warden,Kind::Wisp}) {
         for (auto cue : {Move::Idle,Move::Travel,Move::Strike,Move::Flinch,Move::Fall,Move::Aim,Move::Release,Move::Guard}) {
             auto first = Sample(kind,cue,0,1);
