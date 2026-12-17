@@ -4,6 +4,7 @@ param(
     [switch]$Import,
     [switch]$Retarget,
     [switch]$ApplyFootman,
+    [switch]$Archers,
     [ValidatePattern('^BlackthornHollow_[A-Za-z0-9]+$')]
     [string]$Level = 'BlackthornHollow_Duels',
     [ValidateRange(0, 99999)]
@@ -22,6 +23,8 @@ foreach ($Plugin in (Get-Content -LiteralPath $Project -Raw | ConvertFrom-Json).
         Write-Host "Found $($Plugin.Name)"
     }
 }
+$env:BH_ARCHERS = if ($Archers) { '1' } else { '0' }
+if ($Archers) { $Retarget = $true }
 $Inbox = Join-Path $Root 'Art\Mixamo'
 New-Item -ItemType Directory -Path $Inbox -Force | Out-Null
 if ($ApplyFootman -and ($Import -or $Retarget)) { throw 'Use -ApplyFootman alone.' }
@@ -40,9 +43,9 @@ $Marker = 'Mixamo import complete'
 if ($Retarget -or $ApplyFootman) {
     $Build = Join-Path $EngineRoot "Engine\Build\BatchFiles\Build.bat"
     & $Build BastionfallEditor Win64 Development "-Project=$Project" -WaitMutex
-    if ($LASTEXITCODE -ne 0) { throw "Footman editor build failed ($LASTEXITCODE)" }
+    if ($LASTEXITCODE -ne 0) { throw "Company editor build failed ($LASTEXITCODE)" }
     $Script = Join-Path $PSScriptRoot 'Retarget-Footman.py'
-    $Marker = 'Footman retarget complete'
+    $Marker = if ($Archers) { 'Archer gameplay ready' } else { 'Footman retarget complete' }
     $env:BH_FOOTMAN_LEVEL = $Level
     $env:BH_MIXAMO_BATCH = if ($Batch) { "$Batch" } else { '' }
 }
@@ -56,7 +59,7 @@ $null = $Process.Handle
 $Process.WaitForExit()
 $Log = Join-Path $Root 'Saved\Logs\Bastionfall.log'
 if ($Retarget -and (Test-Path -LiteralPath $Log)) {
-    Select-String -LiteralPath $Log -Pattern "Footman input|Footman modular rig" | ForEach-Object { Write-Host $_.Line }
+    Select-String -LiteralPath $Log -Pattern "(Footman|Archer) (input|modular rig)" | ForEach-Object { Write-Host $_.Line }
 }
 if ($Process.ExitCode -ne 0 -or -not (Select-String -LiteralPath $Log -SimpleMatch $Marker)) {
     Select-String -LiteralPath $Log -Pattern "LogPython: Error|Footman bake" | Select-Object -Last 15 | ForEach-Object { Write-Host $_.Line }
@@ -64,3 +67,4 @@ if ($Process.ExitCode -ne 0 -or -not (Select-String -LiteralPath $Log -SimpleMat
 }
 if ($Retarget) { Select-String -LiteralPath $Log -SimpleMatch "max limb error" | Select-Object -Last 3 }
 Select-String -LiteralPath $Log -SimpleMatch $Marker
+if ($Archers -or $ApplyFootman) { Select-String -LiteralPath $Log -SimpleMatch "Company soles" | Select-Object -Last 3 }

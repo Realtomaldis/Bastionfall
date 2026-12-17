@@ -39,6 +39,12 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> RaiderFinish;
 	float LastVeil = -1.f;
 	bool bPlayingFall = false;
+	bool bModularBow = false;
+	bool bBowReleased = false;
+	FVector BowGrip = FVector::ZeroVector;
+	FVector BowCentre = FVector::ZeroVector;
+	FVector BowLimb = FVector::ZeroVector;
+	FVector ArrowOrigin = FVector::ZeroVector;
 	FVector CompanyTip = FVector::ZeroVector;
 	FQuat CompanyAlign = FQuat::Identity;
 	uint8 CompanySwing = 0;

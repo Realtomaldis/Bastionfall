@@ -33,6 +33,9 @@ struct FCompanyAppearance
 	TObjectPtr<USkeletalMesh> Shield;
 
 	UPROPERTY()
+	TObjectPtr<USkeletalMesh> Bow;
+
+	UPROPERTY()
 	int32 StrikeCount = 0;
 
 	UPROPERTY(VisibleAnywhere, Category="Company")

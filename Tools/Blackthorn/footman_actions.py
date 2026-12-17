@@ -32,3 +32,28 @@ def actions(names):
                  Salute=pick('block idle', fallback='idle'))
     table.update({f'Strike{i}': name for i, name in enumerate(strikes)})
     return table
+
+
+def archer_label(path):
+    match = re.search(r'/Clip\d+_(standing_[^/]+)/', path, re.I)
+    if not match:
+        return None
+    return re.sub('_+', '_', match[1].lower()).strip('_')
+
+
+def archer_actions(names):
+    by_label = {}
+    for name in sorted(names):
+        match = re.fullmatch(r'FM_V2_FK_\d+_(standing_.+)', name, re.I)
+        if match:
+            by_label[match[1].lower()] = name
+
+    def pick(*options):
+        for key in options:
+            if 'standing_'+key in by_label:
+                return by_label['standing_'+key]
+        raise ValueError(f'Missing Archer animation {options}. Found {sorted(by_label)}')
+
+    return dict(Idle=pick('idle_01'), Walk=pick('walk_forward'), Run=pick('run_forward'),
+                Aim=pick('aim_overdraw'), Loose=pick('aim_recoil'), Stagger=pick('react_small_from_front'),
+                Kneel=pick('block', 'idle_01'), Salute=pick('idle_02_looking', 'idle_01'))

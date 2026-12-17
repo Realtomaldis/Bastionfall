@@ -208,34 +208,79 @@ bool ABlackthornBatch::BakeFootmanMotion(UAnimSequence* InputClip, UAnimSequence
     return FootmanBake::Bake(InputClip, OutputClip);
 }
 
+// Measure heel, toe and side contact in the component frame. The two V2
+// boot soles are elliptical rings centred 5 cm forward of the ankle.
+static double SoleHeight(const FootmanBake::FPose& Pose, int32 Left, int32 Right)
+{
+	const FVector Across = (Pose.Bind[Right].GetTranslation()-Pose.Bind[Left].GetTranslation()).GetSafeNormal();
+	const FVector Forward = FVector::CrossProduct(Across, FVector::UpVector);
+	double Lowest = TNumericLimits<double>::Max();
+	for (int32 Id : {Left, Right})
+	{
+		FVector Centre = Pose.Bind[Id].GetTranslation() + Forward*5.;
+		Centre.Z = 0.;
+		const auto Delta = Pose.Bind[Id].Inverse() * Pose.World[Id];
+		const double X = Delta.TransformVector(Forward*15.).Z;
+		const double Y = Delta.TransformVector(Across*8.4).Z;
+		Lowest = FMath::Min(Lowest, Delta.TransformPosition(Centre).Z - FMath::Sqrt(X*X+Y*Y));
+	}
+	return Lowest;
+}
+
 // Only applied to gameplay duplicates. AI owns horizontal travel.
 bool PrepareFootmanTravel(UAnimSequence* Clip)
 {
 	const int32 Count = Clip->GetDataModel()->GetNumberOfKeys();
 	FootmanBake::FPose Pose;
 	if (Count < 2 || !Pose.Read(Clip, Count)) return false;
+	const int32 Left = Pose.Names.Find(TEXT("foot_l"));
+	const int32 Right = Pose.Names.Find(TEXT("foot_r"));
+	const int32 Hips = Pose.Names.Find(TEXT("pelvis"));
+	if (Left == INDEX_NONE || Right == INDEX_NONE || Hips == INDEX_NONE ||
+		!Clip->GetDataModel()->IsValidBoneTrackName(TEXT("pelvis"))) return false;
 	auto& Writer = Clip->GetController();
 	for (FName Key : {FName(TEXT("base")), FName(TEXT("pelvis"))})
 	{
 		const int32 Id = Pose.Names.Find(Key);
 		if (Id == INDEX_NONE || !Clip->GetDataModel()->IsValidBoneTrackName(Key)) continue;
 		const auto& Keys = Pose.Tracks[Id];
+		const FVector Start = Keys[0].GetTranslation();
 		const FVector Origin = Clip->GetSkeleton()->GetReferenceSkeleton().GetRawRefBonePose()[Id].GetTranslation();
 		const FVector Drift = Keys.Last().GetTranslation() - Keys[0].GetTranslation();
 		TArray<FVector3f> P, Scales;
 		TArray<FQuat4f> Q;
 		for (int32 I=0; I<Count; ++I)
 		{
-			FVector Offset = Keys[I].GetTranslation() - Keys[0].GetTranslation() - Drift * (double(I)/(Count-1));
+			FVector Offset = Keys[I].GetTranslation() - Start - Drift * (double(I)/(Count-1));
 			Offset.Z = 0.;
 			FVector Position = Origin + Offset.GetClampedToMaxSize(14.);
 			Position.Z = Keys[I].GetTranslation().Z;
+			Pose.Tracks[Id][I].SetTranslation(Position);
+			if (Id == Hips)
+			{
+				Pose.Sample(I);
+				const FVector Lift(0,0,-SoleHeight(Pose, Left, Right));
+				Position += Pose.World[Pose.Parents[Hips]].InverseTransformVector(Lift);
+				if (Position.ContainsNaN()) return false;
+			}
 			P.Add(FVector3f(Position));
 			Q.Add(FQuat4f(Keys[I].GetRotation()));
 			Scales.Add(FVector3f(Keys[I].GetScale3D()));
 		}
 		if (!Writer.SetBoneTrackKeys(Key,P,Q,Scales,false)) return false;
 	}
-	return true;
+	FootmanBake::FPose Check;
+	if (!Check.Read(Clip, Count)) return false;
+	double Worst = 0.;
+	for (int32 I=0; I<Count; ++I)
+	{
+		Check.Sample(I);
+		const double Error = FMath::Abs(SoleHeight(Check, Left, Right));
+		if (!FMath::IsFinite(Error)) return false;
+		Worst = FMath::Max(Worst, Error);
+	}
+	UE_LOG(LogTemp, Display, TEXT("Company soles %s max error %.3f cm"), *Clip->GetName(), Worst);
+	return Worst < .1;
+
 }
 #endif

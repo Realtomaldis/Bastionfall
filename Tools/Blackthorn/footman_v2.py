@@ -45,16 +45,19 @@ class Module:
         remap, verts, finish, skin = {}, [], [], []
         for i, (x, y, z) in enumerate(points):
             w = weights[i]
-            prop = next((p for p in ('sword', 'shield') if p in w), None)
+            prop = next((p for p in ('sword', 'shield', 'bow') if p in w), None)
             if prop != self.prop:
                 continue
             sign = 1 if y > 0 else -1
             if prop:
-                sign = 1 if prop == "shield" else -1
+                sign = 1 if prop in ("shield", "bow") else -1
                 # Blade and shield top along thumb (+X), shield face dorsal (+Z).
                 # Keep the mesh winding under the change of basis.
                 x, y, z = z-76, -(y-sign*23)+sign*82, 135+x
-                w = {'hand_l' if prop == 'shield' else 'hand_r': 1}
+                if prop == 'bow':
+                    # Recurve towards the elbow, with tips along thumb axis.
+                    y, z = 82+(z-135), 135-(y-82)
+                w = {'hand_l' if prop in ('shield', 'bow') else 'hand_r': 1}
             elif any(n.startswith(('upper_', 'lower_', 'hand_')) for n in w):
                 y, z = sign*(23+135-z), 135+sign*(y-sign*23)
                 if len(w)>1 and any(n.startswith('hand_') for n in w):
@@ -79,7 +82,7 @@ class Module:
             assert max(abs(v) for row in (ref-b.matrix_local) for v in row) < .001
 
     def verify(self, rig, obj):
-        hand = 'hand_l' if self.prop == 'shield' else 'hand_r'
+        hand = 'hand_l' if self.prop in ('shield', 'bow') else 'hand_r'
         assert all(len(v.groups)==1 and obj.vertex_groups[v.groups[0].group].name==hand
                    for v in obj.data.vertices)
         joint = rig.pose.bones[hand]
@@ -92,8 +95,9 @@ class Module:
 
 if __name__ == '__main__':
     from functools import partial
-    friendly.archer = False
+    friendly.archer = "--archer" in sys.argv
     skeleton()
-    for prop in (None, 'sword', 'shield'):
-        build('BH_FootmanV2'+(prop or '').title(), partial(friendly.tailor, modular=True),
+    name = 'BH_ArcherV2' if friendly.archer else 'BH_FootmanV2'
+    for prop in ((None, 'bow') if friendly.archer else (None, 'sword', 'shield')):
+        build(name+(prop or '').title(), partial(friendly.tailor, modular=True),
               module=Module(prop))

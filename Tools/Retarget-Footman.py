@@ -1,5 +1,6 @@
 """Run inside the Unreal editor using Prepare-Animation.ps1 -Retarget."""
 import os
+import runpy
 from pathlib import Path
 import re
 import sys
@@ -9,6 +10,10 @@ root = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()))
 sys.path.insert(0, str(root / 'Tools/Blackthorn'))
 from footman_mapping import export_clip, resolve, sword_clip
 
+from footman_actions import archer_label
+
+archer = os.environ.get('BH_ARCHERS') == '1'
+role = 'Archer' if archer else 'Footman'
 assets = ue.get_editor_subsystem(ue.EditorAssetSubsystem)
 tools = ue.AssetToolsHelpers.get_asset_tools()
 local = '/Game/MixamoLocal'
@@ -57,23 +62,23 @@ def make_rig(mesh, label, source):
 batches = {}
 for path in assets.list_assets(local):
     match = re.match(r'/Game/MixamoLocal/Batch(\d+)/', path)
-    if match and sword_clip(path):
+    if match and (archer_label(path) if archer else sword_clip(path)):
         batches.setdefault(int(match[1]), []).append(path)
 if not batches:
-    raise RuntimeError('No Sword and Shield clips found in MixamoLocal/Batch folders')
+    raise RuntimeError(f'No {role} clips found in MixamoLocal/Batch folders')
 batch = int(os.environ.get('BH_MIXAMO_BATCH') or max(batches))
 source_mesh = single_mesh(f'{local}/Batch{batch}/Character')
 clips = [a for a in map(ue.load_asset, sorted(batches[batch])) if isinstance(a, ue.AnimSequence)]
 if not clips or any(a.get_editor_property('skeleton') != source_mesh.get_editor_property('skeleton') for a in clips):
-    raise RuntimeError('Expected Sword and Shield sequences on the selected X Bot skeleton')
-ue.log(f'Footman input Batch{batch} with {len(clips)} Sword and Shield clips for modular V2')
+    raise RuntimeError(f'Expected {role} sequences on the selected X Bot skeleton')
+ue.log(f'{role} input Batch{batch} with {len(clips)} {role} clips for modular V2')
 ue.log(f'Footman API {ue.IKRetargetBatchOperation.duplicate_and_retarget.__doc__}')
 run = 1
-while assets.does_directory_exist(f'{local}/Footman{run}') or (root/f'Content/MixamoLocal/Footman{run}').exists():
+while assets.does_directory_exist(f'{local}/{role}{run}') or (root/f'Content/MixamoLocal/{role}{run}').exists():
     run += 1
-dest = f'{local}/Footman{run}'
+dest = f'{local}/{role}{run}'
 
-# Import the three original meshes against one new skeleton. The old
+# Import the original meshes against one new skeleton. The old
 # gameplay skeleton and its authored actions stay untouched.
 world = ue.get_editor_subsystem(ue.UnrealEditorSubsystem).get_editor_world()
 ue.SystemLibrary.execute_console_command(world, "Interchange.FeatureFlags.Import.FBX 0")
@@ -81,7 +86,7 @@ material = ue.load_asset(f'/Game/{folder}/Materials/M_Hollow_Harness')
 
 
 def import_module(suffix, skeleton=None):
-    name = 'BH_FootmanV2' + suffix
+    name = f'BH_{role}V2' + suffix
     options = ue.FbxImportUI()
     for key, value in dict(automated_import_should_detect_type=False,
                            mesh_type_to_import=ue.FBXImportType.FBXIT_SKELETAL_MESH,
@@ -111,13 +116,13 @@ def import_module(suffix, skeleton=None):
 
 target_mesh = import_module('')
 shared = target_mesh.get_editor_property('skeleton')
-for prop in ('Sword', 'Shield'):
+for prop in (('Bow',) if archer else ('Sword', 'Shield')):
     import_module(prop, shared)
 save(shared)
-ue.log(f'Footman modular rig {dest}/Rig with shared sword and shield skeleton')
+ue.log(f'{role} modular rig {dest}/Rig with shared {role} skeleton')
 src = make_rig(source_mesh, 'XBot', True)
-dst = make_rig(target_mesh, 'Footman', False)
-rt = tools.create_asset('RTG_XBot_Footman', dest, ue.IKRetargeter, ue.IKRetargetFactory())
+dst = make_rig(target_mesh, role, False)
+rt = tools.create_asset(f'RTG_XBot_{role}', dest, ue.IKRetargeter, ue.IKRetargetFactory())
 control = ue.IKRetargeterController.get_controller(rt)
 side = ue.RetargetSourceOrTarget
 control.set_ik_rig(side.SOURCE, src)
@@ -131,15 +136,18 @@ save(rt)
 # alter the original import or collide with duplicate Mixamo take names.
 for index, clip in enumerate(clips, 1):
     title = clip.get_path_name().split('/')[-2]
-    label = re.sub(r'^Clip\d+_sword_and_shield_?', '', title, flags=re.I)
+    label = archer_label(clip.get_path_name()) if archer else re.sub(r'^Clip\d+_sword_and_shield_?', '', title, flags=re.I)
     copy = tools.duplicate_asset(f'Src_V2_FK_{index:03}_{label}', dest+'/Sources', clip)
     save(copy)
     result = export_clip(ue.IKRetargetBatchOperation, assets.find_asset_data(copy.get_path_name()),
                          source_mesh, target_mesh, rt, dest)
     sequences = [item.get_asset() for item in result if isinstance(item.get_asset(), ue.AnimSequence)]
     if len(sequences) != 1 or sequences[0].get_editor_property('skeleton') != target_mesh.get_editor_property('skeleton'):
-        raise RuntimeError(f'Footman export failed for {title}')
+        raise RuntimeError(f'{role} export failed for {title}')
     if not ue.BlackthornBatch.bake_footman_motion(clip, sequences[0]):
-        raise RuntimeError(f'Footman bake failed verification for {title}. Check frame counts and bone tracks.')
+        raise RuntimeError(f'{role} bake failed verification for {title}. Check frame counts and bone tracks.')
     save(sequences[0])
-ue.log(f'Footman retarget complete. {len(clips)} sequences from Batch{batch} in {dest}/Clips')
+ue.log(f'{role} retarget complete. {len(clips)} sequences from Batch{batch} in {dest}/Clips')
+
+if archer:
+    runpy.run_path(str(root/'Tools/Apply-Footman.py'), init_globals={'archer_run': run})

@@ -129,11 +129,14 @@ def tailor(append, weave, gradient, modular=False):
             pin(h,BRASS,(0,y,62),3)
             weave(EDGE,[(86,1,3.8,0),(94,1,3,0),(149,.7,2,0),(159,.1,.1,0)],h,y)
         if s<0 and archer:
+            if modular:
+                h = "bow"
             for sign in [-1,1]:
                 tube(h,hide,(0,y,76),(-4,y,76+sign*31),2.4,1.8)
                 tube(h,hide,(-4,y,76+sign*31),(-17,y,76+sign*55),1.8,.85)
-                tube(lambda z:{'nock' if abs(z-76)<5 else h:1.},bone,
-                     (-17,y,76+sign*55),(-17,y,76),.32)
+                if not modular:  # The modular bow uses a live string between the hands.
+                    tube(lambda z:{'nock' if abs(z-76)<5 else h:1.},bone,
+                         (-17,y,76+sign*55),(-17,y,76),.32)
         y=s*10
         t,c,b=['%s_%s'%(name,suffix) for name in ('thigh','calf','foot')]
         weave('342934',[(10,6,6,0),(33,7,7,0),(50,8,8,0),(70,10,9,0),(90,10,10,0)],

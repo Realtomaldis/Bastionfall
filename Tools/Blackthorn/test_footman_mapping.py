@@ -52,3 +52,19 @@ class FootmanMapping(TestCase):
         self.assertEqual(selected['Strike2'], clips[6])
         with self.assertRaises(ValueError):
             actions(clips[1:])
+
+    def test_archer_pack(self):
+        from footman_actions import archer_actions, archer_label
+        labels = ['idle_01', 'walk_forward', 'run_forward', 'aim_overdraw', 'aim_recoil',
+                  'react_small_from_front', 'block', 'idle_02_looking']
+        clips = []
+        for i, label in enumerate(labels):
+            path = f'/Game/MixamoLocal/Batch1/Clip{i}_standing_{label}/Take.Take'
+            clips.append(f'FM_V2_FK_{i:03}_{archer_label(path)}')
+        self.assertIsNone(archer_label('/Clip46_sword_and_shield_block/Take.Take'))
+        table = archer_actions(clips)
+        self.assertEqual(table['Aim'], clips[3])
+        self.assertEqual(table['Loose'], clips[4])
+        self.assertEqual(table['Kneel'], clips[6])
+        with self.assertRaises(ValueError):
+            archer_actions(clips[:4])

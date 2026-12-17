@@ -56,7 +56,11 @@ static bool BuildCompanyKit(FCompanyAppearance& Kit, USkeletalMesh* Model,
 	}
 	TArray<FName> Required = {TEXT("Idle"), TEXT("Walk"), TEXT("Run"), TEXT("Cut"), TEXT("Reverse"),
 		TEXT("Guard"), TEXT("Parry"), TEXT("Counter"), TEXT("Rebound"), TEXT("ReboundBack"), TEXT("Stagger")};
-	if (bRaider)
+	if (Kit.Bow)
+	{
+		Required = {TEXT("Idle"), TEXT("Walk"), TEXT("Run"), TEXT("Aim"), TEXT("Loose"), TEXT("Stagger"), TEXT("Salute"), TEXT("Kneel")};
+	}
+	else if (bRaider)
 	{
 		Required.Add(TEXT("Fall"));
 	}
@@ -65,7 +69,7 @@ static bool BuildCompanyKit(FCompanyAppearance& Kit, USkeletalMesh* Model,
 		Required.Add(TEXT("Salute"));
 		Required.Add(TEXT("Kneel"));
 	}
-	if ((!bRaider && !Kit.Sword) || CompanyRole == TEXT("Wisp")) Required.Add(TEXT("Loose"));
+	if ((!bRaider && !Kit.Sword && !Kit.Bow) || CompanyRole == TEXT("Wisp")) Required.Add(TEXT("Loose"));
 	for (FName Key : Required)
 		if (!Kit.Actions.Contains(Key))
 		{
@@ -148,8 +152,8 @@ bool PrepareFootmanTravel(UAnimSequence* Clip);
 UFootmanLoadout* ABlackthornBatch::AssembleFootman(USkeletalMesh* BodyMesh, USkeletalMesh* SwordMesh,
 	USkeletalMesh* ShieldMesh, const TArray<UAnimSequence*>& Takes, const FString& Folder)
 {
-	if (!Folder.StartsWith(TEXT("/Game/MixamoLocal/")) || !BodyMesh || !SwordMesh || !ShieldMesh ||
-		BodyMesh->GetSkeleton() != SwordMesh->GetSkeleton() || BodyMesh->GetSkeleton() != ShieldMesh->GetSkeleton())
+	if (!Folder.StartsWith(TEXT("/Game/MixamoLocal/")) || !BodyMesh || !SwordMesh ||
+		BodyMesh->GetSkeleton() != SwordMesh->GetSkeleton() || (ShieldMesh && BodyMesh->GetSkeleton() != ShieldMesh->GetSkeleton()))
 		return nullptr;
 	FCompanyAppearance Kit;
 	for (UAnimSequence* Clip : Takes)
@@ -157,13 +161,16 @@ UFootmanLoadout* ABlackthornBatch::AssembleFootman(USkeletalMesh* BodyMesh, USke
 		if (!Clip || Clip->GetSkeleton() != BodyMesh->GetSkeleton() ||
 			!Clip->GetPathName().StartsWith(Folder + TEXT("/")) || !PrepareFootmanTravel(Clip)) return nullptr;
 	}
-	Kit.Sword = SwordMesh;
+	const FString Role = ShieldMesh ? TEXT("Footman") : TEXT("Archer");
+	if (ShieldMesh) Kit.Sword = SwordMesh;
+	else Kit.Bow = SwordMesh;
 	Kit.Shield = ShieldMesh;
-	if (!BuildCompanyKit(Kit, BodyMesh, Takes, Folder, TEXT("Footman"))) return nullptr;
+	if (!BuildCompanyKit(Kit, BodyMesh, Takes, Folder, Role)) return nullptr;
 	while (Kit.Actions.Contains(FName(*FString::Printf(TEXT("Strike%d"), Kit.StrikeCount))))
 		++Kit.StrikeCount;
-	auto* Asset = NewObject<UFootmanLoadout>(CreatePackage(*(Folder / TEXT("DA_Footman"))),
-		TEXT("DA_Footman"), RF_Public | RF_Standalone | RF_Transactional);
+	const FString AssetName = TEXT("DA_") + Role;
+	auto* Asset = NewObject<UFootmanLoadout>(CreatePackage(*(Folder / AssetName)),
+		FName(*AssetName), RF_Public | RF_Standalone | RF_Transactional);
 	Asset->Appearance = MoveTemp(Kit);
 	FAssetRegistryModule::AssetCreated(Asset);
 	Asset->MarkPackageDirty();

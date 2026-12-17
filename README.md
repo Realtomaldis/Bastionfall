@@ -107,3 +107,13 @@ Close Unreal after checking the FK clips. Run these commands in Windows PowerShe
 Wait for `Footman gameplay ready` before launching. The first command builds a local Animation Blueprint, Blend Space and gameplay copies from the newest numbered FK run. AI controls horizontal travel. The attack rotation skips 006_attack. Block variants cover guard and parry, impact variants cover rebounds, crouch idle covers kneeling and block idle stands in for the greeting. Unused pack actions such as spell casting have no gameplay trigger.
 
 Press Play, recruit a Footman and check marching, sprinting, blocking, attacks and equipment. Look for `BHCompany activated` and `BH_FootmanV2` in the Output Log. This override applies in editor builds only. To restore the map default, close Unreal and rename `Saved/FootmanLoadout.txt` to `FootmanLoadout.disabled`. Keep all Mixamo assets local.
+
+### Grounded gameplay copies and Archers
+
+Close Unreal, run `-ApplyFootman` again to refresh existing gameplay copies, then run the following command with the imported X Bot archery pack present.
+
+    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\Prepare-Animation.ps1 -Archers
+
+This selects the highest numbered import batch containing standing animations. Use `-Batch 2` to select a specific batch. The command retargets into a fresh Archer folder, creates an Animation Blueprint and Blend Space and activates the local Archer loadout. The original hooded Archer and separate bow are generated from the project's road company art with `blender -b -P Tools/Blackthorn/footman_v2.py -- --archer`. The bowstring follows the hands at runtime. The standing block and looking idle substitute for the Archer's kneel and greeting.
+
+Each gameplay bake checks the lower boot sole against the animation origin at every key. Check terrain transitions and blends separately in Play. Recruit both roles, watch them form up on the hill and follow the Archer's release during a wave. To disable the Archer override, rename `Saved/ArcherLoadout.txt` while the editor is closed. Each role can be enabled independently.
