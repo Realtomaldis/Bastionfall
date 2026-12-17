@@ -33,3 +33,30 @@ def export_clip(operation, asset, source, target, rig, destination):
     return operation.duplicate_and_retarget(
         [asset], source, target, rig, 'Src_', 'FM_', '', '',
         target_path=destination + '/Clips')
+
+
+def unit(v):
+    length = sum(x*x for x in v)**0.5
+    if length < 1e-6:
+        raise ValueError('Degenerate reference pose direction')
+    return tuple(x/length for x in v)
+
+
+def rotation_between(start, end):
+    """Shortest quaternion between joint directions, in xyzw order."""
+    x, y, z = unit(start)
+    a, b, c = unit(end)
+    return unit((y*c-z*b, z*a-x*c, x*b-y*a, 1+x*a+y*b+z*c))
+
+
+def rotate(q, v):
+    x, y, z, w = q
+    a, b, c = v
+    i, j, k = 2*(y*c-z*b), 2*(z*a-x*c), 2*(x*b-y*a)
+    return a+w*i+y*k-z*j, b+w*j+z*i-x*k, c+w*k+x*j-y*i
+
+
+def local_offset(frame, start, end):
+    x, y, z, w = frame
+    inverse = (-x, -y, -z, w)
+    return rotation_between(rotate(inverse, start), rotate(inverse, end))

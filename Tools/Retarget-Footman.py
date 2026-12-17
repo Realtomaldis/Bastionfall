@@ -7,7 +7,7 @@ import unreal as ue
 
 root = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()))
 sys.path.insert(0, str(root / 'Tools/Blackthorn'))
-from footman_mapping import export_clip, resolve, sword_clip
+from footman_mapping import export_clip, local_offset, resolve, sword_clip
 
 assets = ue.get_editor_subsystem(ue.EditorAssetSubsystem)
 tools = ue.AssetToolsHelpers.get_asset_tools()
@@ -85,7 +85,36 @@ if hasattr(control, 'add_default_ops') and getattr(control, 'get_num_ops', lambd
 if hasattr(control, 'auto_map_chains'):
     control.auto_map_chains(ue.AutoMapChainType.EXACT, True)
 save(rt)
-control.auto_align_all_bones(side.TARGET)
+# The Footman has vertical bind axes even on horizontal/descending links.
+# Derive directions from joint positions instead of bone axes or finger tips.
+modifier = ue.SkeletonModifier()
+modifier.set_skeletal_mesh(target_mesh)
+
+
+def joint(name):
+    return modifier.get_bone_transform(name, True)
+
+
+def direction(parent, child):
+    v = joint(child).translation - joint(parent).translation
+    return v.x, v.y, v.z
+
+
+def offset(name, start, end):
+    q = joint(name).rotation
+    values = local_offset((q.x, q.y, q.z, q.w), start, end)
+    control.set_rotation_offset_for_retarget_pose_bone(name, ue.Quat(*values), side.TARGET)
+    ue.log(f'Footman pose {name} {values}')
+
+
+for suffix, opposite in (('_l', '_r'), ('_r', '_l')):
+    upper = 'upper' + suffix
+    down = direction(upper, 'lower' + suffix)
+    outward = direction('upper' + opposite, upper)
+    offset(upper, down, outward)
+    # The sword and shield are built upright into the hand meshes.
+    # Cancel the shoulder lift at the grip in the calibration pose.
+    offset('hand' + suffix, outward, down)
 save(rt)
 
 # Stage uniquely named copies so Unreal's beside-source batch export cannot
