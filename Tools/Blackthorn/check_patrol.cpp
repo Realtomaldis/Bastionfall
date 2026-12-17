@@ -30,18 +30,33 @@ static void CheckRoutes()
 	std::vector<Point> Places(Pads + Stops);
 	for (Point& P : Places) std::cin >> P.X >> P.Y;
 	assert(std::cin);
-	for (int Wave=1; Wave<=4; ++Wave)
+	Grid.AddSouthRise();
+	for (int Active=0; Active<=4; ++Active)
 	for (int Melee=0; Melee<=40; ++Melee)
 	{
+		Endless::Front Lines[4];
+		for (int I=0; I<Active; ++I)
+		{
+			Lines[I].Living=1;
+			Lines[I].Caster=Lines[I].Nearest=2700.;
+		}
+		for (int N=0;N<40;++N)
+		{
+			int Home=(N<Melee ? N : N-Melee)%4;
+			if (Home<Active) ++Lines[Home].Assigned;
+		}
 		std::vector<Point> Posts;
 		for (int N=0; N<40; ++N)
 		{
-			const auto Seat = Endless::Formation(Wave,N<Melee ? N : N-Melee,N>=Melee);
+			int Home=(N<Melee ? N : N-Melee)%4;
+			int Road=Endless::Support(Lines,Home);
+			if (Road!=Home) ++Lines[Road].Assigned;
+			const auto Seat = Endless::Formation(Lines[Road],Road,N>=Melee);
 			Point Goal{double(Seat.Depth),double(Seat.Across)};
 			for (int Turn=0; Turn<Seat.Lane; ++Turn) Goal = {-Goal.Y,Goal.X};
 			assert(Grid.HeightAt(Goal)>=0);
 			for (Point Other : Posts) assert(Distance(Other,Goal)>=150.);
-			if (Wave==1 && (Melee==0 || Melee==40))
+			if ((Active==0 || Active==4) && (Melee==0 || Melee==40))
 				assert(!Grid.Find(Places.front(),Goal,{}).empty());
 			Posts.push_back(Goal);
 		}

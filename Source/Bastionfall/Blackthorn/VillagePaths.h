@@ -43,6 +43,13 @@ namespace HollowPaths
 			}
 		}
 
+		void AddSouthRise()
+		{
+			for (int D=1750; D<=2600; D+=50)
+				for (int Y=-200; Y<=200; Y+=50)
+					Add({-double(D),double(Y)},float(std::max(0,D-1800))*.1f);
+		}
+
 		float HeightAt(Point P) const
 		{
 			const int Id = Index(P);

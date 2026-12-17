@@ -15,16 +15,38 @@ class SiegeTest(unittest.TestCase):
 #include "EndlessRules.h"
 #include "VillagePose.h"
 #include <cassert>
+#include <random>
+#include <bit>
 int main() {
     using namespace Endless;
+    std::mt19937 rng(123);
+    Front lines[4];
+    lines[1].Pending=true;
+    lines[2].Living=2;
+    assert(Support(lines,1)==1 && Support(lines,0)==2);
+    lines[1].Pending=false;
+    assert(Support(lines,1)==2);
+    lines[2].Living=0;
+    assert(Support(lines,1)==1);
+    lines[2].Caster=lines[2].Nearest=2510;
+    assert(FrontDepth(lines[2])==2400);
+    lines[2].Nearest=1600;
+    assert(FrontDepth(lines[2])==1700);
     for (int w=1; w<=500; ++w) {
         assert(Count(w)>Count(w-1));
         int lanes=0, types=0;
+        int total=0;
+        Schedule(w,[&](int n){return rng()%n;},[&](int road){
+            assert(road>=0 && road<4);
+            if(total<Fronts(w)) assert(!(lanes & (1<<road)));
+            lanes |= 1<<road;
+            ++total;
+        });
+        assert(total==Count(w) && std::popcount(unsigned(lanes))==std::min(4,(w+1)/2));
         for(int i=0;i<Count(w);++i) {
-            lanes |= 1<<((w-1+i)%4);
             types |= 1<<Role(w,i);
         }
-        assert(lanes==15 && types==(w==1 ? 2 : w==2 ? 6 : 14));
+        assert(types==(w==1 ? 2 : w==2 ? 6 : 14));
         assert(Enemy(Wisp,w).Health<Enemy(Waxbound,w).Health);
         assert(Enemy(Warden,w).Health>Enemy(Waxbound,w).Health);
     }

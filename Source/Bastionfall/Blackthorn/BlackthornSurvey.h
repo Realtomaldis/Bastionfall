@@ -204,6 +204,8 @@ private:
 	float SiegeClock = 0.f;
 	float SpawnDelay = 0.f;
 	int32 Spawned = 0;
+	TArray<int32> SpawnRoads;
+	int32 LastArrival[4] = {};
 	HollowPaths::Streets Streets;
 	void RegisterVisitors();
 	void VillageKey(FName Name);

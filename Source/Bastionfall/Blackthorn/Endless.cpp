@@ -28,11 +28,24 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 	const double Now = GetWorld()->GetTimeSeconds();
 	const FVector Roads[] = {FVector::ForwardVector, FVector::RightVector,
 		-FVector::ForwardVector, -FVector::RightVector};
+	if (SpawnRoads.IsEmpty())
+	{
+		for (int32& Last : LastArrival) Last = -1;
+		Endless::Schedule(Wave, [](int Limit) { return FMath::RandHelper(Limit); },
+			[this](int Road) { LastArrival[Road] = SpawnRoads.Add(Road); });
+	}
 	SpawnDelay -= Step;
 	Countdown = Spawned ? 0 : FMath::Max(0, FMath::CeilToInt(SpawnDelay));
-	if (SpawnDelay <= 0 && Spawned < Endless::Count(Wave) && Raiders.Num() < 32)
+	// Random draws can select the same road twice. Leave room at its entrance.
+	if (SpawnDelay <= 0 && Spawned < SpawnRoads.Num())
 	{
-		const int32 Lane = (Wave - 1 + Spawned) % 4;
+		for (const auto& Entry : Raiders)
+			if (Entry.IsValid() && Entry->Lane == SpawnRoads[Spawned] && Entry->DistanceLeft > 7230.)
+				SpawnDelay = .1f;
+	}
+	if (SpawnDelay <= 0 && Spawned < SpawnRoads.Num() && Raiders.Num() < 32)
+	{
+		const int32 Lane = SpawnRoads[Spawned];
 		const int32 Type = Endless::Role(Wave, Spawned);
 		const FVector Start = Roads[Lane]*7380 + FVector(0,0,106+Endless::Height(Lane,7380));
 		FActorSpawnParameters Params;
@@ -55,7 +68,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			Raiders.Add(Mob);
 			++Spawned;
 		}
-		SpawnDelay = FMath::Max(.65f, 2.2f - Wave*.13f);
+		SpawnDelay = Spawned < Endless::Fronts(Wave) ? 3.5f : FMath::Max(.65f, 2.2f - Wave*.13f);
 	}
 
 	struct Fighter
@@ -84,25 +97,42 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			Allies.Add(Fighter{I ? static_cast<AActor*>(Guard) : PC->GetPawn(), &Member, Book, Guard});
 		}
 	}
-	// Patrol is shared across controllers, so two owners never reserve the same post.
-	// Once a class covers every road, keep both ranks on their roads.
-	int32 FootCount = 0, BowCount = 0;
-	for (const auto& Entry : Patrol)
+	Endless::Front Lines[4];
+	for (int32 I=0; I<4; ++I) Lines[I].Pending = LastArrival[I] >= Spawned;
+	for (const auto& Entry : Raiders)
 	{
-		if (const AVillageGuard* Soldier = Entry.Get())
-		{
-			if (Soldier->bArcher) ++BowCount;
-			else ++FootCount;
-		}
+		const AVillageGuard* Mob = Entry.Get();
+		if (!Mob || Mob->Life <= 0) continue;
+		auto& Line = Lines[Mob->Lane];
+		++Line.Living;
+		Line.Nearest = FMath::Min(Line.Nearest,Mob->DistanceLeft);
+		if (Mob->bArcher && Mob->Activity == uint8(HollowPose::Duty::Wait))
+			Line.Caster = FMath::Min(Line.Caster,Mob->DistanceLeft);
 	}
-	const int32 FirstRoadWave = FMath::Max(FootCount,BowCount) >= 7 ? 1 : Wave;
+
+	// Reserve home positions before assigning relief. Keep each squad's
+	// original road through the wave even when a member goes down.
 	int32 Infantry = 0, Archers = 0;
+
 	for (const auto& Entry : Patrol)
 	{
 		AVillageGuard* Soldier = Entry.Get();
 		if (!Soldier) continue;
-		const auto Post = Endless::Formation(FirstRoadWave, Soldier->bArcher ? Archers++ : Infantry++, Soldier->bArcher);
-		const FVector Out = Roads[Post.Lane];
+		const int32 Index = Soldier->bArcher ? Archers++ : Infantry++;
+		const int32 Home = Index%4;
+		Soldier->Lane = Home;
+		if (!Soldier->bDown && (Lines[Home].Pending || Lines[Home].Living)) ++Lines[Home].Assigned;
+	}
+	for (const auto& Entry : Patrol)
+	{
+		AVillageGuard* Soldier = Entry.Get();
+		if (!Soldier || Soldier->bDown) continue;
+		const int32 Home = Soldier->Lane;
+		const int32 Road = Endless::Support(Lines,Home);
+		auto& Line = Lines[Road];
+		if (Road != Home) ++Line.Assigned;
+		const auto Post = Endless::Formation(Line,Road,Soldier->bArcher);
+		const FVector Out = Roads[Road];
 		const FVector Goal = Out*Post.Depth + FVector(-Out.Y,Out.X,0)*Post.Across;
 		if (Soldier->bForming && Soldier->LinePost.Equals(Goal)) continue;
 		Soldier->bForming = true;
@@ -454,6 +484,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		}
 		Remaining = Endless::Count(++Wave);
 		Spawned = 0;
-		SpawnDelay = 14;
+		SpawnRoads.Reset();
+		SpawnDelay = 20.f;
 	}
 }

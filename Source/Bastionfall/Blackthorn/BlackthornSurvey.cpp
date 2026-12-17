@@ -188,6 +188,8 @@ void ABlackthornSurvey::BeginPlay()
 	{
 		Streets.Add({Cell.X, Cell.Y}, static_cast<float>(Cell.Z));
 	}
+	// The existing village bake stops at the foot of the clear southern road.
+	if (bEndlessReady) Streets.AddSouthRise();
 	ApplyLighting();
 	TMap<UMaterialInterface*, UMaterialInstanceDynamic*> SharedMaterials;
 	for (TActorIterator<ABlackthornBatch> It(GetWorld()); It; ++It)

@@ -15,20 +15,60 @@ namespace Endless
 		return S;
 	}
 	inline int Count(int Wave) { return 4 + 2 * (Wave - 1); }
+	inline int Fronts(int Wave) { return Wave <= 2 ? 1 : Wave <= 4 ? 2 : Wave <= 6 ? 3 : 4; }
+
+	// Shuffle the road order once. Open each selected front on a separate
+	// spawn tick, then draw reinforcements independently from those roads.
+	template<class Roll, class Emit>
+	void Schedule(int Wave, Roll Pick, Emit Add)
+	{
+		int Order[] = {0,1,2,3};
+		for (int I=3; I>0; --I) std::swap(Order[I],Order[Pick(I+1)]);
+		const int Active = Fronts(Wave);
+		for (int I=0; I<Count(Wave); ++I)
+			Add(Order[I<Active ? I : Pick(Active)]);
+	}
+
+	struct Front
+	{
+		bool Pending = false;
+		int Living = 0, Assigned = 0, Feet = 0, Bows = 0;
+		double Nearest = 1.e6, Caster = 1.e6;
+	};
+
+	inline int Support(const Front (&Lines)[4], int Home)
+	{
+		if (Lines[Home].Pending || Lines[Home].Living) return Home;
+		int Best = Home;
+		double Score = -1.;
+		for (int I=0; I<4; ++I)
+		{
+			const auto& F = Lines[I];
+			if (!F.Living || F.Assigned >= 10) continue;
+			const double Need = (F.Living + (F.Nearest < 2700. ? 4. : 0.))/(1.+F.Assigned);
+			if (Need > Score) { Best = I; Score = Need; }
+		}
+		return Best;
+	}
+
+	inline int FrontDepth(const Front& F)
+	{
+		if (F.Caster > 2700. || F.Nearest < F.Caster-185.) return 1700;
+		return std::clamp(int(std::round((F.Caster-100.)/50.))*50,1700,2600);
+	}
+
 	inline int Role(int Wave, int Index)
 	{
 		if (Wave >= 3 && Index % (Wave >= 7 ? 4 : 6) == 3) return Warden;
 		return Wave >= 2 && Index % 3 == 1 ? Wisp : Waxbound;
 	}
 	struct Post { int Lane, Depth, Across; };
-	inline Post Formation(int Wave, int ClassIndex, bool Archer)
+	inline Post Formation(Front& Line, int Road, bool Archer)
 	{
-		// Assign each class in wave order. Fill the centre, then both flanks.
-		const int Road = ClassIndex < 8 ? ClassIndex / 2 : ClassIndex % 4;
-		const int Seat = ClassIndex < 8 ? ClassIndex % 2 : ClassIndex / 4;
+		const int Seat = Archer ? Line.Bows++ : Line.Feet++;
 		const int Row = Seat / 3;
 		const int Columns[] = {0,-150,150};
-		return {(Wave-1+Road)%4, Archer ? 1100+150*Row : 1700-150*Row, Columns[Seat%3]};
+		return {Road, Archer ? 1100+150*Row : FrontDepth(Line)-150*Row, Columns[Seat%3]};
 	}
 
 	// A late reinforcement on this road can draw attackers back from the wall.

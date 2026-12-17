@@ -300,7 +300,9 @@ void AVillageGuard::Patrol(float DeltaSeconds)
 	// around their new position. Allow walking away from someone already close.
 	const float Desired = Route.size() == 1 ? FMath::Min(Speed,float(FMath::Sqrt(1100.*Offset.Size()))) : Speed;
 	WalkSpeed = FMath::FInterpConstantTo(WalkSpeed,Desired,DeltaSeconds,bForming ? 1400.f : 600.f);
-	const FVector Next = Here + Offset.GetClampedToMaxSize(WalkSpeed * FMath::Min(DeltaSeconds, .08f));
+	FVector Next = Here + Offset.GetClampedToMaxSize(WalkSpeed * FMath::Min(DeltaSeconds, .08f));
+	// Move the capsule up the grade too, keeping melee distances in world space.
+	Next.Z = HollowPatrol::CentreHeight + Endless::Height(2,-Next.X);
 	auto Approaching = [&](const FVector& Other)
 	{
 		const double Distance = FVector::DistSquared2D(Next, Other);
@@ -350,7 +352,7 @@ void AVillageGuard::Patrol(float DeltaSeconds)
 		MakeWay();
 		return;
 	}
-	if (Offset.SizeSquared() <= (Next - Here).SizeSquared() + .001)
+	if (Offset.SizeSquared() <= (Next - Here).SizeSquared2D() + .001)
 	{
 		Route.pop_back();
 		if (Route.empty() && Destination != INDEX_NONE)
@@ -448,9 +450,9 @@ void AVillageGuard::Animate(float DeltaSeconds)
 		bWasDown = bDown;
 	}
 	Phase = std::fmod(Phase + CycleAdvance, 1.);
-	// Enemy actor Z already includes the rise. Only compensate for the
+	// Actor Z already includes the rise. Only compensate for the
 	// horizontal smoothing offset on the grade, never add the hill twice.
-	Ground = EnemyKind ? Endless::SlopeOffset(Here.X, Feet.X) : FMath::FInterpTo(Ground, Floor, DeltaSeconds, 18.);
+	Ground = EnemyKind || Here.X <= -1750. ? Endless::SlopeOffset(Here.X, Feet.X) : FMath::FInterpTo(Ground, Floor, DeltaSeconds, 18.);
 	const auto* State = GetWorld()->GetGameState();
 	const double Clock = State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
 	if (SeenSwing != Swing) { SeenSwing = Swing; bReleased = false; bHadTip = false; }
@@ -539,7 +541,7 @@ void AVillageGuard::Animate(float DeltaSeconds)
 		Poses[Id].Emplace(Rotation, LocalOffset+Turn.RotateVector(Centre)
 			- Rotation.RotateVector(Bounds.GetCenter()*Scale),Scale);
 	};
-	const double Slope = EnemyKind && Here.X < -1800. && Here.X > -5800. ?
+	const double Slope = Here.X < -1800. && Here.X > -5800. ?
 		-.1*FMath::Cos(FMath::DegreesToRadians(DisplayYaw)) : 0.;
 	const bool bDetailed = bPalette && Survey->TroopShapes.Num() == HollowPose::ShapeCount &&
 		Range2 < 4800.*4800.;
