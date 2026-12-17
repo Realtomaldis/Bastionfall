@@ -140,7 +140,12 @@ def tailor(append, weave, gradient):
         layer(b,SOOT,0,15,8.4,3,5,y)
 
 
-def animate(rig):
+def animate(rig, role=None):
+    archer = role in ('Archer','Wisp')
+    hostile = role in ('Warden','Wisp','Waxbound')
+    heavy = role == 'Warden'
+    spirit = role == 'Wisp'
+
     scene=bpy.context.scene
     scene.render.fps=30
     rig.animation_data_create()
@@ -161,6 +166,14 @@ def animate(rig):
     hit=(64,4,10,4,-12,10,.45)
     finish=(38,-22,-9,-16,-34,6,.42)
     back=(42,44,-13,-18,34,5,.4)
+    if hostile:
+        rest = {'Waxbound':(21,35,-18,-32,7,4,0), 'Warden':(24,45,-9,56,14,2,0),
+                'Wisp':(31,22,-6,-12,-14,7,.18)}[role]
+        coil = (5,39,39,114,31,-8,.65) if heavy else (12,48,23,67,42,-3,.4)
+        hit = (56,7,1,-9,-18,14,.5) if heavy else (62,5,12,8,-16,8,.55)
+        finish = (47,-17,-20,-25,-28,11,.6) if heavy else (33,-23,-5,-26,-38,6,.4)
+        if spirit:
+            coil,hit,finish = (20,32,5,5,23,1,.4),(61,9,16,0,-12,11,.28),(42,-6,9,0,-24,7,.38)
     clips={
         'Idle':[(0,rest),(60,rest)],'Walk':[(0,rest),(24,rest)],'Run':[(0,rest),(16,rest)],
         'Cut':[(0,rest),(5,coil),(10,hit),(14,finish),(23,rest)],
@@ -172,6 +185,16 @@ def animate(rig):
                  (10,(-9,25,27,0,-28,3,1)),(21,rest)],
         'Salute':[(0,rest),(10,(26,8,20,80,-8,1,.2)),(23,(26,8,20,80,-8,1,.2)),(35,rest)],
         'Kneel':[(0,rest),(24,rest)]}
+    if hostile:
+        del clips['Salute'], clips['Kneel']
+        if not spirit:
+            del clips['Loose']
+        recoil = (19,38,11,44,23,-8 if heavy else -14,.38)
+        clips['Stagger'] = [(0,rest),(3,recoil),(8,rest)] if heavy else [(0,rest),(4,recoil),(12,rest)]
+        clips['Fall'] = [(0,rest),(5,recoil),(17,(21,44,-21,19,-5,2,0)),(48,(21,44,-21,19,-5,2,0))]
+        if heavy:
+            clips['Cut'] = [(0,rest),(6,coil),(10,hit),(16,finish),(29,rest)]
+            clips['Reverse'] = [(0,rest),(6,reverse),(10,hit),(16,back),(29,rest)]
     for name,keys in clips.items():
         act=bpy.data.actions.new(name)
         rig.animation_data.action=act
@@ -184,6 +207,8 @@ def animate(rig):
             x,y,z,pitch,turn,push,guard=[m+(n-m)*t for m,n in zip(start,end)]
             phase=frame/last
             gait={'Walk':1,'Run':1.55}.get(name,0)
+            if hostile:
+                gait *= .78 if heavy else 1.06 if spirit else .94
             stride=cos(tau*phase)*gait
             breath=sin(tau*phase) if name=='Idle' else 0
             down=name=='Kneel'
@@ -191,6 +216,11 @@ def animate(rig):
             lean=push+gait*4+down*15
             hip=v(push*.4,2*sin(tau*phase)*gait,85-guard*5-2*gait*cos(2*tau*phase)-down*35)
             chest=hip+v(lean,0,34+breath*1.1-down*6)
+            if hostile:
+                sway=sin(tau*phase)*gait
+                hip.y += sway*(2.3 if heavy else .5)
+                chest.y += sway*(4 if heavy else 1)
+                turn += stride*(1 if heavy else 5)
             targets={}
             def put(key,pos,r):
                 bone=bones[key]
@@ -229,6 +259,31 @@ def animate(rig):
                     pull=max(0,min(1,(frame-2)/2,(7-frame)/2))
                     centre=centre.lerp(targets['hand_r'].translation,pull)
                 put('nock',centre,rot())
+            if name=='Fall':
+                # The actor stays on its lane. Collapse around the ankles and
+                # settle the back on the ground before the ash dissolves.
+                t=max(0,min(1,(frame-3)/(22 if heavy else 18)))
+                angle=-t*t*90+4*sin(t*3.14159)
+                impact=max(0,min(1,(frame-(25 if heavy else 21))/6))
+                angle+=sin(impact*3.14159)*3
+                height=(25 if heavy else 22)*t*t
+                topple=Matrix.Translation(v(0,0,height))@rot(y=angle).to_4x4()
+                for key in targets:
+                    if key!='base':
+                        targets[key]=topple@targets[key]
+                # Keep heel contact through the impact. Solve the knees again
+                # against planted ankles as the pelvis moves towards the ground.
+                for side,suffix in [(-1,'l'),(1,'r')]:
+                    thigh=targets['thigh_'+suffix].translation
+                    foot=targets['foot_'+suffix]
+                    ankle=foot.translation
+                    ankle.z=10+2*sin(t*3.14159)
+                    ankle.x-=t*t*(14+side*3)
+                    pole=rot(y=angle)@v(1,side*.08,0)
+                    knee=solve(thigh,ankle,pole,39.5)
+                    put('thigh_'+suffix,thigh,along(knee-thigh))
+                    put('calf_'+suffix,knee,along(ankle-knee))
+                    foot.translation=ankle
             for bone in bones:
                 key=bone.name
                 bind=bone.bone.matrix_local
@@ -242,7 +297,10 @@ def animate(rig):
                     bone.keyframe_insert(channel,frame=frame)
 
 
-for archer in (False,True):
-    if archer:
-        BONES['nock']=('hand_l',(-17,-23,76))
-    build('BH_Archer' if archer else 'BH_Footman',tailor,animate)
+if __name__ == '__main__':
+    from functools import partial
+    for archer in (False,True):
+        if archer:
+            BONES['nock']=('hand_l',(-17,-23,76))
+        role='Archer' if archer else 'Footman'
+        build('BH_'+role,tailor,partial(animate,role=role))

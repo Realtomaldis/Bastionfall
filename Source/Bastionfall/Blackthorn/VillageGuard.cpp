@@ -18,6 +18,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Net/UnrealNetwork.h"
 
 namespace HollowPatrol
@@ -407,7 +408,16 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 {
 	using namespace HollowExchange;
 	using HollowPose::Duty;
-	const FName CompanyRole = bArcher ? TEXT("Archer") : TEXT("Footman");
+	FName CompanyRole = bArcher ? TEXT("Archer") : TEXT("Footman");
+	switch (EnemyKind)
+	{
+	case Endless::Waxbound: CompanyRole = TEXT("Waxbound"); break;
+	case Endless::Wisp: CompanyRole = TEXT("Wisp"); break;
+	case Endless::Warden: CompanyRole = TEXT("Warden"); break;
+	case 0: break;
+	default: return false;
+	}
+	if (EnemyKind && !Survey->RaiderMaterial) return false;
 	const FCompanyAppearance* Kit = Survey->Company.Find(CompanyRole);
 	if (!Kit || !Kit->Model || !Kit->Graph || bCompanyFailed) return false;
 	if (!CompanyMesh)
@@ -428,14 +438,19 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 		CompanyAlign = FRotationMatrix::MakeFromYZ(Right, FVector::UpVector).ToQuat().Inverse();
 		const int32 Wrist = Ref.FindBoneIndex(TEXT("hand_r"));
 		if (Wrist == INDEX_NONE) return false;
-		CompanyTip = Global(Wrist).InverseTransformVector(FVector(0,0,83));
+		CompanyTip = Global(Wrist).InverseTransformVector(FVector(0,0,EnemyKind == Endless::Warden ? 77 : 83));
 		CompanyMesh = NewObject<USkeletalMeshComponent>(this);
 		CompanyMesh->SetupAttachment(GetRootComponent());
 		CompanyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		CompanyMesh->SetCanEverAffectNavigation(false);
 		CompanyMesh->SetBoundsScale(1.55f);
 		CompanyMesh->SetSkinnedAssetAndUpdate(Kit->Model.Get(), true);
-		CompanyMesh->SetMaterial(0, Survey->HarnessMaterial.Get());
+		if (EnemyKind)
+		{
+			RaiderFinish = UMaterialInstanceDynamic::Create(Survey->RaiderMaterial.Get(), this);
+			CompanyMesh->SetMaterial(0, RaiderFinish.Get());
+		}
+		else CompanyMesh->SetMaterial(0, Survey->HarnessMaterial.Get());
 		CompanyMesh->SetAnimInstanceClass(Kit->Graph.Get());
 		CompanyMesh->RegisterComponent();
 		CompanyMesh->AddTickPrerequisiteActor(this);
@@ -452,14 +467,24 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 		return false;
 	}
 	CompanyMesh->SetRelativeTransform(FTransform(CompanyAlign) * Placement);
-	const float Goal = Pace <= 125.f ? Pace * .4f : 50.f + 50.f * (Pace - 125.f) / 305.f;
+	if (RaiderFinish && LastVeil != Fade)
+	{
+		RaiderFinish->SetScalarParameterValue(TEXT("Veil"), Fade);
+		LastVeil = Fade;
+	}
+	// Travel is measured in unscaled mesh space, including on the hill.
+	const float March = EnemyKind == Endless::Warden ? 97.5f : EnemyKind == Endless::Wisp ? 132.5f :
+		EnemyKind == Endless::Waxbound ? 117.5f : 125.f;
+	const float Sprint = EnemyKind == Endless::Warden ? 280.f/1.32f : EnemyKind == Endless::Wisp ? 205.f/.91f :
+		EnemyKind == Endless::Waxbound ? 232.f : 430.f;
+	const float Goal = Pace <= March ? 50.f * Pace / March : 50.f + 50.f * (Pace - March) / (Sprint - March);
 	Anim->GroundPace = FMath::FInterpTo(Anim->GroundPace, FMath::Min(Goal, 100.f), DeltaSeconds, 13.f);
 
 	// A parry becomes a counter without a new swing. Seek on the same host clock,
 	// including for clients joining partway through the exchange.
 	const Duty Job = Duty(Activity);
-	const bool bKneel = bDown || (Job == Duty::Pray && AttackAge > 1.14f);
-	const bool bGreeting = Job == Duty::Muster || Job == Duty::Salute || Job == Duty::Greet;
+	const bool bKneel = !EnemyKind && (bDown || (Job == Duty::Pray && AttackAge > 1.14f));
+	const bool bGreeting = !EnemyKind && (Job == Duty::Muster || Job == Duty::Salute || Job == Duty::Greet);
 	const FName Slot(TEXT("DefaultSlot"));
 	auto Play = [&](FName Label, float Age, int32 Loops = 1)
 	{
@@ -467,6 +492,18 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 		if (Found && *Found && Age < (*Found)->GetPlayLength())
 			Anim->PlaySlotAnimationAsDynamicMontage(Found->Get(), Slot, .085f, .12f, 1.f, Loops, -1.f, Age);
 	};
+	if (EnemyKind && Life <= 0)
+	{
+		// Fall holds its final pose beyond the 1.35 s actor lifetime.
+		if (!bPlayingFall && Exchange == HollowExchange::Rest && AttackAge < 1.35f)
+		{
+			Play(TEXT("Fall"), AttackAge);
+			bPlayingFall = true;
+		}
+		return true;
+	}
+	if (EnemyKind && Life < SeenLife && (Exchange == HollowExchange::Rest || AttackAge > .8f))
+		Play(TEXT("Stagger"), 0.f);
 	if (bKneel && !bWasKneeling) Play(TEXT("Kneel"), 0.f, 100000);
 	if (!bKneel)
 	{
@@ -584,7 +621,6 @@ void AVillageGuard::Animate(float DeltaSeconds)
 	const bool bRefreshHit = Wet != WetBand || Flash > 0 || Life < SeenLife;
 	WetBand = Wet;
 	Flash = Life < SeenLife ? .18f : FMath::Max(0.f, Flash - DeltaSeconds);
-	SeenLife = Life;
 	const bool bFallen = EnemyKind && Life <= 0;
 	const bool bFading = EnemyKind && (Fade < 1.f || bFallen);
 	Fade = EnemyKind ? FMath::Min(1.f, Fade + DeltaSeconds / 1.6f) : 1.f;
@@ -640,9 +676,11 @@ void AVillageGuard::Animate(float DeltaSeconds)
 	const bool bDetailed = bPalette && Survey->TroopShapes.Num() == HollowPose::ShapeCount &&
 		Range2 < 4800.*4800.;
 	HollowPose::V Tip{};
-	const bool bCompany = !EnemyKind && AnimateCompany(DeltaSeconds,
+	const bool bCompany = AnimateCompany(DeltaSeconds,
 		float(Travel / FMath::Max(.001f, DeltaSeconds)),
-		FTransform(Turn, LocalOffset + LocalHit + FVector(0,0,Ground-HollowPatrol::CentreHeight)));
+		FTransform(Turn, LocalOffset + LocalHit + FVector(0,0,Ground-HollowPatrol::CentreHeight),
+			FVector(HeightScale)));
+	SeenLife = Life;
 	if (!bCompany)
 	{
 		// The original instanced layer carries the dither through spawn, death and distant LOD.
@@ -678,10 +716,10 @@ void AVillageGuard::Animate(float DeltaSeconds)
 	const bool bSwinging = Act == HollowExchange::Cut || Act == HollowExchange::ReturnCut ||
 		Act == HollowExchange::Counter;
 	const double PeakTime = Act == HollowExchange::Counter ? HollowExchange::Reply : HollowExchange::Contact;
-	if (bCompany && !bDown && !bArcher && bSwinging && FMath::Abs(AttackAge-PeakTime) < .17)
+	if (bCompany && !bFallen && !bDown && !bArcher && bSwinging && FMath::Abs(AttackAge-PeakTime) < .17)
 	{
 		const FVector WorldTip = CompanyMesh->GetSocketTransform(TEXT("hand_r")).TransformPosition(CompanyTip);
-		const FVector Trail = Display.UnrotateVector(WorldTip-Base);
+		const FVector Trail = Display.UnrotateVector(WorldTip-Base)/HeightScale;
 		Tip = {Trail.X, Trail.Y, Trail.Z};
 	}
 	if (Tip.Z > 0.)
@@ -699,7 +737,10 @@ void AVillageGuard::Animate(float DeltaSeconds)
 		const FVector Target = IsValid(FocusTarget.Get()) && FocusTarget.Get() != Survey.Get() ?
 			FocusTarget->GetActorLocation() : Impact;
 		const FVector End = Display.UnrotateVector(Target-Base)/HeightScale;
-		const FVector Start = EnemyKind ? FVector(48,16,177) : FVector(53,-12,140);
+		// Keep the origin at the authored bow hand at release. Following
+		// the recovering wrist would pull the projectile back mid-flight.
+		const FVector Start = EnemyKind && bCompany ? FVector(56,-11,133) :
+			EnemyKind ? FVector(48,16,177) : FVector(53,-12,140);
 		const FVector P = FMath::Lerp(Start,End,T)+FVector(0,0,HollowCombat::Arc(T,EnemyKind != 0));
 		const FVector Axis = (End-Start+FVector(0,0,(EnemyKind ? 56. : 148.)*(1.-2.*T))).GetSafeNormal();
 		const FRotator Angle = Axis.Rotation();

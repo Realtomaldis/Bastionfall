@@ -10,7 +10,7 @@ import unreal as ue
 
 ROOT = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()))
 sys.path.insert(0, str(ROOT / "Tools" / "Blackthorn"))
-from company_assets import persist, save_takes
+from company_assets import ROLES, persist, save_takes
 from draw_plan import MOVEMENT, batch_key, control
 from entrances import PORTALS, hinge_position, inward
 from finishes import FAMILY, FINISHES, GLOW, has_piece_tone, master_for, parameters
@@ -24,7 +24,7 @@ from hollow import (
     SURFACES,
     Hollow,
 )
-from motion import animate, uniform
+from motion import animate, uniform, raider_finish
 from patrol import LIVERY, MUSTER, POSTS, walk_cells
 from village import SERVICES
 from wild_meshes import shapes
@@ -196,6 +196,12 @@ def materials(path):
     MEL.recompile_material(hands)
     save(hands)
     result["Harness"] = hands
+    raider = create(path, "M_Hollow_Raider", ue.Material, ue.MaterialFactoryNew())
+    raider.set_editor_property("used_with_skeletal_mesh", True)
+    raider_finish(raider)
+    MEL.recompile_material(raider)
+    save(raider)
+    result["Raider"] = raider
     return result
 
 
@@ -249,7 +255,7 @@ def bake_company(survey, path):
     # that honours FbxImportUI and preserves separate Blender action stacks.
     world = ue.get_editor_subsystem(ue.UnrealEditorSubsystem).get_editor_world()
     ue.SystemLibrary.execute_console_command(world, "Interchange.FeatureFlags.Import.FBX 0")
-    for role in ("Footman", "Archer"):
+    for role in ROLES:
         folder = path + "/Company/" + role
         model = import_rig(folder, "BH_" + role, animated=True)
         assets = [ue.load_asset(item) for item in ASSETS.list_assets(folder)]
@@ -320,6 +326,7 @@ def place(layout, meshes, palette, rigs, path):
     )
     for field, asset in rigs.items():
         survey.set_editor_property(field, asset)
+    survey.set_editor_property("raider_material", palette["Raider"])
     survey.set_editor_property("harness_material", palette["Harness"])
     survey.set_editor_property("uniform_material", palette["Uniform"])
     survey.set_editor_property("endless_ready", True)
@@ -359,8 +366,8 @@ def check_saved_level(editor, package, layout):
         if count != expected:
             raise RuntimeError(f"Expected {expected} {kind.__name__} actors, found {count}")
     survey = next(actor for actor in actors if isinstance(actor, ue.BlackthornSurvey))
-    if {str(key) for key in survey.get_editor_property("company")} != {"Footman", "Archer"}:
-        raise RuntimeError("The saved level lost its friendly animation sets")
+    if {str(key) for key in survey.get_editor_property("company")} != set(ROLES):
+        raise RuntimeError("The saved level lost its character animation sets")
     if not survey.get_editor_property("dusk_lighting"):
         raise RuntimeError("The saved survey actor lost the dusk lighting setting")
     if {str(name) for name in survey.get_editor_property("service_points")} != set(SERVICES):
@@ -381,6 +388,8 @@ def check_saved_level(editor, package, layout):
     for field in RIGS:
         if not isinstance(survey.get_editor_property(field), ue.SkeletalMesh):
             raise RuntimeError(f"Missing {field} on reload")
+    if not survey.get_editor_property("raider_material"):
+        raise RuntimeError("Missing raider material")
     if not survey.get_editor_property("harness_material"):
         raise RuntimeError("Missing player harness material")
     if len(survey.get_editor_property("uniform_colours")) != len(LIVERY):

@@ -39,8 +39,10 @@ namespace CompanyEditor
 bool ABlackthornBatch::BakeCompany(ABlackthornSurvey* MapActor, USkeletalMesh* Model,
 	const TArray<UAnimSequence*>& Takes, const FString& Folder, const FString& CompanyRole)
 {
+	const bool bRaider = CompanyRole == TEXT("Waxbound") || CompanyRole == TEXT("Wisp") ||
+		CompanyRole == TEXT("Warden");
 	if (!MapActor || !Model || !Model->GetSkeleton() || !Folder.StartsWith(TEXT("/Game/")) ||
-		(CompanyRole != TEXT("Footman") && CompanyRole != TEXT("Archer"))) return false;
+		(!bRaider && CompanyRole != TEXT("Footman") && CompanyRole != TEXT("Archer"))) return false;
 	FCompanyAppearance Kit;
 	Kit.Model = Model;
 	for (UAnimSequence* Take : Takes)
@@ -53,8 +55,19 @@ bool ABlackthornBatch::BakeCompany(ABlackthornSurvey* MapActor, USkeletalMesh* M
 		if (Kit.Actions.Contains(Key)) return false;
 		Kit.Actions.Add(Key, Take);
 	}
-	const FName Required[] = {TEXT("Idle"), TEXT("Walk"), TEXT("Run"), TEXT("Cut"), TEXT("Reverse"),
-		TEXT("Guard"), TEXT("Parry"), TEXT("Counter"), TEXT("Loose"), TEXT("Salute"), TEXT("Kneel")};
+	TArray<FName> Required = {TEXT("Idle"), TEXT("Walk"), TEXT("Run"), TEXT("Cut"), TEXT("Reverse"),
+		TEXT("Guard"), TEXT("Parry"), TEXT("Counter")};
+	if (bRaider)
+	{
+		Required.Add(TEXT("Stagger"));
+		Required.Add(TEXT("Fall"));
+	}
+	else
+	{
+		Required.Add(TEXT("Salute"));
+		Required.Add(TEXT("Kneel"));
+	}
+	if (!bRaider || CompanyRole == TEXT("Wisp")) Required.Add(TEXT("Loose"));
 	for (FName Key : Required)
 		if (!Kit.Actions.Contains(Key))
 		{

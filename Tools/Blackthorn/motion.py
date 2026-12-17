@@ -162,3 +162,33 @@ def uniform(master, handheld=False):
             varying = product
         if not MEL.connect_material_property(varying, "", prop):
             raise RuntimeError("Could not connect uniform instance data")
+
+
+def raider_finish(master):
+    """Reserve vertex alpha zero for the eyes, coals and enchanted fittings."""
+    uniform(master, handheld=True)
+    master.set_editor_property("blend_mode", ue.BlendMode.BLEND_MASKED)
+    master.set_editor_property("dither_opacity_mask", True)
+
+    def node(kind, x, y, **props):
+        expr = MEL.create_material_expression(master, kind, x, y)
+        for key, value in props.items():
+            expr.set_editor_property(key, value)
+        return expr
+
+    fade = node(ue.MaterialExpressionScalarParameter, -340, 80, parameter_name="Veil", default_value=1.)
+    vertex = node(ue.MaterialExpressionVertexColor, -1200, 400)
+    scale = node(ue.MaterialExpressionMultiply, -980, 510, const_b=12.)
+    clamp = node(ue.MaterialExpressionSaturate, -780, 510)
+    coals = node(ue.MaterialExpressionOneMinus, -580, 510)
+    strength = node(ue.MaterialExpressionMultiply, -390, 510, const_b=4.)
+    glow = node(ue.MaterialExpressionMultiply, -180, 380)
+    for src, output, dest, pin in (
+        (vertex, "A", scale, "A"), (scale, "", clamp, ""), (clamp, "", coals, ""),
+        (coals, "", strength, "A"), (vertex, "", glow, "A"), (strength, "", glow, "B")
+    ):
+        if not MEL.connect_material_expressions(src, output, dest, pin):
+            raise RuntimeError("Missing raider emission connection")
+    if not (MEL.connect_material_property(fade, "", ue.MaterialProperty.MP_OPACITY_MASK)
+            and MEL.connect_material_property(glow, "", ue.MaterialProperty.MP_EMISSIVE_COLOR)):
+        raise RuntimeError("Missing raider veil or emission")

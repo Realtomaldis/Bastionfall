@@ -184,14 +184,24 @@ def build(name, design=None, animate=None):
         rig.data.edit_bones['pelvis'].use_connect = False
         bpy.ops.object.mode_set(mode='OBJECT')
         takes = {a.name.split('|')[-1]: a for a in bpy.data.actions}
-        assert set(takes) == set('Idle Walk Run Cut Reverse Guard Parry Counter Loose Salute Kneel'.split())
+        expected = set('Idle Walk Run Cut Reverse Guard Parry Counter'.split())
+        if name in ('BH_Footman','BH_Archer'):
+            expected.update(('Loose','Salute','Kneel'))
+        else:
+            expected.update(('Stagger','Fall'))
+            if name == 'BH_Wisp':
+                expected.add('Loose')
+        assert set(takes) == expected, takes.keys()
         for key,action in takes.items():
             rig.animation_data.action = action
             start,end = map(round,action.frame_range)
             for frame in range(start,end+1):
                 bpy.context.scene.frame_set(frame)
                 feet = [rig.pose.bones['foot_'+side].head.z for side in 'lr']
-                assert abs(min(feet)-10)<.1, (key,frame,feet)
+                if key != 'Fall':
+                    assert abs(min(feet)-10)<.1, (key,frame,feet)
+                elif frame == end:
+                    assert rig.pose.bones['head'].head.z < 45
                 if frame == start:
                     first = [p.head.copy() for p in rig.pose.bones]
                 if frame == end and key in ('Idle','Walk','Run','Kneel'):

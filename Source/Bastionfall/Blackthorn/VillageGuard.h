@@ -9,6 +9,7 @@
 class ABlackthornSurvey;
 class APlayerController;
 class USkeletalMeshComponent;
+class UMaterialInstanceDynamic;
 class UInstancedStaticMeshComponent;
 struct FVillageDefender;
 
@@ -34,6 +35,10 @@ private:
 	bool AnimateCompany(float DeltaSeconds, float Pace, const FTransform& Placement);
 	UPROPERTY(Transient)
 	TObjectPtr<USkeletalMeshComponent> CompanyMesh;
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> RaiderFinish;
+	float LastVeil = -1.f;
+	bool bPlayingFall = false;
 	FVector CompanyTip = FVector::ZeroVector;
 	FQuat CompanyAlign = FQuat::Identity;
 	uint8 CompanySwing = 0;

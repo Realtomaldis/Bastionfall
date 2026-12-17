@@ -107,6 +107,9 @@ public:
 	TObjectPtr<UMaterialInterface> HarnessMaterial;
 
 	UPROPERTY(EditAnywhere, Category="Village")
+	TObjectPtr<UMaterialInterface> RaiderMaterial;
+
+	UPROPERTY(EditAnywhere, Category="Village")
 	TObjectPtr<USkeletalMesh> TroopSkin;
 	UPROPERTY(EditAnywhere, Category="Village")
 	TObjectPtr<USkeletalMesh> LeaderSkin;

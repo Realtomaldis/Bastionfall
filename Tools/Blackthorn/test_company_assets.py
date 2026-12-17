@@ -20,7 +20,7 @@ class CompanyPackages(TestCase):
             self.takes.append(take)
 
     def save(self, take):
-        folder = self.content / "Company" / "Archer"
+        folder = self.content / "Company" / take.get_path_name().split("/")[3]
         folder.mkdir(parents=True, exist_ok=True)
         (folder / (take.get_name() + ".uasset")).write_bytes(bytes(8))
 
@@ -39,3 +39,35 @@ class CompanyPackages(TestCase):
     def test_missing_import_is_named(self):
         with self.assertRaisesRegex(RuntimeError, "kneel"):
             save_takes(self.content, "Archer", self.takes[:-1], self.save)
+
+    def raider_takes(self, role):
+        labels = "Idle Walk Run Cut Reverse Guard Parry Counter Stagger Fall".split()
+        if role == "Wisp":
+            labels.append("Loose")
+        takes = {}
+        for label in labels:
+            name = f"BH_{role}_Armature_{label}"
+            take = Mock()
+            take.get_name.return_value = name
+            take.get_path_name.return_value = f"/Game/Company/{role}/{name}.{name}"
+            takes[label] = take
+        return takes
+
+    def test_enemy_sets_and_stride_speeds(self):
+        for role, speed, scale, stride in (("Waxbound", 232, 1., .94), ("Wisp", 205, .91, 1.06),
+                                          ("Warden", 280, 1.32, .78)):
+            with self.subTest(role=role):
+                takes = self.raider_takes(role)
+                save_takes(self.content, role, takes.values(), self.save)
+                channel, rate = takes["Run"].set_editor_property.call_args.args
+                self.assertEqual(channel, "rate_scale")
+                self.assertAlmostEqual(rate * scale * stride * 155 * 30 / 16, speed)
+                takes["Fall"].set_editor_property.assert_not_called()
+                takes["Counter"].set_editor_property.assert_not_called()
+
+    def test_wisp_release_and_enemy_falls_are_required(self):
+        for role, label in (("Wisp", "Loose"), ("Warden", "Fall"), ("Waxbound", "Stagger")):
+            takes = self.raider_takes(role)
+            del takes[label]
+            with self.assertRaisesRegex(RuntimeError, label.lower()):
+                save_takes(self.content, role, takes.values(), self.save)
