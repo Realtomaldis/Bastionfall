@@ -31,6 +31,12 @@ namespace Endless
 		return {(Wave-1+Road)%4, Archer ? 1100+150*Row : 1700-150*Row, Columns[Seat%3]};
 	}
 
+	// A late reinforcement on this road can draw attackers back from the wall.
+	inline bool CanIntercept(double Depth, double Across, double Wall, double Distance)
+	{
+		return Depth >= Wall+100. && Depth <= 1800. && std::abs(Across) <= 155. && Distance <= 1500.;
+	}
+
 	inline double Weave(double Distance, double Phase)
 	{
 		// Ease into the road from the thicket and straighten before the line.

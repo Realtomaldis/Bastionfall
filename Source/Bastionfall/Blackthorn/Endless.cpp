@@ -110,7 +110,8 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		Soldier->LineYaw = float(Out.Rotation().Yaw);
 		Soldier->Route.clear();
 		Soldier->Destination = INDEX_NONE;
-		if (Soldier->Activity != uint8(HollowPose::Duty::Muster)) Soldier->PauseLeft = 0.f;
+		Soldier->PauseLeft = Soldier->Activity == uint8(HollowPose::Duty::Muster) ?
+			FMath::Min(Soldier->PauseLeft,.55f) : 0.f;
 	}
 	auto Visible = [&](AActor* A, AActor* B)
 	{
@@ -297,18 +298,57 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		const FVector Direction = Roads[Mob->Lane];
 		const double Wall = Mob->Lane == 0 ? 280. : 780.;
 		Fighter* Target = nullptr;
+		const bool AtWall = Mob->DistanceLeft <= Wall + Stats.Reach;
+		const bool WallStrike = Mob->ContactAt && Mob->Intended.Get() == this;
+		double Intercept = 0., Nearest = 1501.;
 		double Best = Mob->ContactAt && Mob->Exchange != Shot && Mob->Intended.Get()!=this ?
 			Reach : Stats.Reach;
 		for (Fighter& Ally : Allies)
 		{
 			if (!Ally.Stats->Health || Mob->DistanceLeft > 7070) continue;
-			if (Mob->ContactAt && (Mob->Intended.Get() != Ally.Body || Now < Mob->ContactAt)) continue;
-			const double D = FVector::Dist(Ally.Body->GetActorLocation(), Mob->GetActorLocation());
-			if (Mob->ContactAt && Mob->Exchange != Shot &&
+			const FVector Position = Ally.Body->GetActorLocation();
+			const double D = FVector::Dist(Position, Mob->GetActorLocation());
+			if (Ally.Guard && (!Mob->ContactAt || WallStrike) && D < Nearest && Mob->DistanceLeft <= 1900.)
+			{
+				const double Depth = FVector::DotProduct(Position,Direction);
+				const double Across = Direction.X*Position.Y-Direction.Y*Position.X;
+				if (Depth > Mob->DistanceLeft && Endless::CanIntercept(Depth,Across,Wall,D) && Visible(Mob,Ally.Body))
+				{
+					Intercept = Depth;
+					Nearest = D;
+				}
+			}
+			if (WallStrike && (!Ally.Guard || D > Best)) continue;
+			if (Mob->ContactAt && !WallStrike && (Mob->Intended.Get() != Ally.Body || Now < Mob->ContactAt)) continue;
+			if (Mob->ContactAt && !WallStrike && Mob->Exchange != Shot &&
 				FVector::DotProduct(Mob->GetActorForwardVector(),Ally.Body->GetActorLocation()-Mob->GetActorLocation()) < 0.) continue;
 			if (D <= Best && Visible(Mob,Ally.Body)) { Best = D; Target = &Ally; }
 		}
-		if (Mob->ContactAt || Target || Mob->DistanceLeft <= Wall + Stats.Reach)
+		// Cancel the wall attack. Start a fresh wind-up before damaging a troop.
+		if (WallStrike && (Target || Intercept > 0.))
+		{
+			Mob->ContactAt = 0.;
+			Mob->Intended.Reset();
+			Mob->AttackAt = Mob->HoldUntil;
+		}
+		if (!Target && !Mob->ContactAt && Intercept > 0.)
+		{
+			if (Mob->HoldUntil > Now) continue;
+			double Advance = FMath::Min(Intercept-Mob->DistanceLeft,double(Stats.Speed)*Step);
+			for (const auto& Other : Raiders)
+			{
+				if (Other.IsValid() && Other->Life > 0 && Other->Lane == Mob->Lane &&
+					Other->DistanceLeft > Mob->DistanceLeft && Other->DistanceLeft < Intercept)
+					Advance = FMath::Min(Advance,Other->DistanceLeft-Mob->DistanceLeft-
+						HollowCombat::Spacing(Mob->EnemyKind == 3,Other->EnemyKind == 3));
+			}
+			if (Advance <= 0.) { Mob->Activity = uint8(HollowPose::Duty::Wait); continue; }
+			Mob->DistanceLeft += Advance;
+			Mob->Activity = uint8(HollowPose::Duty::Walk);
+			Mob->SetActorLocationAndRotation(Direction*Mob->DistanceLeft+FVector(0,0,106),Direction.Rotation());
+			continue;
+		}
+		if (Mob->ContactAt || Target || AtWall)
 		{
 			if (!Mob->ContactAt)
 			{

@@ -29,6 +29,11 @@ int main() {
         assert(Enemy(Warden,w).Health>Enemy(Waxbound,w).Health);
     }
     assert(Height(2,5800)==400 && Height(2,1800)==0 && Height(1,2900)==9);
+    assert(CanIntercept(1700,150,280,1290));
+    assert(CanIntercept(1100,-150,780,220));
+    assert(!CanIntercept(1700,800,780,920));
+    assert(!CanIntercept(600,0,780,420));
+    assert(!CanIntercept(1700,0,280,1600));
     for(int i=0;i<32;++i) {
         double phase=i*.19;
         assert(Weave(7380,phase)==0 && Weave(1900,phase)==0);

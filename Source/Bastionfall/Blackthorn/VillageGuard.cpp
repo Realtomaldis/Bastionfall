@@ -211,7 +211,7 @@ void AVillageGuard::PlanRoute()
 			return;
 		}
 		Route = Survey->GetStreets().Find(HollowPatrol::XY(Here), HollowPatrol::XY(LinePost), People);
-		Speed = 220.f;
+		Speed = 430.f;
 		if (Route.empty())
 		{
 			if (Decisions.FRand() < .35f)
@@ -288,7 +288,7 @@ void AVillageGuard::Patrol(float DeltaSeconds)
 	const auto Step = Route.back();
 	const FVector Offset = FVector(Step.X, Step.Y, Here.Z) - Here;
 	const FRotator Heading = Offset.Rotation();
-	const FRotator Turn = FMath::RInterpConstantTo(Facing, Heading, DeltaSeconds, 265.f);
+	const FRotator Turn = FMath::RInterpConstantTo(Facing, Heading, DeltaSeconds, bForming ? 480.f : 265.f);
 	SetActorRotation(Turn);
 	if (FMath::Abs((Heading - Turn).GetNormalized().Yaw) > 40.)
 	{
@@ -299,7 +299,7 @@ void AVillageGuard::Patrol(float DeltaSeconds)
 	// If someone steps into the route, stop short, stagger retries and replan
 	// around their new position. Allow walking away from someone already close.
 	const float Desired = Route.size() == 1 ? FMath::Min(Speed,float(FMath::Sqrt(1100.*Offset.Size()))) : Speed;
-	WalkSpeed = FMath::FInterpConstantTo(WalkSpeed,Desired,DeltaSeconds,600.f);
+	WalkSpeed = FMath::FInterpConstantTo(WalkSpeed,Desired,DeltaSeconds,bForming ? 1400.f : 600.f);
 	const FVector Next = Here + Offset.GetClampedToMaxSize(WalkSpeed * FMath::Min(DeltaSeconds, .08f));
 	auto Approaching = [&](const FVector& Other)
 	{
@@ -425,6 +425,8 @@ void AVillageGuard::Animate(float DeltaSeconds)
 	const double HeightScale = EnemyKind == 3 ? 1.32 : EnemyKind == 2 ? .91 : 1.;
 	const double Travel = FVector::Dist2D(Feet,LastPosition)/HeightScale;
 	LastPosition = Feet;
+	const double Run = bForming ? HollowPose::RunBlend(HasAuthority() ? double(WalkSpeed) : Travel/FMath::Max(.001f,DeltaSeconds)) : 0.;
+	const double CycleAdvance = Travel / HollowPose::CycleLength(Run);
 	if (!EnemyKind || Life > 0)
 	{
 		auto* PC = GetWorld()->GetFirstPlayerController();
@@ -437,7 +439,7 @@ void AVillageGuard::Animate(float DeltaSeconds)
 				UI->TroopCue(TEXT("Salute"), Here);
 				++StepNumber;
 			}
-			else if (!bDown && Travel > 0 && int32(Phase*2) != int32(Phase*2 + Travel/60.))
+			else if (!bDown && Travel > 0 && int32(Phase*2) != int32(Phase*2 + 2.*CycleAdvance))
 			{
 				static const FName Steps[] = {TEXT("Step0"), TEXT("Step1"), TEXT("Step2")};
 				UI->TroopCue(Steps[(++StepNumber)%3], Here);
@@ -445,7 +447,7 @@ void AVillageGuard::Animate(float DeltaSeconds)
 		}
 		bWasDown = bDown;
 	}
-	Phase = std::fmod(Phase + Travel / 120., 1.);
+	Phase = std::fmod(Phase + CycleAdvance, 1.);
 	// Enemy actor Z already includes the rise. Only compensate for the
 	// horizontal smoothing offset on the grade, never add the hill twice.
 	Ground = EnemyKind ? Endless::SlopeOffset(Here.X, Feet.X) : FMath::FInterpTo(Ground, Floor, DeltaSeconds, 18.);
@@ -546,6 +548,7 @@ void AVillageGuard::Animate(float DeltaSeconds)
 		BodySkin.Bind(GetRootComponent(),Survey->TroopSkin.Get(),Survey->HarnessMaterial.Get());
 	HollowPose::Bones Joints{};
 	HollowPose::Direction Line{};
+	Line.Run = Run;
 	Line.Side = HollowExchange::Flank(StrikeLine);
 	Line.High = HollowExchange::Elevation(StrikeLine);
 	Line.Close = (StrikeLine & 16) ? 1. : 0.;
