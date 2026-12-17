@@ -60,3 +60,26 @@ def local_offset(frame, start, end):
     x, y, z, w = frame
     inverse = (-x, -y, -z, w)
     return rotation_between(rotate(inverse, start), rotate(inverse, end))
+
+
+def grip_axis(index_minus_pinky, forearm):
+    """Thumb side of the fist, perpendicular to the forearm."""
+    axis = unit(forearm)
+    along = sum(a*b for a, b in zip(index_minus_pinky, axis))
+    return unit(tuple(a-along*b for a, b in zip(index_minus_pinky, axis)))
+
+
+def compose(a, b):
+    x, y, z, w = a
+    i, j, k, r = b
+    return unit((w*i+x*r+y*k-z*j, w*j+y*r+z*i-x*k,
+                 w*k+z*r+x*j-y*i, w*r-x*i-y*j-z*k))
+
+
+def transfer_axis(vector, source_right, target_right):
+    """Account for FBX yaw differences without reversing left and right."""
+    a, b, _ = unit((*source_right[:2], 0))
+    c, d, _ = unit((*target_right[:2], 0))
+    cos, sin = a*c+b*d, a*d-b*c
+    x, y, z = vector
+    return x*cos-y*sin, x*sin+y*cos, z

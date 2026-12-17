@@ -7,7 +7,7 @@ import unreal as ue
 
 root = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()))
 sys.path.insert(0, str(root / 'Tools/Blackthorn'))
-from footman_mapping import export_clip, local_offset, resolve, sword_clip
+from footman_mapping import export_clip, local_offset, resolve, sword_clip, compose, grip_axis, transfer_axis, rotate
 
 assets = ue.get_editor_subsystem(ue.EditorAssetSubsystem)
 tools = ue.AssetToolsHelpers.get_asset_tools()
@@ -100,21 +100,45 @@ def direction(parent, child):
     return v.x, v.y, v.z
 
 
-def offset(name, start, end):
+bot = ue.SkeletonModifier()
+bot.set_skeletal_mesh(source_mesh)
+hips, _ = resolve(bot.get_all_bone_names(), True)
+prefix = hips[:-4]
+
+
+def span(a, b):
+    v = bot.get_bone_transform(prefix+b, True).translation - bot.get_bone_transform(prefix+a, True).translation
+    return v.x, v.y, v.z
+
+
+def mapped(a, b):
+    return transfer_axis(span(a, b), span('LeftArm', 'RightArm'), direction('upper_l', 'upper_r'))
+
+
+def offset(name, start, end, inherited):
     q = joint(name).rotation
-    values = local_offset((q.x, q.y, q.z, q.w), start, end)
+    frame = compose(inherited, (q.x, q.y, q.z, q.w))
+    values = local_offset(frame, rotate(inherited, start), end)
     control.set_rotation_offset_for_retarget_pose_bone(name, ue.Quat(*values), side.TARGET)
-    ue.log(f'Footman pose {name} {values}')
+    reader = getattr(control, 'get_rotation_offset_for_retarget_pose_bone', None)
+    if reader:
+        stored = reader(name, side.TARGET)
+        if abs(sum(a*b for a, b in zip(values, (stored.x, stored.y, stored.z, stored.w)))) < .999:
+            raise RuntimeError(f'Footman pose failed to retain {name}')
+    return compose(compose(frame, values), (-q.x, -q.y, -q.z, q.w))
 
 
-for suffix, opposite in (('_l', '_r'), ('_r', '_l')):
-    upper = 'upper' + suffix
-    down = direction(upper, 'lower' + suffix)
-    outward = direction('upper' + opposite, upper)
-    offset(upper, down, outward)
-    # The sword and shield are built upright into the hand meshes.
-    # Cancel the shoulder lift at the grip in the calibration pose.
-    offset('hand' + suffix, outward, down)
+for suffix, limb in (('_l', 'Left'), ('_r', 'Right')):
+    upper, lower, hand = ('upper'+suffix, 'lower'+suffix, 'hand'+suffix)
+    arm = mapped(limb+'Arm', limb+'ForeArm')
+    forearm = mapped(limb+'ForeArm', limb+'Hand')
+    shoulder = offset(upper, direction(upper, lower), arm, (0, 0, 0, 1))
+    elbow = offset(lower, direction(lower, hand), forearm, shoulder)
+    # Both props point along torso-up in the original mesh. Align their tops
+    # to the thumb side of the actual Mixamo fist, including wrist roll.
+    grip = grip_axis(mapped(limb+'HandPinky1', limb+'HandIndex1'), forearm)
+    offset(hand, direction('pelvis', 'chest'), grip, elbow)
+    ue.log(f'Footman grip {limb} axis {grip}')
 save(rt)
 
 # Stage uniquely named copies so Unreal's beside-source batch export cannot
@@ -122,7 +146,7 @@ save(rt)
 for index, clip in enumerate(clips, 1):
     title = clip.get_path_name().split('/')[-2]
     label = re.sub(r'^Clip\d+_sword_and_shield_?', '', title, flags=re.I)
-    copy = tools.duplicate_asset(f'Src_{index:03}_{label}', dest+'/Clips', clip)
+    copy = tools.duplicate_asset(f'Src_Grip_{index:03}_{label}', dest+'/Sources', clip)
     save(copy)
     result = export_clip(ue.IKRetargetBatchOperation, assets.find_asset_data(copy.get_path_name()),
                          source_mesh, target_mesh, rt, dest)

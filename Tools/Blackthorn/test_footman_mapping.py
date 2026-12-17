@@ -46,3 +46,16 @@ class FootmanMapping(TestCase):
                 for result, expected in [(lifted, out), (upright, (0, 0, 1))]:
                     for actual, wanted in zip(rotate(frame, result), expected):
                         self.assertAlmostEqual(actual, wanted)
+
+    def test_grip_follows_knuckles_with_rotated_import(self):
+        from footman_mapping import compose, grip_axis, rotate, rotation_between, transfer_axis
+        for sign in (-1, 1):
+            arm = transfer_axis((sign, 0, 0), (1, 0, 0), (0, 1, 0))
+            grip = grip_axis((4, 1, 0), arm)
+            shoulder = rotation_between((0, 0, -1), arm)
+            wrist = rotation_between(rotate(shoulder, (0, 0, 1)), grip)
+            blade = rotate(compose(wrist, shoulder), (0, 0, 1))
+            self.assertAlmostEqual(blade[0], 1)
+            self.assertAlmostEqual(blade[1], 0)
+        with self.assertRaises(ValueError):
+            grip_axis((0, 2, 0), (0, 1, 0))
