@@ -38,6 +38,75 @@
 		{
 			"Name": "FullBodyIK",
 			"Enabled": true
+		},
+		{
+			"Name": "IKRig",
+			"Enabled": true,
+			"Optional": true
+		},
+		{
+			"Name": "AnimationWarping",
+			"Enabled": true,
+			"Optional": true
+		},
+		{
+			"Name": "MotionWarping",
+			"Enabled": true,
+			"Optional": true
+		},
+		{
+			"Name": "PoseSearch",
+			"Enabled": true,
+			"Optional": true
+		},
+		{
+			"Name": "AnimationLocomotionLibrary",
+			"Enabled": true,
+			"Optional": true
+		},
+		{
+			"Name": "ChaosCloth",
+			"Enabled": true,
+			"Optional": true
+		},
+		{
+			"Name": "ChaosClothAsset",
+			"Enabled": true,
+			"Optional": true
+		},
+		{
+			"Name": "Niagara",
+			"Enabled": true,
+			"Optional": true
+		},
+		{
+			"Name": "GameplayCameras",
+			"Enabled": true,
+			"Optional": true
+		},
+		{
+			"Name": "ChaosClothAssetEditor",
+			"Enabled": true,
+			"Optional": true,
+			"TargetAllowList": [
+				"Editor"
+			]
+		},
+		{
+			"Name": "PythonScriptPlugin",
+			"Enabled": true,
+			"Optional": true,
+			"TargetAllowList": [
+				"Editor"
+			]
+		},
+		{
+			"Name": "EditorScriptingUtilities",
+			"Enabled": true,
+			"Optional": true,
+			"TargetAllowList": [
+				"Editor"
+			]
 		}
 	]
 }

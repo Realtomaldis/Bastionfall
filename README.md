@@ -70,3 +70,17 @@ Check the M1 layout with Python 3.9 or later, without launching Unreal. With a C
 Keep generated build files and caches outside version control.
 Track Unreal assets through Git LFS.
 Record Windows playtests separately from cloud verification.
+
+### Animation tools and Mixamo
+
+The project requests the bundled animation, camera, cloth and effects plugins where installed. Run the following in Windows PowerShell from the project root to check engine plugin descriptors and open Adobe Mixamo and the local inbox. Use `-EngineRoot` for a custom engine folder.
+
+    .\Tools\Prepare-Animation.ps1
+
+Sign in directly at [Mixamo](https://www.mixamo.com/). Use one character for the whole batch. Download a T-pose with skin as `Art/Mixamo/Base.fbx`. Download motions without skin into that folder with distinct names. Choose FBX Binary, 30 fps and in-place for locomotion where supported. Start with idle, walk and run. Keep only one skeleton per batch. Close Unreal and run the normal project build before importing.
+
+    .\Tools\Prepare-Animation.ps1 -Import
+
+Inspect the source skeleton and preview clips under `/Game/MixamoLocal/Batch1`. Each import creates a fresh batch. These files stay local. Do not reference them from shared maps or redistribute raw Adobe files. The importer leaves the active animation graphs unchanged. Retarget from the Mixamo skeleton to the intended character with IK Rig and IK Retargeter, then check foot contact, root movement and weapon grip before replacing gameplay clips.
+
+[Blender](https://www.blender.org/download/) is used for FBX authoring. Epic's Game Animation Sample is a separate reference project available through Fab. Keep it outside this checkout. Check license terms before using third-party content or Cascadeur exports.
