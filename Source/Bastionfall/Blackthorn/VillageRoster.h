@@ -64,7 +64,7 @@ struct FVillageRoster
 	GENERATED_BODY()
 
 	static constexpr int32 StartingCrowns = 600;
-	static constexpr int32 Capacity = 6;
+	static constexpr int32 Capacity = 11;
 	static constexpr int32 MaxTier = 3;
 	static const TCHAR* Name(int32 Slot);
 

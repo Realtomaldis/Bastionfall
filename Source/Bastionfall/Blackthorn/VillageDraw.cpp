@@ -228,7 +228,7 @@ void AVillageHUD::DrawGuide(const ABlackthornSurvey& Map, const UVillageLedger& 
 	Frame(35, 30, 254, 60, Glass, Brass);
 	Price(Roster.Crowns, 99, 60);
 	Icon(14, 183, 59, 31);
-	Label(FString::Printf(TEXT("%d / %d"), Roster.Defenders.Num(), FVillageRoster::Capacity), 212, 60, 27, Milk, 65);
+	Label(FString::Printf(TEXT("%d / %d"), Roster.Defenders.Num(), FVillageRoster::Capacity), 206, 60, 24, Milk, 76);
 	if (Map.bLivingVillage)
 	{
 		const int32 Minutes = Map.MinuteOfDay();
@@ -389,21 +389,21 @@ void AVillageHUD::DrawCastle(const ABlackthornSurvey& Map, const UVillageLedger&
 		Healthy += Defender.Health == Defender.MaxHealth() ? 1 : 0;
 		Upgrades += Defender.Weapon + Defender.Gear;
 		Charms += int32(Defender.bLocket) + int32(Defender.bHearthstone);
-		const float Y = 267 + Index * 62;
+		const float Y = 251 + Index * 33;
 		const TCHAR* Name = FVillageRoster::Name(Index);
-		const bool bHover = Control(FName(Name), 293, Y - 26, 412, 52);
+		const bool bHover = Control(FName(Name), 293, Y - 15, 412, 30);
 		const bool bCurrent = Index == Slot;
-		Frame(293, Y - 26, 412, 52, bCurrent ? Brass : Cloth, bCurrent || bHover ? Saffron : Pewter);
-		Label(Name, 315, Y, 30, Milk, 124, false, true);
+		Frame(293, Y - 15, 412, 30, bCurrent ? Brass : Cloth, bCurrent || bHover ? Saffron : Pewter);
+		Label(Name, 315, Y, 23, Milk, 124, false, true);
 		Label(Defender.Definition().Name, 447, Y, 24, Milk, 121);
 		Icon(7, 580, Y, 21);
 		Label(FString::Printf(TEXT("%d/%d"), Defender.Health, Defender.MaxHealth()), 602, Y, 24, Milk, 86);
 	}
 	for (int32 Index = Count; Index < FVillageRoster::Capacity; ++Index)
 	{
-		const float Y = 267 + Index * 62;
-		Frame(293, Y - 26, 412, 52, Night, Pewter);
-		Label(TEXT("Vacant"), 315, Y, 26, Silver, 135, false, true);
+		const float Y = 251 + Index * 33;
+		Frame(293, Y - 15, 412, 30, Night, Pewter);
+		Label(TEXT("Vacant"), 315, Y, 22, Silver, 135, false, true);
 		if (Index == Count) Label(TEXT("Recruit at the barracks"), 447, Y, 23, Silver, 236);
 	}
 	Label(FString::Printf(TEXT("Garrison   %d / %d        Full health   %d        Upgrades   %d        Charms   %d        Spent   %d"),

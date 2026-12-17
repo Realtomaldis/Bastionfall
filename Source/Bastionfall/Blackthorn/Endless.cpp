@@ -47,6 +47,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			Mob->EnemyKind = Type;
 			Mob->Lane = Lane;
 			Mob->DistanceLeft = 7380;
+			Mob->WeavePhase = FMath::FRandRange(0.f, 2.f*PI);
 			Mob->Life = Endless::Enemy(Type,Wave).Health;
 			Mob->bArcher = Type == Endless::Wisp;
 			Mob->GearTier = Type == Endless::Warden ? 3 : 0;
@@ -82,6 +83,34 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			if (I && !IsValid(Guard)) continue;
 			Allies.Add(Fighter{I ? static_cast<AActor*>(Guard) : PC->GetPawn(), &Member, Book, Guard});
 		}
+	}
+	// Patrol is shared across controllers, so two owners never reserve the same post.
+	// Once a class covers every road, keep both ranks on their roads.
+	int32 FootCount = 0, BowCount = 0;
+	for (const auto& Entry : Patrol)
+	{
+		if (const AVillageGuard* Soldier = Entry.Get())
+		{
+			if (Soldier->bArcher) ++BowCount;
+			else ++FootCount;
+		}
+	}
+	const int32 FirstRoadWave = FMath::Max(FootCount,BowCount) >= 7 ? 1 : Wave;
+	int32 Infantry = 0, Archers = 0;
+	for (const auto& Entry : Patrol)
+	{
+		AVillageGuard* Soldier = Entry.Get();
+		if (!Soldier) continue;
+		const auto Post = Endless::Formation(FirstRoadWave, Soldier->bArcher ? Archers++ : Infantry++, Soldier->bArcher);
+		const FVector Out = Roads[Post.Lane];
+		const FVector Goal = Out*Post.Depth + FVector(-Out.Y,Out.X,0)*Post.Across;
+		if (Soldier->bForming && Soldier->LinePost.Equals(Goal)) continue;
+		Soldier->bForming = true;
+		Soldier->LinePost = Goal;
+		Soldier->LineYaw = float(Out.Rotation().Yaw);
+		Soldier->Route.clear();
+		Soldier->Destination = INDEX_NONE;
+		if (Soldier->Activity != uint8(HollowPose::Duty::Muster)) Soldier->PauseLeft = 0.f;
 	}
 	auto Visible = [&](AActor* A, AActor* B)
 	{
@@ -354,10 +383,15 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 					Travel = FMath::Min(Travel, Mob->DistanceLeft - Other->DistanceLeft -
 						HollowCombat::Spacing(Mob->EnemyKind == 3, Other->EnemyKind == 3));
 			if (Travel <= 0) { Mob->TravelSpeed = 0.f; Mob->Activity = uint8(HollowPose::Duty::Wait); continue; }
-			Mob->DistanceLeft -= Travel;
+			const double Previous = Mob->DistanceLeft;
+			const double Drift = Endless::Weave(Previous-Travel,Mob->WeavePhase) -
+				Endless::Weave(Previous,Mob->WeavePhase);
+			Mob->DistanceLeft -= Travel*Travel/std::hypot(Travel,Drift);
 			Mob->Activity = uint8(HollowPose::Duty::Walk);
-			Mob->SetActorLocationAndRotation(Direction*Mob->DistanceLeft +
-				FVector(0,0,106+Endless::Height(Mob->Lane,Mob->DistanceLeft)), (-Direction).Rotation());
+			const FVector Next = Direction*Mob->DistanceLeft +
+				FVector(-Direction.Y,Direction.X,0)*Endless::Weave(Mob->DistanceLeft,Mob->WeavePhase) +
+				FVector(0,0,106+Endless::Height(Mob->Lane,Mob->DistanceLeft));
+			Mob->SetActorLocationAndRotation(Next,(Next-Mob->GetActorLocation()).GetSafeNormal2D().Rotation());
 		}
 	}
 	if (!Remaining || !BastionHP)

@@ -1,5 +1,6 @@
 #include "Blackthorn/VillageGuard.h"
 #include "Engine/SkeletalMesh.h"
+#include "Blackthorn/EndlessRules.h"
 
 #include "Blackthorn/BlackthornSurvey.h"
 #include "Blackthorn/VillageHUD.h"
@@ -85,6 +86,7 @@ void AVillageGuard::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	DOREPLIFETIME(AVillageGuard, ExchangeStart);
 	DOREPLIFETIME(AVillageGuard, Swing);
 	DOREPLIFETIME(AVillageGuard, StrikeLine);
+	DOREPLIFETIME(AVillageGuard, bForming);
 	DOREPLIFETIME(AVillageGuard, Impact);
 	DOREPLIFETIME(AVillageGuard, RosterSlot);
 	DOREPLIFETIME(AVillageGuard, bArcher);
@@ -148,7 +150,8 @@ const TCHAR* AVillageGuard::Status() const
 	switch (static_cast<Duty>(Activity))
 	{
 	case Duty::Muster: return TEXT("Reporting at the barracks");
-	case Duty::Walk: return TEXT("Patrolling the village");
+	case Duty::Walk: return bForming ? TEXT("Taking position") : TEXT("Patrolling the village");
+	case Duty::Wait: if (bForming) return TEXT("Holding the line"); return TEXT("Making way");
 	case Duty::Watch: return TEXT("Keeping watch");
 	case Duty::Salute: return TEXT("Saluting at the gate");
 	case Duty::Pray: return TEXT("Praying by the chapel");
@@ -198,6 +201,24 @@ void AVillageGuard::PlanRoute()
 		{
 			People.push_back(HollowPatrol::XY(Visitor->GetActorLocation()));
 		}
+	}
+
+	if (bForming)
+	{
+		if (FVector::DistSquared2D(Here,LinePost) < 25.*25.)
+		{
+			Pause(Duty::Wait,.5f,LineYaw);
+			return;
+		}
+		Route = Survey->GetStreets().Find(HollowPatrol::XY(Here), HollowPatrol::XY(LinePost), People);
+		Speed = 220.f;
+		if (Route.empty())
+		{
+			if (Decisions.FRand() < .35f)
+				Route = Survey->GetStreets().StepAside(HollowPatrol::XY(Here),People);
+			Pause(Duty::Wait,Decisions.FRandRange(.5f,1.f),LineYaw);
+		}
+		return;
 	}
 
 	// Differentiate routes without a fixed parade loop. Prefer a short first trip,
@@ -302,7 +323,7 @@ void AVillageGuard::Patrol(float DeltaSeconds)
 			MakeWay();
 			return;
 		}
-		if (GreetingDelay <= 0.f && FVector::DistSquared2D(Here, Person) < 330. * 330.)
+		if (!bForming && GreetingDelay <= 0.f && FVector::DistSquared2D(Here, Person) < 330. * 330.)
 		{
 			GreetingDelay = Decisions.FRandRange(21.f, 38.f);
 			if (Decisions.FRand() < .5f && !GetWorld()->LineTraceTestByChannel(Here, Person, ECC_Visibility))
@@ -382,7 +403,7 @@ void AVillageGuard::Animate(float DeltaSeconds)
 {
 	using HollowPose::Duty;
 	const FVector Here = GetActorLocation();
-	const double Floor = EnemyKind ? Here.Z - HollowPatrol::CentreHeight : FMath::Max(0.f, Survey->GetStreets().HeightAt(HollowPatrol::XY(Here)));
+	const double Floor = EnemyKind ? 0. : FMath::Max(0.f, Survey->GetStreets().HeightAt(HollowPatrol::XY(Here)));
 	if (bFirstPose)
 	{
 		DisplayYaw = GetActorRotation().Yaw;
@@ -425,7 +446,9 @@ void AVillageGuard::Animate(float DeltaSeconds)
 		bWasDown = bDown;
 	}
 	Phase = std::fmod(Phase + Travel / 120., 1.);
-	Ground = FMath::FInterpTo(Ground, Floor, DeltaSeconds, 18.);
+	// Enemy actor Z already includes the rise. Only compensate for the
+	// horizontal smoothing offset on the grade, never add the hill twice.
+	Ground = EnemyKind ? Endless::SlopeOffset(Here.X, Feet.X) : FMath::FInterpTo(Ground, Floor, DeltaSeconds, 18.);
 	const auto* State = GetWorld()->GetGameState();
 	const double Clock = State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
 	if (SeenSwing != Swing) { SeenSwing = Swing; bReleased = false; bHadTip = false; }

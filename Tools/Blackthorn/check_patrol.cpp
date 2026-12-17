@@ -1,5 +1,6 @@
 // Exercise the game's actual routing and procedural pose code on the generated streets.
 #include "VillagePaths.h"
+#include "EndlessRules.h"
 #include "VillageCycle.h"
 #include "VillagePose.h"
 #include <cassert>
@@ -29,6 +30,22 @@ static void CheckRoutes()
 	std::vector<Point> Places(Pads + Stops);
 	for (Point& P : Places) std::cin >> P.X >> P.Y;
 	assert(std::cin);
+	for (int Wave=1; Wave<=4; ++Wave)
+	for (int Melee=0; Melee<=40; ++Melee)
+	{
+		std::vector<Point> Posts;
+		for (int N=0; N<40; ++N)
+		{
+			const auto Seat = Endless::Formation(Wave,N<Melee ? N : N-Melee,N>=Melee);
+			Point Goal{double(Seat.Depth),double(Seat.Across)};
+			for (int Turn=0; Turn<Seat.Lane; ++Turn) Goal = {-Goal.Y,Goal.X};
+			assert(Grid.HeightAt(Goal)>=0);
+			for (Point Other : Posts) assert(Distance(Other,Goal)>=150.);
+			if (Wave==1 && (Melee==0 || Melee==40))
+				assert(!Grid.Find(Places.front(),Goal,{}).empty());
+			Posts.push_back(Goal);
+		}
+	}
 	for (Point Start : Places)
 	{
 		for (int I = Pads; I < Pads + Stops; ++I)

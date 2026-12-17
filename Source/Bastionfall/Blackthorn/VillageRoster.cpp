@@ -16,7 +16,8 @@ const FVillageClass& FVillageDefender::Definition() const
 const TCHAR* FVillageRoster::Name(int32 Slot)
 {
 	static constexpr const TCHAR* Names[] = {
-		TEXT("Mara"), TEXT("Oswin"), TEXT("Elin"), TEXT("Bryn"), TEXT("Tove"), TEXT("Hale")
+		TEXT("Mara"), TEXT("Oswin"), TEXT("Elin"), TEXT("Bryn"), TEXT("Tove"), TEXT("Hale"),
+		TEXT("Alden"), TEXT("Iris"), TEXT("Rowan"), TEXT("Nell"), TEXT("Edric")
 	};
 	static_assert(UE_ARRAY_COUNT(Names) == Capacity);
 	return Names[Slot];

@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 
 namespace Endless
 {
@@ -19,6 +20,31 @@ namespace Endless
 		if (Wave >= 3 && Index % (Wave >= 7 ? 4 : 6) == 3) return Warden;
 		return Wave >= 2 && Index % 3 == 1 ? Wisp : Waxbound;
 	}
+	struct Post { int Lane, Depth, Across; };
+	inline Post Formation(int Wave, int ClassIndex, bool Archer)
+	{
+		// Assign each class in wave order. Fill the centre, then both flanks.
+		const int Road = ClassIndex < 8 ? ClassIndex / 2 : ClassIndex % 4;
+		const int Seat = ClassIndex < 8 ? ClassIndex % 2 : ClassIndex / 4;
+		const int Row = Seat / 3;
+		const int Columns[] = {0,-150,150};
+		return {(Wave-1+Road)%4, Archer ? 1100+150*Row : 1700-150*Row, Columns[Seat%3]};
+	}
+
+	inline double Weave(double Distance, double Phase)
+	{
+		// Ease into the road from the thicket and straighten before the line.
+		const double T = std::clamp(std::min(7380.-Distance,Distance-1900.)/600.,0.,1.);
+		return T*T*(3.-2.*T)*(96.*std::sin(Distance*.005+Phase)
+			+ 35.*std::sin(Distance*.0083+2.7*Phase));
+	}
+
+	inline double SlopeOffset(double ActorX, double RenderX)
+	{
+		auto Rise = [](double X) { return std::clamp((-X-1800.)*.1,0.,400.); };
+		return Rise(RenderX)-Rise(ActorX);
+	}
+
 	inline double Height(int Lane, double Distance)
 	{
 		if (Lane == 2) return std::clamp((Distance - 1800.) * .1, 0., 400.);

@@ -81,6 +81,8 @@ bool FBlackthornTradeTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Separate defenders"), Other.Defenders.Num(), 1);
 
 	FVillageRoster Full;
+	Full.Crowns = 1100;
+	TestEqual(TEXT("Leader and ten recruits"), FVillageRoster::Capacity, 11);
 	for (int32 Slot = 1; Slot < FVillageRoster::Capacity; ++Slot)
 	{
 		TestTrue(TEXT("Recruit to cap"), Full.Purchase(Site::Barracks, Site::Barracks, 0, 0, Full.Revision) == nullptr);

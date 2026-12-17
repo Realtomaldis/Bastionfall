@@ -29,6 +29,18 @@ int main() {
         assert(Enemy(Warden,w).Health>Enemy(Waxbound,w).Health);
     }
     assert(Height(2,5800)==400 && Height(2,1800)==0 && Height(1,2900)==9);
+    for(int i=0;i<32;++i) {
+        double phase=i*.19;
+        assert(Weave(7380,phase)==0 && Weave(1900,phase)==0);
+        double lo=0,hi=0;
+        for(double d=7380;d>500;d-=5) {
+            double x=Weave(d,phase);
+            lo=std::min(lo,x); hi=std::max(hi,x);
+            assert(std::abs(x)<=131 && std::abs(x-Weave(d-5,phase))<6);
+            assert(std::abs(Height(2,d)+SlopeOffset(-d,-d-21)-Height(2,d+21))<.001);
+        }
+        assert(lo<-70 && hi>70);
+    }
     for(int type=1;type<=3;++type) for(int frame=0;frame<120;++frame) {
         double t=frame/120.;
         int parts=0;

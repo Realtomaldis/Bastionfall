@@ -56,6 +56,11 @@ private:
 	int32 WetBand = -1;
 	float Flash = 0.f;
 	double DistanceLeft = 0.;
+	double WeavePhase = 0.;
+	FVector LinePost = FVector::ZeroVector;
+	float LineYaw = 0.f;
+	UPROPERTY(Replicated)
+	bool bForming = false;
 	double AttackAt = 0.;
 	double DefenceAt = 0.;
 	double HoldUntil = 0.;

@@ -83,7 +83,7 @@ This walkthrough starts you with **600 Crowns** and **Mara**, a Footman at 55/10
 
 **Compare before buying.** Click a card or press **1** or **2** to select. Only the gold action button or **Enter** sends an order. The preview shows the cost and balance after purchase. An unavailable card shows the reason and stays readable. If the barracks yard is blocked, wait for space and retry.
 
-Both barracks cards show the class portrait, duty, starting health, power and armour. New recruits join at full health. At the other shops, the arrows or **Q** and **E** change the named defender. Compare the current and projected values for that person. For example, a stew offers up to 60 HP but heals the starting Mara by 45. A locket also raises current HP. The hearthstone affects both meals. At the castle, click a roster row or use **Q** and **E** to review a defender's equipment and live duty. Prices and the six-person limit are for this playtest.
+Both barracks cards show the class portrait, duty, starting health, power and armour. New recruits join at full health. At the other shops, the arrows or **Q** and **E** change the named defender. Compare the current and projected values for that person. For example, a stew offers up to 60 HP but heals the starting Mara by 45. A locket also raises current HP. The hearthstone affects both meals. At the castle, click a roster row or use **Q** and **E** to review a defender's equipment and live duty. Each leader can hire ten troops. In Endless, recruits form up on the four incoming roads during preparation. Footmen fill the front ranks and Archers cover them from behind.
 
 | Building | Where to look | 1 | 2 |
 | --- | --- | --- | --- |
