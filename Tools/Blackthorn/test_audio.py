@@ -9,7 +9,7 @@ class SoundBankTest(unittest.TestCase):
         folder = Path(__file__).resolve().parents[2] / "Audio"
         music = {"Lanterns": 60, "AshMarch": 48}
         effects = set(("Castle Barracks Chapel Food Smith Hire Bless Forge Heal Choose Close Denied Page "
-                       "Step0 Step1 Step2 Crack0 Crack1 Crack2 Fall Salute Strike Loose Down Rally Sweep Lunge Buckler Ring Rivet Crush Fletch Kindle Cinder").split())
+                       "Alarm Step0 Step1 Step2 Crack0 Crack1 Crack2 Fall Salute Strike Loose Down Rally Sweep Lunge Buckler Ring Rivet Crush Fletch Kindle Cinder").split())
         self.assertEqual({p.stem for p in folder.glob("*.wav")}, effects | set(music))
         for name in effects | set(music):
             with self.subTest(name=name), wave.open(str(folder / (name + ".wav"))) as clip:

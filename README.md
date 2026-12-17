@@ -129,3 +129,20 @@ Wait for `Enemy gameplay ready`, then launch Blackthorn Hollow as usual. The ins
 In Endless, check the Waxbound's low lunge, the Warden's wide maul swing and the Wisp's draw and recoil. Watch weapon visibility during spawn and death. Check each enemy on the hill and look for the three `BHCompany activated` paths in the Output Log. To revert one role, close Unreal and rename its file in Saved (`WaxboundLoadout.txt`, `WardenLoadout.txt` or `WispLoadout.txt`) to end in .disabled.
 
 The original project models and weapons come from `Tools/Blackthorn/raiders.py`. Generate their modular versions using `blender -b --python-exit-code 1 -P Tools/Blackthorn/raiders_v2.py`.
+
+### Sword and Shield player and village AI
+
+Close Unreal first. The player installer needs the working local Footman loadout and its original FK clips on this computer. It keeps those assets intact and creates a separate numbered Player folder, Animation Blueprint, Blend Space, first-person arms and gameplay clips. The new arms come from the project's own modular Footman design and can be regenerated with `blender -b --python-exit-code 1 -P Tools/Blackthorn/footman_v2.py -- --player`. The body, sword and shield share the Footman's skeleton. Local Mixamo content stays off Git and loads only in the editor.
+
+    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\Prepare-Animation.ps1 -Player
+    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\Open-Blackthorn.ps1
+
+Wait for `Player gameplay ready` before launching. Look for `BHCompany activated /Game/MixamoLocal/Player` and `BHPlayer bound` in the Output Log. To return to the previous player presentation, close the editor and rename `Saved/PlayerLoadout.txt` to `PlayerLoadout.disabled`.
+
+#### Play checks
+
+- Before Endless, hire both classes. Watch a patrol through the barracks yard and past the forge. Look for paired drills, conversations, archery practice, prayer, food stops, rain shelter and the watch fire. Practice uses existing combat and idle poses without applying damage.
+- Start Endless and listen for one bell per muster. In the first-person view check shield visibility, the three swings, guard, parry, jump with a jump clip installed, sprint and entering a shop. Switch to command view and check for one body, both weapons and no floating first-person arms.
+- Test a crowded bridge, obstruct a route with the player, then step away. The host uses available NavMesh paths checked against the village's walkable cells. On levels without navigation data it searches those cells directly. Check weapons, feet and slopes on the southern road.
+- During a multi-road wave, watch a cleared squad reinforce a pressured road, then regroup on the next warning. Try drawing a grunt away and dodging a brute. The original attack target must still be visible and in reach at contact. Watch archers retreat and melee soldiers move around a stationary caster.
+- Repeat with a guest in a separate process. Check that guards agree on targets and health, an out-of-range swing cannot deal damage, a disconnect releases recruits, and rewards arrive once per completed round.

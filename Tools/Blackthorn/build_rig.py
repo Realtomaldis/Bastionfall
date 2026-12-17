@@ -182,7 +182,11 @@ def build(name, design=None, animate=None, module=None):
     if module and module.prop:
         module.verify(rig, obj)
         return
-    assert sum(len(v.groups)>1 for v in obj.data.vertices)>60
+    if name == 'BH_PlayerV2Arms':
+        used = {obj.vertex_groups[g.group].name for v in obj.data.vertices for g in v.groups if g.weight > 0}
+        assert used == {part+'_'+side for part in ('upper','lower','hand') for side in 'lr'}, used
+    else:
+        assert sum(len(v.groups)>1 for v in obj.data.vertices)>60
     assert len(obj.data.color_attributes)>0
     assert abs((rig.data.bones['upper_r'].head_local-rig.data.bones['upper_l'].head_local).length-46)<.01
     if animate:

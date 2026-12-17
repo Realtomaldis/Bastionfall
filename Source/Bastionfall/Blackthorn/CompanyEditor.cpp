@@ -42,7 +42,7 @@ static bool BuildCompanyKit(FCompanyAppearance& Kit, USkeletalMesh* Model,
 	const bool bRaider = CompanyRole == TEXT("Waxbound") || CompanyRole == TEXT("Wisp") ||
 		CompanyRole == TEXT("Warden");
 	if (!Model || !Model->GetSkeleton() || !Folder.StartsWith(TEXT("/Game/")) ||
-		(!bRaider && CompanyRole != TEXT("Footman") && CompanyRole != TEXT("Archer"))) return false;
+		(!bRaider && CompanyRole != TEXT("Footman") && CompanyRole != TEXT("Player") && CompanyRole != TEXT("Archer"))) return false;
 	Kit.Model = Model;
 	for (UAnimSequence* Take : Takes)
 	{
@@ -66,7 +66,7 @@ static bool BuildCompanyKit(FCompanyAppearance& Kit, USkeletalMesh* Model,
 	}
 	else
 	{
-		Required.Add(TEXT("Salute"));
+		Required.Add(CompanyRole == TEXT("Player") ? TEXT("Hold") : TEXT("Salute"));
 		Required.Add(TEXT("Kneel"));
 	}
 	if ((!bRaider && !Kit.Sword && !Kit.Bow) || (CompanyRole == TEXT("Wisp") && !Kit.Bow)) Required.Add(TEXT("Loose"));
@@ -164,6 +164,11 @@ UFootmanLoadout* ABlackthornBatch::AssembleLocalCompany(USkeletalMesh* BodyMesh,
 	if (LoadoutRole == TEXT("Wisp") || LoadoutRole == TEXT("Archer")) Kit.Bow = SwordMesh;
 	else Kit.Sword = SwordMesh;
 	Kit.Shield = ShieldMesh;
+	if (LoadoutRole == TEXT("Player"))
+	{
+		Kit.Arms = LoadObject<USkeletalMesh>(nullptr, *(Folder / TEXT("Rig/BH_PlayerV2Arms.BH_PlayerV2Arms")));
+		if (!Kit.Arms || Kit.Arms->GetSkeleton() != BodyMesh->GetSkeleton()) return nullptr;
+	}
 	if (!BuildCompanyKit(Kit, BodyMesh, Takes, Folder, LoadoutRole)) return nullptr;
 	while (Kit.Actions.Contains(FName(*FString::Printf(TEXT("Strike%d"), Kit.StrikeCount))))
 		++Kit.StrikeCount;

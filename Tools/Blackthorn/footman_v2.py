@@ -24,7 +24,8 @@ def skeleton():
 
 
 class Module:
-    def __init__(self, prop=None):
+    def __init__(self, prop=None, arms=False):
+        self.arms = arms
         self.prop = prop
 
     def orient(self, bones):
@@ -46,6 +47,8 @@ class Module:
         for i, (x, y, z) in enumerate(points):
             w = weights[i]
             prop = next((p for p in ('sword', 'shield', 'bow') if p in w), None)
+            if self.arms and not any(n.startswith(('upper_', 'lower_', 'hand_')) for n in w):
+                continue
             if prop != self.prop:
                 continue
             sign = 1 if y > 0 else -1
@@ -68,7 +71,7 @@ class Module:
             verts.append((x,y,z))
             finish.append(colours[i])
             skin.append(w)
-        tris = [tuple(remap[j] for j in f) for f in faces if f[0] in remap]
+        tris = [tuple(remap[j] for j in f) for f in faces if all(j in remap for j in f)]
         return verts, tris, finish, skin
 
     reference = {}
@@ -97,6 +100,9 @@ if __name__ == '__main__':
     from functools import partial
     friendly.archer = "--archer" in sys.argv
     skeleton()
+    if '--player' in sys.argv:
+        build('BH_PlayerV2Arms', partial(friendly.tailor, modular=True), module=Module(arms=True))
+        sys.exit(0)
     name = 'BH_ArcherV2' if friendly.archer else 'BH_FootmanV2'
     for prop in ((None, 'bow') if friendly.archer else (None, 'sword', 'shield')):
         build(name+(prop or '').title(), partial(friendly.tailor, modular=True),

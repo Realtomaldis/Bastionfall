@@ -92,6 +92,7 @@ private:
 	int32 LastLeaderHealth = INDEX_NONE;
 	double HurtAt = -10.;
 	int32 LastHP = INDEX_NONE;
+	int32 AnnouncedWave = 0;
 	double NextCrack = 0.;
 	float Unit = 1.f;
 	float Left = 0.f;

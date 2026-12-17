@@ -445,6 +445,11 @@ void AVillageHUD::UpdateScore(const ABlackthornSurvey& Map)
 	}
 	if (!Map.BastionHP && LastHP > 0) Cue(TEXT("Fall"), .8f);
 	LastHP = Map.BastionHP;
+	if (!ShowingTitle() && Map.Wave > AnnouncedWave && Map.Countdown > 0 && Map.BastionHP)
+	{
+		AnnouncedWave = Map.Wave;
+		Cue(TEXT("Alarm"),.62f);
+	}
 	const bool bBattle = !ShowingTitle() && Map.Wave > 0 && Map.Countdown == 0;
 	const FName Desired = Map.BastionHP ? FName(bBattle ? TEXT("AshMarch") : TEXT("Lanterns")) : NAME_None;
 	if (Desired == Playing) return;

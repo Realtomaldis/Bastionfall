@@ -186,10 +186,10 @@ void ABastionfallCharacter::PresentVillageBody(ABlackthornSurvey& Map, double Ti
 {
 	if (!bVisible)
 	{
+		WorldMotion.Hide();
 		VillageBody.Show(false);
 		return;
 	}
-	if (!VillageBody.Bind(GetRootComponent(),Map.LeaderSkin.Get(),Map.HarnessMaterial.Get())) return;
 	if (GetMesh()->IsVisible()) GetMesh()->SetVisibility(false,true);
 	const bool bStart = LastPose < 0. || Time-LastPose > .25;
 	const float Step = bStart ? .03f : FMath::Clamp(float(Time-LastPose),0.f,.1f);
@@ -205,6 +205,14 @@ void ABastionfallCharacter::PresentVillageBody(ABlackthornSurvey& Map, double Ti
 	const double Speed = Travel.Size2D();
 	const bool bFalling = GetCharacterMovement()->IsFalling();
 	const bool bDown = GetCharacterMovement()->MovementMode == MOVE_None;
+	const FTransform Placement(GetActorQuat().Inverse()*Heading.Quaternion(),FVector(0,0,-GetCapsuleComponent()->GetScaledCapsuleHalfHeight()));
+	if (WorldMotion.Update(Map,GetRootComponent(),Placement,false,Step,Speed,Time,StrikeBeat,StrikeAt,
+		StrikeDirection,bRaised,bFalling,bDown))
+	{
+		VillageBody.Show(false);
+		return;
+	}
+	if (!VillageBody.Bind(GetRootComponent(),Map.LeaderSkin.Get(),Map.HarnessMaterial.Get())) return;
 	Moving = FMath::FInterpTo(Moving,float(FMath::Clamp(Speed/175.,0.,1.)),Step,14.f);
 	AirPose = FMath::FInterpConstantTo(AirPose,bFalling ? 1.f : 0.f,Step,7.f);
 	GuardPose = FMath::FInterpConstantTo(GuardPose,bRaised && !bAttacking && !bDown ? 1.f : 0.f,Step,6.f);

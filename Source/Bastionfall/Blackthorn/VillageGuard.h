@@ -83,6 +83,24 @@ private:
 	float LineYaw = 0.f;
 	UPROPERTY(Replicated)
 	bool bForming = false;
+	float Stamina = 100.f;
+	double RetreatUntil = 0.;
+	double ReconsiderAt = 0.;
+	double DodgeAt = 0.;
+	double FeintAt = 0.;
+	int32 HomeRoad = 0;
+	int32 MarchSlot = 0;
+	double LastAid = -10.;
+	double ExposedUntil = 0.;
+	int32 Temper = 0;
+	UPROPERTY(Replicated)
+	bool bBraced = false;
+	bool bWasBraced = false;
+	bool bWasForming = false;
+	double PracticeAt = -1.;
+	uint8 LastDuty = 255;
+	int32 Blockages = 0;
+	float StuckTime = 0.f;
 	double AttackAt = 0.;
 	double DefenceAt = 0.;
 	double HoldUntil = 0.;
@@ -99,10 +117,12 @@ private:
 	FVector LastRoot = FVector::ZeroVector;
 	UPROPERTY(Replicated)
 	TObjectPtr<AActor> FocusTarget;
+	TWeakObjectPtr<AVillageGuard> Partner;
 	TWeakObjectPtr<AVillageGuard> ChallengedBy;
 	double ContactAt = 0.;
 	TWeakObjectPtr<AActor> Intended;
 	void PlanRoute();
+	std::vector<HollowPaths::Point> PathTo(FVector Goal, const std::vector<HollowPaths::Point>& People) const;
 	void Patrol(float DeltaSeconds);
 	void Pause(HollowPose::Duty Task, float Duration, double Facing);
 	void Animate(float DeltaSeconds);

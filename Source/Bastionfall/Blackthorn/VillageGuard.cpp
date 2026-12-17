@@ -1,5 +1,8 @@
 #include "Blackthorn/VillageGuard.h"
+#include "Blackthorn/WatchMesh.h"
 #include "Engine/SkeletalMesh.h"
+#include "NavigationSystem.h"
+#include "NavigationPath.h"
 #include "Animation/AnimSequence.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Blackthorn/EndlessRules.h"
@@ -91,6 +94,7 @@ void AVillageGuard::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	DOREPLIFETIME(AVillageGuard, Swing);
 	DOREPLIFETIME(AVillageGuard, StrikeLine);
 	DOREPLIFETIME(AVillageGuard, bForming);
+	DOREPLIFETIME(AVillageGuard, bBraced);
 	DOREPLIFETIME(AVillageGuard, Impact);
 	DOREPLIFETIME(AVillageGuard, RosterSlot);
 	DOREPLIFETIME(AVillageGuard, bArcher);
@@ -131,6 +135,7 @@ AVillageGuard* AVillageGuard::Muster(APlayerController* Player, ABlackthornSurve
 			Guard->bArcher = Member.ClassId == 1;
 			Guard->UpdateOutfit(Member);
 			Guard->Decisions.Initialize(Guard->GetUniqueID() ^ (Slot * 7919));
+			Guard->Temper = Guard->Decisions.RandRange(0,4);
 			Guard->GreetingDelay = 8.f;
 			Guard->Pause(HollowPose::Duty::Muster, 2.6f, Yaw);
 			return Guard;
@@ -165,6 +170,12 @@ const TCHAR* AVillageGuard::Status() const
 	case Duty::Read: return TEXT("Reading orders");
 	case Duty::Stretch: return TEXT("Stretching");
 	case Duty::Greet: return TEXT("Greeting a passer-by");
+	case Duty::Spar: case Duty::Brace: return TEXT("Sparring with a comrade");
+	case Duty::Practice: return TEXT("Practising archery");
+	case Duty::Sharpen: return TEXT("Sharpening a blade");
+	case Duty::Maintain: return TEXT("Checking armour");
+	case Duty::Talk: return TEXT("Talking with the watch");
+	case Duty::RestFire: return TEXT("Resting by the fire");
 	case Duty::Shelter: return TEXT("Sheltering from the rain");
 	default: return TEXT("Making way");
 	}
@@ -177,11 +188,44 @@ void AVillageGuard::Pause(HollowPose::Duty Task, float Duration, double Facing)
 	TargetYaw = Facing;
 }
 
+std::vector<HollowPaths::Point> AVillageGuard::PathTo(FVector Goal, const std::vector<HollowPaths::Point>& People) const
+{
+	using HollowPatrol::XY;
+	const auto& Streets = Survey->GetStreets();
+	const FVector Here = GetActorLocation();
+	auto* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	if (Nav && Nav->GetDefaultNavDataInstance(FNavigationSystem::DontCreate))
+	{
+		Goal.Z = Endless::Height(2,-Goal.X);
+		auto* Path = UNavigationSystemV1::FindPathToLocationSynchronously(GetWorld(),
+			Here-FVector(0,0,HollowPatrol::CentreHeight),Goal);
+		if (Path && Path->IsValid() && !Path->IsPartial())
+		{
+			std::vector<HollowPaths::Point> Result;
+			auto From = XY(Here);
+			for (const FVector& P : Path->PathPoints)
+			{
+				if (!Streets.Clear(From,XY(P),People)) { Result.clear(); break; }
+				From = XY(P);
+				Result.push_back(From);
+			}
+			if (!Result.empty() && Streets.Clear(From,XY(Goal),People))
+			{
+				Result.push_back(XY(Goal));
+				std::reverse(Result.begin(),Result.end());
+				return Result;
+			}
+		}
+	}
+	return Streets.Find(XY(Here),XY(Goal),People);
+}
+
 void AVillageGuard::PlanRoute()
 {
 	using HollowPose::Duty;
 	using HollowPatrol::Stops;
 	const FVector Here = GetActorLocation();
+	Partner.Reset();
 	const bool bFirst = Activity == static_cast<uint8>(Duty::Muster);
 	const bool bRain = Survey->IsRaining();
 	constexpr int32 Count = UE_ARRAY_COUNT(Stops);
@@ -189,9 +233,11 @@ void AVillageGuard::PlanRoute()
 	std::vector<HollowPaths::Point> People;
 	for (const auto& It : Survey->Patrol)
 	{
-		if (It.IsValid() && It.Get() != this)
+		if (It.IsValid() && It.Get() != this && !It->bDown)
 		{
 			People.push_back(HollowPatrol::XY(It->GetActorLocation()));
+			if (It->Activity == uint8(Duty::Walk))
+				People.push_back(HollowPatrol::XY(It->GetActorLocation()+It->GetActorForwardVector()*It->WalkSpeed*.24));
 			if (It->Destination != INDEX_NONE)
 			{
 				Reserved[It->Destination] = true;
@@ -204,9 +250,16 @@ void AVillageGuard::PlanRoute()
 		if (const APawn* Visitor = Player ? Player->GetPawn() : nullptr)
 		{
 			People.push_back(HollowPatrol::XY(Visitor->GetActorLocation()));
+			People.push_back(HollowPatrol::XY(Visitor->GetActorLocation()+Visitor->GetVelocity()*.2));
 		}
 	}
 
+	if (Blockages >= 3)
+	{
+		Blockages = 0;
+		Route = Survey->GetStreets().StepAside(HollowPatrol::XY(Here),People);
+		if (!Route.empty()) { Speed = 195.f; Destination = INDEX_NONE; return; }
+	}
 	if (bForming)
 	{
 		if (FVector::DistSquared2D(Here,LinePost) < 25.*25.)
@@ -214,13 +267,13 @@ void AVillageGuard::PlanRoute()
 			Pause(Duty::Wait,.5f,LineYaw);
 			return;
 		}
-		Route = Survey->GetStreets().Find(HollowPatrol::XY(Here), HollowPatrol::XY(LinePost), People);
+		Route = PathTo(LinePost,People);
 		Speed = 430.f;
 		if (Route.empty())
 		{
-			if (Decisions.FRand() < .35f)
+			if (++Blockages >= 2 || Decisions.FRand() < .35f)
 				Route = Survey->GetStreets().StepAside(HollowPatrol::XY(Here),People);
-			Pause(Duty::Wait,Decisions.FRandRange(.5f,1.f),LineYaw);
+			Pause(Duty::Wait,Decisions.FRandRange(.14f,.38f),LineYaw);
 		}
 		return;
 	}
@@ -245,14 +298,41 @@ void AVillageGuard::PlanRoute()
 		float Score = Decisions.FRand();
 		if (bFirst && FVector::DistSquared2D(Here, *Goal) < 1400. * 1400.) Score += 1.f;
 		if (bArcher && Stop.Action == Duty::Watch) Score += .12f;
+		if (!bRain && (I==1 || I==15)) Score += .33f;
+		if (Survey->MinuteOfDay() >= 1200 && (I==11 || I==13)) Score += .36f;
 		if (!bArcher && (Stop.Action == Duty::Salute || Stop.Action == Duty::Read)) Score += .2f;
-		if (bRain && (Stop.Action == Duty::Shelter || Stop.Action == Duty::Warm)) Score += .28f;
+		if (bRain && (Stop.Action == Duty::Shelter || Stop.Action == Duty::Warm)) Score += .75f;
 		Choices.Add(Option{I, *Goal, Score});
 	}
 	Choices.Sort([](const Option& A, const Option& B) { return A.Score > B.Score; });
+	// Join a waiting patrol member at a free spot, never on their reserved cell.
+	if (!bRain && !bFirst)
+	{
+		for (const auto& It : Survey->Patrol)
+		{
+			auto* Peer = It.Get();
+			if (!Peer || Peer == this || Peer->bDown || Peer->bForming || Peer->PauseLeft < 2.5f ||
+				(Peer->Activity != uint8(Duty::Stretch) && Peer->Activity != uint8(Duty::Greet)) ||
+				FVector::DistSquared2D(Here,Peer->GetActorLocation()) > 800.*800.) continue;
+			for (const FVector& Axis : {FVector::RightVector,-FVector::RightVector,FVector::ForwardVector,-FVector::ForwardVector})
+			{
+				const FVector Meet = Peer->GetActorLocation()+Axis*200.;
+				if (!Survey->GetStreets().Clear(HollowPatrol::XY(Peer->GetActorLocation()),HollowPatrol::XY(Meet),{})) continue;
+				Route = PathTo(Meet,People);
+				if (Route.empty()) continue;
+				Destination = INDEX_NONE;
+				Partner = Peer;
+				Peer->PauseLeft = 7.f;
+				Peer->Activity = uint8(Duty::Talk);
+				Peer->TargetYaw = Axis.Rotation().Yaw;
+				Speed = 160.f;
+				return;
+			}
+		}
+	}
 	for (const Option& Choice : Choices)
 	{
-		Route = Survey->GetStreets().Find(HollowPatrol::XY(Here), HollowPatrol::XY(Choice.Goal), People);
+		Route = PathTo(Choice.Goal,People);
 		if (!Route.empty())
 		{
 			Destination = Choice.Index;
@@ -289,12 +369,22 @@ void AVillageGuard::Patrol(float DeltaSeconds)
 		if (Route.empty()) return;
 	}
 
+	// Skip only corners whose entire chord is walkable. Collision sweeps still run.
+	for (int Skip = FMath::Min(int32(Route.size())-1,4); Skip>0; --Skip)
+	{
+		const auto P = Route[Route.size()-1-Skip];
+		if (std::hypot(P.X-Here.X,P.Y-Here.Y) <= 250. && Survey->GetStreets().Clear(HollowPatrol::XY(Here),P,{}))
+		{
+			Route.resize(Route.size()-Skip);
+			break;
+		}
+	}
 	const auto Step = Route.back();
 	const FVector Offset = FVector(Step.X, Step.Y, Here.Z) - Here;
 	const FRotator Heading = Offset.Rotation();
 	const FRotator Turn = FMath::RInterpConstantTo(Facing, Heading, DeltaSeconds, bForming ? 480.f : 265.f);
 	SetActorRotation(Turn);
-	if (FMath::Abs((Heading - Turn).GetNormalized().Yaw) > 40.)
+	if (Offset.SizeSquared() > .001 && FMath::Abs((Heading - Turn).GetNormalized().Yaw) > 40.)
 	{
 		Activity = static_cast<uint8>(Duty::Wait);
 		return;
@@ -302,7 +392,9 @@ void AVillageGuard::Patrol(float DeltaSeconds)
 
 	// If someone steps into the route, stop short, stagger retries and replan
 	// around their new position. Allow walking away from someone already close.
-	const float Desired = Route.size() == 1 ? FMath::Min(Speed,float(FMath::Sqrt(1100.*Offset.Size()))) : Speed;
+	const float Terrain = Here.X < -1800. ? .84f : Here.Y > 2400. && Here.Y < 3400. ? .88f : 1.f;
+	const float Desired = FMath::Min(Speed*Terrain, Route.size() == 1 ?
+		float(FMath::Sqrt((bForming ? 2800. : 1100.)*Offset.Size())) : Speed);
 	WalkSpeed = FMath::FInterpConstantTo(WalkSpeed,Desired,DeltaSeconds,bForming ? 1400.f : 600.f);
 	FVector Next = Here + Offset.GetClampedToMaxSize(WalkSpeed * FMath::Min(DeltaSeconds, .08f));
 	// Move the capsule up the grade too, keeping melee distances in world space.
@@ -316,7 +408,9 @@ void AVillageGuard::Patrol(float DeltaSeconds)
 	{
 		Route.clear();
 		Destination = INDEX_NONE;
-		Pause(Duty::Wait, Decisions.FRandRange(.4f, 1.1f), Facing.Yaw);
+		++Blockages;
+		StuckTime = 0.f;
+		Pause(Duty::Wait, Decisions.FRandRange(.12f, .38f), Facing.Yaw);
 	};
 	for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
@@ -334,14 +428,16 @@ void AVillageGuard::Patrol(float DeltaSeconds)
 			GreetingDelay = Decisions.FRandRange(21.f, 38.f);
 			if (Decisions.FRand() < .5f && !GetWorld()->LineTraceTestByChannel(Here, Person, ECC_Visibility))
 			{
-				Pause(Duty::Greet, 1.9f, (Person - Here).Rotation().Yaw);
+				Pause(Duty::Salute, 1.9f, (Person - Here).Rotation().Yaw);
 				return;
 			}
 		}
 	}
 	for (const auto& It : Survey->Patrol)
 	{
-		if (It.IsValid() && It.Get() != this && Approaching(It->GetActorLocation()))
+		if (It.IsValid() && It.Get() != this && !It->bDown && (Approaching(It->GetActorLocation()) ||
+			(It->Activity == uint8(Duty::Walk) && GetUniqueID() > It->GetUniqueID() &&
+			Approaching(It->GetActorLocation()+It->GetActorForwardVector()*It->WalkSpeed*.18))))
 		{
 			MakeWay();
 			return;
@@ -351,19 +447,37 @@ void AVillageGuard::Patrol(float DeltaSeconds)
 	Activity = static_cast<uint8>(Duty::Walk);
 	FHitResult Hit;
 	SetActorLocation(Next, true, &Hit);
-	if (Hit.bBlockingHit)
+	StuckTime = FVector::Dist2D(Here,GetActorLocation()) < DeltaSeconds*10 && Offset.Size() > 5 ? StuckTime+DeltaSeconds : 0.f;
+	if (Hit.bBlockingHit || StuckTime > .45f)
 	{
 		MakeWay();
 		return;
 	}
 	if (Offset.SizeSquared() <= (Next - Here).SizeSquared2D() + .001)
 	{
+		Blockages = 0;
 		Route.pop_back();
+		if (Route.empty() && !bForming && Partner.IsValid())
+		{
+			auto* Peer = Partner.Get();
+			Partner.Reset();
+			const FVector Towards = Peer->GetActorLocation()-GetActorLocation();
+			if (!Peer->bDown && !Peer->bForming && Peer->Activity == uint8(Duty::Talk) && Peer->PauseLeft > 0 && Towards.Size2D() < 225.)
+			{
+				const bool bDuel = !bArcher && !Peer->bArcher && (Peer->Destination == 1 || Peer->Destination == 15);
+				Pause(bDuel ? Duty::Spar : Duty::Talk,4.f,Towards.Rotation().Yaw);
+				Peer->Pause(bDuel ? Duty::Brace : Duty::Talk,4.f,(-Towards).Rotation().Yaw);
+			}
+		}
 		if (Route.empty() && Destination != INDEX_NONE)
 		{
 			const auto& Stop = HollowPatrol::Stops[Destination];
-			const Duty Action = Stop.Action == Duty::Shelter && !Survey->IsRaining() ? Duty::Watch : Stop.Action;
-			Pause(Action, Decisions.FRandRange(4.f, 8.f), Stop.Yaw);
+			Duty Action = Stop.Action == Duty::Shelter && !Survey->IsRaining() ? Duty::Watch : Stop.Action;
+			if (Destination == 1 || Destination == 15) Action = bArcher ? Duty::Practice : Duty::Stretch;
+			if (Destination == 11) Action = Survey->IsRaining() || Survey->MinuteOfDay() >= 1200 ?
+				Duty::RestFire : bArcher ? Duty::Maintain : Duty::Sharpen;
+			if (Destination == 17) Action = Duty::Maintain;
+			Pause(Action, Decisions.FRandRange(5.f, 9.f), Action == Duty::RestFire ? 180. : Stop.Yaw);
 		}
 	}
 }
@@ -440,7 +554,7 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 		const int32 Wrist = Ref.FindBoneIndex(TEXT("hand_r"));
 		if (Wrist == INDEX_NONE) return false;
 		CompanyTip = Global(Wrist).InverseTransformVector(FVector(0,0,EnemyKind == Endless::Warden ? 77 : 83));
-		CompanyMesh = NewObject<USkeletalMeshComponent>(this);
+		CompanyMesh = NewObject<UWatchMesh>(this);
 		CompanyMesh->SetupAttachment(GetRootComponent());
 		CompanyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		CompanyMesh->SetCanEverAffectNavigation(false);
@@ -512,7 +626,16 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 	// A parry becomes a counter without a new swing. Seek on the same host clock,
 	// including for clients joining partway through the exchange.
 	const Duty Job = Duty(Activity);
-	const bool bKneel = !EnemyKind && (bDown || (Job == Duty::Pray && AttackAge > 1.14f));
+	auto* Watch = CastChecked<UWatchMesh>(CompanyMesh.Get());
+	const double Time = GetWorld()->GetTimeSeconds();
+	const double Lead = FMath::Clamp(FMath::FindDeltaAngleDegrees(DisplayYaw,GetActorRotation().Yaw),-40.,40.);
+	const double Scan = Job == Duty::Watch || bBraced ? 22.*FMath::Sin(Time*1.6+RosterSlot) : 0.;
+	const double Nod = Job == Duty::Talk ? 6.*FMath::Sin(Time*4.+RosterSlot) :
+		Job == Duty::Maintain || Job == Duty::Sharpen || Job == Duty::Read ? -18. : 0.;
+	const bool bAlert = !bDown && (!EnemyKind || Life>0);
+	Watch->LookYaw = FMath::FInterpTo(Watch->LookYaw,bAlert ? FMath::Clamp(Lead+Scan,-43.,43.) : 0.,DeltaSeconds,26.);
+	Watch->Nod = FMath::FInterpTo(Watch->Nod,bAlert ? Nod : 0.,DeltaSeconds,8.);
+	const bool bKneel = !EnemyKind && (bDown || ((Job == Duty::Pray || Job == Duty::RestFire || Job == Duty::Maintain) && AttackAge > 1.14f));
 	const bool bGreeting = !EnemyKind && (Job == Duty::Muster || Job == Duty::Salute || Job == Duty::Greet);
 	const FName Slot(TEXT("DefaultSlot"));
 	auto Play = [&](FName Label, float Age, int32 Loops = 1, float BlendIn = .085f)
@@ -543,7 +666,9 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 				const float Window = bStrike ? .80f : bGuard ? .62f : .46f;
 				if (bStrike && !bReply && Kit->StrikeCount > 0)
 				{
-					const FName Variant(*FString::Printf(TEXT("Strike%d"), int32(Swing) % Kit->StrikeCount));
+					const int32 Pair = (int32(Swing)/2)*2;
+					const int32 VariantId = (Pair+(Label == TEXT("Reverse") ? 1 : 0)) % Kit->StrikeCount;
+					const FName Variant(*FString::Printf(TEXT("Strike%d"),VariantId));
 					if (Kit->Actions.Contains(Variant)) Label = Variant;
 				}
 				const auto* Take = Kit->Actions.Find(Label);
@@ -576,6 +701,7 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 	if (bKneel && !bWasKneeling) Play(TEXT("Kneel"), 0.f, 100000);
 	if (!bKneel && !bFlinch)
 	{
+		if ((bWasBraced && !bBraced) || (bForming && !bWasForming)) Anim->StopSlotAnimation(.12f,Slot);
 		if (bWasKneeling || (bWasGreeting && !bGreeting && AttackAge > 1.14f))
 			Anim->StopSlotAnimation(.15f, Slot);
 		if (CompanySwing != Swing || CompanyExchange != Exchange || bWasKneeling)
@@ -611,7 +737,31 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 			Play(TEXT("Loose"), AttackAge - float(HollowCombat::Release), 1, .045f);
 		}
 		if (bGreeting && !bWasGreeting && AttackAge > 1.14f) Play(TEXT("Salute"), 0.f);
+		if (bBraced && !bWasBraced && CompanySwing == Swing) Play(TEXT("Salute"),0.f,100000);
+		if (!EnemyKind && !bForming && Activity != LastDuty && AttackAge > 1.14f)
+		{
+			if (Job == Duty::Spar) Play(TEXT("Cut"),0.f,3);
+			else if (Job == Duty::Brace) Play(TEXT("Guard"),0.f,3);
+			else if (Job == Duty::Practice)
+			{
+				PracticeAt = Time;
+				Play(TEXT("Aim"),0.f);
+			}
+			else if (Job == Duty::Sharpen) Play(TEXT("Guard"),0.f,2);
+			else if (Job == Duty::Talk) Play(TEXT("Salute"),0.f);
+			else if (Job == Duty::Walk && LastDuty != 255) Anim->StopSlotAnimation(.16f,Slot);
+		}
 	}
+	if (Job == Duty::Practice && !bForming && Time-PracticeAt > .7 && PracticeAt > 0.)
+	{
+		Play(TEXT("Loose"),0.f);
+		PracticeAt = -1.;
+		if (auto* PC = GetWorld()->GetFirstPlayerController())
+			if (auto* UI = Cast<AVillageHUD>(PC->GetHUD())) UI->TroopCue(TEXT("Loose"),GetActorLocation());
+	}
+	bWasForming = bForming;
+	LastDuty = Activity;
+	bWasBraced = bBraced;
 	CompanySwing = Swing;
 	CompanyExchange = Exchange;
 	bWasKneeling = bKneel;
@@ -778,6 +928,7 @@ void AVillageGuard::Animate(float DeltaSeconds)
 			BodySkin.Bind(GetRootComponent(),Survey->TroopSkin.Get(),Survey->HarnessMaterial.Get());
 		HollowPose::Bones Joints{};
 		HollowPose::Direction Line{};
+		Line.Guard = bBraced ? 1. : 0.;
 		Line.Run = Run;
 		Line.Side = HollowExchange::Flank(StrikeLine);
 		Line.High = HollowExchange::Elevation(StrikeLine);

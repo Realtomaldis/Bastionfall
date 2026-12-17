@@ -34,6 +34,17 @@ def actions(names):
     return table
 
 
+def player_actions(names):
+    """Keep the tested melee selection, including optional air and held guard takes."""
+    clips = sorted(names)
+    selected = actions(clips)
+    selected['Hold'] = selected.pop('Salute')
+    jumps = [k for k in clips if re.fullmatch(r'FM_V2_FK_\d+_(?:sword_and_shield_)?jump[_0-9]*', k, re.I)]
+    if jumps:
+        selected['Jump'] = jumps[0]
+    return selected
+
+
 def archer_label(path):
     match = re.search(r'/Clip\d+_(standing_[^/]+)/', path, re.I)
     if not match:

@@ -346,7 +346,7 @@ bool PrepareFootmanTravel(UAnimSequence* Clip, const FString& UnitKind)
 	const int32 Count = Clip->GetDataModel()->GetNumberOfKeys();
 	FootmanBake::FPose Pose;
 	if (Count < 2 || !Pose.Read(Clip, Count)) return false;
-	const bool bRaider = UnitKind != TEXT("Footman") && UnitKind != TEXT("Archer");
+	const bool bRaider = UnitKind != TEXT("Player") && UnitKind != TEXT("Footman") && UnitKind != TEXT("Archer");
 	if (bRaider && !ShapeRaider(Clip, Pose, Count, UnitKind)) return false;
 	const int32 Left = Pose.Names.Find(TEXT("foot_l"));
 	const int32 Right = Pose.Names.Find(TEXT("foot_r"));

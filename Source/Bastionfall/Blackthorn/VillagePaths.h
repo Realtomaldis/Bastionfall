@@ -56,6 +56,37 @@ namespace HollowPaths
 			return Id >= 0 ? Floors[Id] : -1.f;
 		}
 
+		bool ReserveFire(Point P)
+		{
+			for (int I=-1; I<=1; ++I)
+				for (int J=-1; J<=1; ++J)
+					if (HeightAt({P.X+I*Unit,P.Y+J*Unit}) < 0) return false;
+			for (int I=-2; I<=2; ++I)
+				for (int J=-2; J<=2; ++J)
+					if (I*I+J*J <= 5) Add({P.X+I*Unit,P.Y+J*Unit},-1.f);
+			return true;
+		}
+
+		// NavMesh paths still need to respect non-colliding props and reserved space.
+		bool Clear(Point From, Point To, const std::vector<Point>& People) const
+		{
+			const int Steps = std::max(1,int(std::ceil(std::hypot(To.X-From.X,To.Y-From.Y)/12.)));
+			int Previous = Index(From);
+			if (HeightAt(From) < 0) return false;
+			for (int I=1; I<=Steps; ++I)
+			{
+				const Point P{From.X+(To.X-From.X)*I/Steps,From.Y+(To.Y-From.Y)*I/Steps};
+				if (HeightAt(P) < 0) return false;
+				const int Next = Index(P);
+				if (Next/Side != Previous/Side && Next%Side != Previous%Side &&
+					(Floors[Next/Side*Side+Previous%Side]<0 || Floors[Previous/Side*Side+Next%Side]<0)) return false;
+				for (Point Other : People)
+					if (std::hypot(P.X-Other.X,P.Y-Other.Y)<115.) return false;
+				Previous = Next;
+			}
+			return true;
+		}
+
 		// A short sidestep into the clearest local gap. Validate the entire
 		// segment against both the streets and the same bystander clearance.
 		std::vector<Point> StepAside(Point From, const std::vector<Point>& Occupants) const

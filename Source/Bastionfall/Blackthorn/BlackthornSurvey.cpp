@@ -180,7 +180,7 @@ void ABlackthornSurvey::BeginPlay()
 		Exposure->Settings.MotionBlurAmount = 0.f;
 	}
 #if WITH_EDITOR
-	for (const FString& LoadoutRole : {FString(TEXT("Footman")), FString(TEXT("Archer")),
+	for (const FString& LoadoutRole : {FString(TEXT("Player")), FString(TEXT("Footman")), FString(TEXT("Archer")),
 		FString(TEXT("Waxbound")), FString(TEXT("Warden")), FString(TEXT("Wisp"))})
 	{
 		FString LocalKitPath;
@@ -192,7 +192,7 @@ void ABlackthornSurvey::BeginPlay()
 		if (LocalKit && LocalKit->Appearance.Model && LocalKit->Appearance.Graph &&
 			(((LoadoutRole == TEXT("Archer") || LoadoutRole == TEXT("Wisp")) && LocalKit->Appearance.Bow) ||
 			 ((LoadoutRole == TEXT("Waxbound") || LoadoutRole == TEXT("Warden")) && LocalKit->Appearance.Sword) ||
-			 (LoadoutRole == TEXT("Footman") && LocalKit->Appearance.Sword && LocalKit->Appearance.Shield)))
+			 ((LoadoutRole == TEXT("Footman") || (LoadoutRole == TEXT("Player") && LocalKit->Appearance.Arms)) && LocalKit->Appearance.Sword && LocalKit->Appearance.Shield)))
 		{
 			Company.Add(FName(*LoadoutRole), LocalKit->Appearance);
 			UE_LOG(LogTemp, Display, TEXT("BHCompany activated %s"), *LocalKitPath);
@@ -257,6 +257,7 @@ void ABlackthornSurvey::BeginPlay()
 		}
 	}
 
+	if (bLivingVillage) BuildWatchFire();
 	if (GetNetMode() == NM_DedicatedServer) return;
 	if (bLivingVillage)
 	{

@@ -31,6 +31,8 @@ static void CheckRoutes()
 	for (Point& P : Places) std::cin >> P.X >> P.Y;
 	assert(std::cin);
 	Grid.AddSouthRise();
+	assert(Grid.ReserveFire({-1650,850}));
+	assert(Grid.HeightAt({-1650,850})<0);
 	for (int Active=1; Active<=4; ++Active)
 	for (int StartRoad=0; StartRoad<4; ++StartRoad)
 	for (int Melee=0; Melee<=40; ++Melee)

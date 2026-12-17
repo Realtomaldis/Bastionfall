@@ -25,6 +25,8 @@ struct FCompanyAppearance
 
 	UPROPERTY(VisibleAnywhere, Category="Company")
 	TObjectPtr<USkeletalMesh> Model;
+	UPROPERTY()
+	TObjectPtr<USkeletalMesh> Arms;
 
 	UPROPERTY()
 	TObjectPtr<USkeletalMesh> Sword;

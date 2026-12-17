@@ -1,0 +1,104 @@
+#pragma once
+#include "EndlessRules.h"
+
+namespace HollowTactics
+{
+	// Distances and bonuses in centimetres. Lower scores win. Treat incoming
+	// damage as a reservation, never as a guaranteed kill.
+	inline double Defence(double Distance, bool Bow, bool Caster, bool Breach, bool Rescue,
+		bool Current, int HP, int Reserved, int Power)
+	{
+		return Distance - (Current ? 48 : 0) - (Breach ? 360 : 0) - (Rescue ? 315 : 0)
+			- (Caster && Bow ? 245 : 0) - (HP <= Power ? 105 : 0)
+			+ (Reserved >= HP ? 2400 : Reserved > 0 ? 100 : 0);
+	}
+
+	inline double Assault(int Kind, double Distance, bool Archer, bool Wounded,
+		int Nearby, int Committed, bool Current)
+	{
+		double Score = Distance + 185*Committed - (Current ? 35 : 0);
+		if (Kind == Endless::Wisp) return Score - (Archer ? 215 : 0) - (Wounded ? 180 : 0) + 55*Nearby;
+		if (Kind == Endless::Warden) return Score - 78*Nearby;
+		return Score + 32*Nearby - (Wounded ? 60 : 0);
+	}
+
+	inline int Relief(const Endless::Front (&Lines)[4], int Home, int Previous)
+	{
+		const auto& Own = Lines[Home];
+		if (!Own.Pending && !Own.Living) return Endless::Support(Lines,Home);
+		if (Own.Assigned < 2 || Own.Living >= Own.Assigned || Own.Nearest < 2100.) return Home;
+		int Best = Home;
+		double Peak = 0.;
+		for (int I=0; I<4; ++I)
+		{
+			const auto& F = Lines[I];
+			if (I==Home || F.Nearest > 1950. || F.Living <= F.Assigned || F.Assigned >= 40) continue;
+			const double Need = (F.Living-F.Assigned)*150. + (1950.-F.Nearest) + (Previous==I ? 160. : 0.);
+			if (Need > Peak) { Peak = Need; Best = I; }
+		}
+		return Best;
+	}
+
+	// Seats in a column can compress when the front retreats. Keep their
+	// centres separated even when several units request the same cover.
+	struct Seats
+	{
+		int Depths[3][10] = {};
+		int Counts[3] = {};
+		template<class Valid>
+		int Claim(int Across, int Desired, Valid Walkable)
+		{
+			const int Column = Across < 0 ? 0 : Across > 0 ? 2 : 1;
+			int& Count = Counts[Column];
+			if (Count >= 10) return Desired;
+			for (int Step=0; Step<=34; ++Step)
+				for (int Sign : {1,-1})
+				{
+					const int Depth = Desired + Step*Sign*50;
+					if (Depth<950 || Depth>2600 || !Walkable(Depth)) continue;
+					bool Free = true;
+					for (int I=0; I<Count; ++I)
+						if (std::abs(Depths[Column][I]-Depth)<150) Free = false;
+					if (Free) { Depths[Column][Count++] = Depth; return Depth; }
+				}
+			return Desired;
+		}
+	};
+
+	inline float Cost(bool Bow, bool Heavy) { return Heavy ? 36.f : Bow ? 18.f : 25.f; }
+	inline float Recover(float Energy, float Step, bool Busy)
+	{
+		return std::min(100.f,Energy + Step*(Busy ? 5.f : 22.f));
+	}
+	inline double Interval(bool Enemy, bool Fire, bool Heavy, int Temper)
+	{
+		return (Fire ? (Enemy ? 1.8 : 1.12) : Heavy ? 1.72 : Enemy ? 1.35 : 1.02) + .055*(2-Temper);
+	}
+	template<class Road>
+	void GroupAssaults(Road* Roads, int Count)
+	{
+		for (int I=5; I+2<Count; I+=5)
+		{
+			for (int J=I+1; J<Count; ++J)
+				if (Roads[J]!=Roads[I]) { std::swap(Roads[J],Roads[I+1]); break; }
+			for (int J=I+2; J<Count; ++J)
+				if (Roads[J]==Roads[I+1]) { std::swap(Roads[J],Roads[I+2]); break; }
+		}
+	}
+
+	// Open each advertised road first. Later waves send a diversion, pause,
+	// then two close arrivals. Spawn clearance is still enforced by the host.
+	inline double Delay(int Wave, int Spawned)
+	{
+		if (Spawned < Endless::Fronts(Wave)) return 3.5;
+		if (Wave >= 7 && Spawned%5 == 1) return 2.8;
+		if (Wave >= 5 && Spawned%5 == 2) return .48;
+		return std::max(.65,2.2-Wave*.13);
+	}
+
+	inline double Lateral(int Slot, double Depth)
+	{
+		const double Side = Slot%3 == 0 ? 0. : Slot%3 == 1 ? -1. : 1.;
+		return Side*std::clamp((Depth-780.)*.6,0.,135.);
+	}
+}

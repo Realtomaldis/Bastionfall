@@ -53,6 +53,17 @@ class FootmanMapping(TestCase):
         with self.assertRaises(ValueError):
             actions(clips[1:])
 
+    def test_player_pack(self):
+        from footman_actions import player_actions
+        labels = ['idle', 'walk', 'run', 'impact', 'block', 'attack', 'attack__2_',
+                  'slash', 'crouch_idle', 'block_idle', 'slash__2_', 'jump__2_']
+        clips = [f'FM_V2_FK_{i:03}_{name}' for i, name in enumerate(labels, 1)]
+        table = player_actions(reversed(clips))
+        self.assertEqual(table['Hold'], clips[9])
+        self.assertEqual(table['Jump'], clips[-1])
+        self.assertNotIn(clips[5], table.values())
+        self.assertNotIn('Jump', player_actions(clips[:-1]))
+
     def test_archer_pack(self):
         from footman_actions import archer_actions, archer_label
         labels = ['idle_01', 'walk_forward', 'run_forward', 'aim_overdraw', 'aim_recoil',

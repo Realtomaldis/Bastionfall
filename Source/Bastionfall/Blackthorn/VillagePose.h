@@ -11,7 +11,7 @@ namespace HollowPose
 {
 	enum class Duty : unsigned char
 	{
-		Muster, Walk, Watch, Salute, Pray, Drink, Eat, Warm, Read, Stretch, Greet, Wait, Shelter
+		Muster, Walk, Watch, Salute, Pray, Drink, Eat, Warm, Read, Stretch, Greet, Wait, Shelter, Spar, Brace, Practice, Sharpen, Maintain, Talk, RestFire
 	};
 	enum Shape { Ball, Round, Box, Peak,
 		KitHelm, KitCrest, KitHood, KitMask, KitWisp, KitWarden,
@@ -308,7 +308,7 @@ namespace HollowPose
 			case Duty::Salute: case Duty::Muster:
 				if (Side > 0) Goal = {26,16,Chest+45};
 				break;
-			case Duty::Greet:
+			case Duty::Talk: case Duty::Greet:
 				if (Side > 0) Goal = {14,39+11*std::sin(Beat*4),Chest+56};
 				break;
 			case Duty::Watch:
@@ -318,8 +318,8 @@ namespace HollowPose
 				if (Side > 0) Goal = {29,7,Chest+19+12*Breath};
 				break;
 			case Duty::Pray: Goal = {34,Side*6,Chest+7}; break;
-			case Duty::Warm: Goal = {53,Side*15,Chest-7+3*Breath}; break;
-			case Duty::Read: Goal = {42,Side*15,Chest-3}; break;
+			case Duty::RestFire: case Duty::Warm: Goal = {53,Side*15,Chest-7+3*Breath}; break;
+			case Duty::Sharpen: case Duty::Maintain: case Duty::Read: Goal = {42,Side*15,Chest-3}; break;
 			case Duty::Stretch: Goal = {4,Side*41,Chest+58}; break;
 			case Duty::Shelter: Goal = {28,Side*18,Chest+36}; break;
 			default: break;

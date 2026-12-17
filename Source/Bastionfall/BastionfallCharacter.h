@@ -7,6 +7,7 @@
 #include "GameFramework/Character.h"
 #include "Logging/LogMacros.h"
 #include "Blackthorn/BlackthornSkin.h"
+#include "Blackthorn/PlayerMotion.h"
 #include "BastionfallCharacter.generated.h"
 
 class ABlackthornSurvey;
@@ -55,6 +56,7 @@ protected:
 private:
 	UPROPERTY(Transient)
 	FBlackthornSkin VillageBody;
+	FPlayerMotion WorldMotion;
 	UPROPERTY(Replicated)
 	double StrikeAt = -10.;
 	UPROPERTY(Replicated)
@@ -78,6 +80,7 @@ private:
 	void ServerVillageRun(bool bHeld);
 
 public:
+	FPlayerMotion HandMotion;
 	void SetVillageRun(bool bHeld);
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	void CommitVillageStrike(int32 Beat, double Start, uint8 Line, double Facing);

@@ -112,6 +112,7 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 	auto* Map = GetSurvey();
 	if (!bVisible || Roster.Defenders.IsEmpty() || !Walker || !Map || Map->TroopShapes.Num()<4 || Map->TroopMaterials.Num()<13)
 	{
+		if (Walker) Walker->HandMotion.Hide();
 		if (bInView && Walker) Walker->GetFollowCamera()->SetRelativeLocation(FVector::ZeroVector);
 		ArmRig.Show(false);
 		bInView = bTrail = false;
@@ -183,6 +184,15 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 			UI->TroopCue(int32(StridePhase/PI)%2 ? TEXT("Step0") : TEXT("Step2"), Walker->GetActorLocation());
 	}
 	const double Bob = .43*FMath::Sin(Time*2.6)+1.12*Pace*FMath::Sin(StridePhase);
+	const FTransform View(FRotator(0,-TurnLag*.24,Strafe*3.),FVector(15,-2*Strafe,-124+Bob*.4-Hit),FVector(.8));
+	if (Walker->HandMotion.Update(*Map,Eye,View,true,DeltaSeconds,Speed,Time,VisualBeat,VisualStart,
+		VisualLine,bBlock,Walker->GetCharacterMovement()->IsFalling(),false,ImpactKind,ImpactTime))
+	{
+		ArmRig.Show(false);
+		for (UStaticMeshComponent* Part : Hands) if (IsValid(Part)) Part->SetVisibility(false);
+		bTrail = false;
+		return;
+	}
 	const auto Grip = HollowMelee::Blend(Pose,HollowMelee::HighGuard,Guard);
 	const FVector Hand(Grip.X-4*Hit-1.6*Forward, Grip.Y+1.2*Pace*FMath::Sin(StridePhase*.5)-2*Strafe-.16*TurnLag,
 		Grip.Z+Bob-2*Hit-3*FMath::Max(0.f,Forward-1.f));
