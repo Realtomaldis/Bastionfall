@@ -1,7 +1,12 @@
 [CmdletBinding()]
 param(
     [string]$EngineRoot = "$env:USERPROFILE\Epic Games\UE_5.9",
-    [switch]$Import
+    [switch]$Import,
+    [switch]$Retarget,
+    [ValidatePattern('^BlackthornHollow_[A-Za-z0-9]+$')]
+    [string]$Level = 'BlackthornHollow_Duels',
+    [ValidateRange(0, 99999)]
+    [int]$Batch = 0
 )
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
@@ -18,7 +23,8 @@ foreach ($Plugin in (Get-Content -LiteralPath $Project -Raw | ConvertFrom-Json).
 }
 $Inbox = Join-Path $Root 'Art\Mixamo'
 New-Item -ItemType Directory -Path $Inbox -Force | Out-Null
-if (-not $Import) {
+if ($Retarget -and $Import) { throw 'Use -Import and -Retarget separately.' }
+if (-not $Import -and -not $Retarget) {
     Start-Process -FilePath 'explorer.exe' -ArgumentList ('"{0}"' -f $Inbox)
     Start-Process 'https://www.mixamo.com/'
     Write-Host 'Save one character with skin as Base.fbx and clips without skin here:'
@@ -26,14 +32,21 @@ if (-not $Import) {
     return
 }
 if (Get-Process UnrealEditor -ErrorAction SilentlyContinue) { throw 'Close Unreal Editor before importing.' }
-if (-not (Test-Path -LiteralPath (Join-Path $Inbox 'Base.fbx') -PathType Leaf)) { throw 'Missing Art\Mixamo\Base.fbx' }
+if (-not $Retarget -and -not (Test-Path -LiteralPath (Join-Path $Inbox 'Base.fbx') -PathType Leaf)) { throw 'Missing Art\Mixamo\Base.fbx' }
 $Script = Join-Path $PSScriptRoot 'Import-Mixamo.py'
+$Marker = 'Mixamo import complete'
+if ($Retarget) {
+    $Script = Join-Path $PSScriptRoot 'Retarget-Footman.py'
+    $Marker = 'Footman retarget complete'
+    $env:BH_FOOTMAN_LEVEL = $Level
+    $env:BH_MIXAMO_BATCH = if ($Batch) { "$Batch" } else { '' }
+}
 $Options = '"{0}" -EnablePlugins=PythonScriptPlugin,EditorScriptingUtilities -unattended -nosplash -nosound -ExecutePythonScript="{1}"' -f $Project, $Script
 $Process = Start-Process -FilePath $Editor -ArgumentList $Options -PassThru
 $null = $Process.Handle
 $Process.WaitForExit()
 $Log = Join-Path $Root 'Saved\Logs\Bastionfall.log'
-if ($Process.ExitCode -ne 0 -or -not (Select-String -LiteralPath $Log -SimpleMatch 'Mixamo import complete')) {
+if ($Process.ExitCode -ne 0 -or -not (Select-String -LiteralPath $Log -SimpleMatch $Marker)) {
     throw "Check LogPython errors in $Log"
 }
-Select-String -LiteralPath $Log -SimpleMatch 'Mixamo import complete'
+Select-String -LiteralPath $Log -SimpleMatch $Marker

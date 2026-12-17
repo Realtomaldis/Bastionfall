@@ -84,3 +84,13 @@ Sign in directly at [Mixamo](https://www.mixamo.com/). Use one character for the
 Inspect the source skeleton and preview clips under `/Game/MixamoLocal/Batch1`. Each import creates a fresh batch. These files stay local. Do not reference them from shared maps or redistribute raw Adobe files. The importer leaves the active animation graphs unchanged. Retarget from the Mixamo skeleton to the intended character with IK Rig and IK Retargeter, then check foot contact, root movement and weapon grip before replacing gameplay clips.
 
 [Blender](https://www.blender.org/download/) is used for FBX authoring. Epic's Game Animation Sample is a separate reference project available through Fab. Keep it outside this checkout. Check license terms before using third-party content or Cascadeur exports.
+
+### Preview Sword and Shield on the Footman
+
+Close Unreal after generating the Duels level and importing the Mixamo pack. Run from the project root in Windows PowerShell.
+
+    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\Prepare-Animation.ps1 -Retarget
+
+The tool selects the latest batch containing Sword and Shield clip folders. Override with `-Batch 2` or specify a different existing level with `-Level BlackthornHollow_Raiders`. Each attempt creates a separate local Footman folder. It maps the spine, head, arms and legs, aligns the target pose and exports animations. The staging copies and generated clips stay inside the ignored MixamoLocal tree. Keep them local.
+
+Open the reported folder under Content/MixamoLocal and inspect RTG_XBot_Footman. In Clips preview FM_ sequences on the Footman. Src_ sequences are X Bot copies. Compare idle, walk, block and slash. Watch for shoulder twist, foot sliding, sword direction and shield clipping. The active level still uses its authored animations pending review.
