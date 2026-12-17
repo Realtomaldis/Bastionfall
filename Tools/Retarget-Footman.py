@@ -67,6 +67,8 @@ target_mesh = single_mesh(target_folder)
 clips = [a for a in map(ue.load_asset, sorted(batches[batch])) if isinstance(a, ue.AnimSequence)]
 if not clips or any(a.get_editor_property('skeleton') != source_mesh.get_editor_property('skeleton') for a in clips):
     raise RuntimeError('Expected Sword and Shield sequences on the selected X Bot skeleton')
+ue.log(f'Footman input Batch{batch} with {len(clips)} Sword and Shield clips for {target_folder}')
+ue.log(f'Footman API {ue.IKRetargetBatchOperation.duplicate_and_retarget.__doc__}')
 run = 1
 while assets.does_directory_exist(f'{local}/Footman{run}') or (root/f'Content/MixamoLocal/Footman{run}').exists():
     run += 1

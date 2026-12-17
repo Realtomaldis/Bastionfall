@@ -46,8 +46,11 @@ $Process = Start-Process -FilePath $Editor -ArgumentList $Options -PassThru
 $null = $Process.Handle
 $Process.WaitForExit()
 $Log = Join-Path $Root 'Saved\Logs\Bastionfall.log'
+if ($Retarget -and (Test-Path -LiteralPath $Log)) {
+    Select-String -LiteralPath $Log -SimpleMatch "Footman input" | ForEach-Object { Write-Host $_.Line }
+}
 if ($Process.ExitCode -ne 0 -or -not (Select-String -LiteralPath $Log -SimpleMatch $Marker)) {
-    Select-String -LiteralPath $Log -Pattern "LogPython: Error" | Select-Object -Last 15 | ForEach-Object { Write-Host $_.Line }
+    Select-String -LiteralPath $Log -Pattern "LogPython: Error|Footman API" | Select-Object -Last 15 | ForEach-Object { Write-Host $_.Line }
     throw "Check LogPython errors in $Log"
 }
 Select-String -LiteralPath $Log -SimpleMatch $Marker

@@ -20,11 +20,14 @@ class FootmanMapping(TestCase):
         with self.assertRaises(ValueError):
             resolve(source[:-1], True)
 
-    def test_export_path_is_separate_from_remap_flag(self):
-        from unittest.mock import Mock
+    def test_export_uses_only_supported_arguments(self):
         from footman_mapping import export_clip
-        operation = Mock()
-        export_clip(operation, "clip", "bot", "footman", "rig", "/Game/MixamoLocal/Footman2")
-        operation.duplicate_and_retarget.assert_called_once_with(
-            ["clip"], "bot", "footman", "rig", "Src_", "FM_", "", "",
-            target_path="/Game/MixamoLocal/Footman2/Clips", remap_referenced_assets=False)
+
+        class Batch:
+            @staticmethod
+            def duplicate_and_retarget(items, source, target, rig, search, replace, prefix, suffix, target_path):
+                return items, source, target, rig, search, replace, prefix, suffix, target_path
+
+        result = export_clip(Batch, "clip", "bot", "footman", "rig", "/Game/MixamoLocal/Footman2")
+        self.assertEqual(result, (["clip"], "bot", "footman", "rig", "Src_", "FM_", "", "",
+                                  "/Game/MixamoLocal/Footman2/Clips"))

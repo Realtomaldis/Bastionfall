@@ -32,4 +32,4 @@ def export_clip(operation, asset, source, target, rig, destination):
     # UE 5.9 inserts target_path after suffix. Keep it explicit.
     return operation.duplicate_and_retarget(
         [asset], source, target, rig, 'Src_', 'FM_', '', '',
-        target_path=destination + '/Clips', remap_referenced_assets=False)
+        target_path=destination + '/Clips')
