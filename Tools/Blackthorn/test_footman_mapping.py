@@ -19,3 +19,12 @@ class FootmanMapping(TestCase):
             self.assertIn(('RightArm',prefix+'RightArm',prefix+'RightHand'), mapping)
         with self.assertRaises(ValueError):
             resolve(source[:-1], True)
+
+    def test_export_path_is_separate_from_remap_flag(self):
+        from unittest.mock import Mock
+        from footman_mapping import export_clip
+        operation = Mock()
+        export_clip(operation, "clip", "bot", "footman", "rig", "/Game/MixamoLocal/Footman2")
+        operation.duplicate_and_retarget.assert_called_once_with(
+            ["clip"], "bot", "footman", "rig", "Src_", "FM_", "", "",
+            target_path="/Game/MixamoLocal/Footman2/Clips", remap_referenced_assets=False)

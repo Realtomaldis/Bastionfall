@@ -26,3 +26,10 @@ def resolve(names, source):
                 return lookup[(prefix+key).lower()]
         raise ValueError(f"Missing bone {key} in {list(lookup)}")
     return match('Hips' if source else 'pelvis'), [(label,match(a),match(b)) for label,a,b in chains(source)]
+
+
+def export_clip(operation, asset, source, target, rig, destination):
+    # UE 5.9 inserts target_path after suffix. Keep it explicit.
+    return operation.duplicate_and_retarget(
+        [asset], source, target, rig, 'Src_', 'FM_', '', '',
+        target_path=destination + '/Clips', remap_referenced_assets=False)

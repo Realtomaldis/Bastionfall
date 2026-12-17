@@ -7,7 +7,7 @@ import unreal as ue
 
 root = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()))
 sys.path.insert(0, str(root / 'Tools/Blackthorn'))
-from footman_mapping import resolve, sword_clip
+from footman_mapping import export_clip, resolve, sword_clip
 
 assets = ue.get_editor_subsystem(ue.EditorAssetSubsystem)
 tools = ue.AssetToolsHelpers.get_asset_tools()
@@ -93,9 +93,8 @@ for index, clip in enumerate(clips, 1):
     label = re.sub(r'^Clip\d+_sword_and_shield_?', '', title, flags=re.I)
     copy = tools.duplicate_asset(f'Src_{index:03}_{label}', dest+'/Clips', clip)
     save(copy)
-    result = ue.IKRetargetBatchOperation.duplicate_and_retarget(
-        [assets.find_asset_data(copy.get_path_name())], source_mesh, target_mesh, rt,
-        'Src_', 'FM_', '', '', False)
+    result = export_clip(ue.IKRetargetBatchOperation, assets.find_asset_data(copy.get_path_name()),
+                         source_mesh, target_mesh, rt, dest)
     sequences = [item.get_asset() for item in result if isinstance(item.get_asset(), ue.AnimSequence)]
     if len(sequences) != 1 or sequences[0].get_editor_property('skeleton') != target_mesh.get_editor_property('skeleton'):
         raise RuntimeError(f'Footman export failed for {title}')
