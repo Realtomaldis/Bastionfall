@@ -216,7 +216,7 @@ def spawn(kind, group, label, location, yaw=0):
 RIGS = {"troop_skin": "BH_Body", "leader_skin": "BH_Leader", "arm_skin": "BH_Arms"}
 
 
-def import_rig(path, name):
+def import_rig(path, name, animated=False):
     task = ue.AssetImportTask()
     task.set_editor_property("filename", str(ROOT / "Art" / "Blackthorn" / (name + ".fbx")))
     task.set_editor_property("destination_path", path)
@@ -227,7 +227,7 @@ def import_rig(path, name):
     options.set_editor_property("mesh_type_to_import", ue.FBXImportType.FBXIT_SKELETAL_MESH)
     options.set_editor_property("import_as_skeletal", True)
     options.set_editor_property("import_mesh", True)
-    options.set_editor_property("import_animations", False)
+    options.set_editor_property("import_animations", animated)
     options.set_editor_property("import_materials", False)
     options.set_editor_property("import_textures", False)
     options.set_editor_property("create_physics_asset", False)
@@ -241,7 +241,34 @@ def import_rig(path, name):
     return results[0]
 
 
-def place(layout, meshes, palette, rigs):
+def bake_company(survey, path):
+    # Each FBX contains a separate skeleton and named, baked takes. Query the
+    # destination too, as an import task can report only the primary mesh.
+    # This launcher runs an isolated editor process. Use the FBX importer
+    # that honours FbxImportUI and preserves separate Blender action stacks.
+    world = ue.get_editor_subsystem(ue.UnrealEditorSubsystem).get_editor_world()
+    ue.SystemLibrary.execute_console_command(world, "Interchange.FeatureFlags.Import.FBX 0")
+    for role in ("Footman", "Archer"):
+        folder = path + "/Company/" + role
+        model = import_rig(folder, "BH_" + role, animated=True)
+        assets = [ue.load_asset(item) for item in ASSETS.list_assets(folder)]
+        takes = [item for item in assets if isinstance(item, ue.AnimSequence)]
+        for take in takes:
+            if take.get_name().lower().endswith("_run"):
+                # The 16-frame sprint travels 155 cm per cycle at the authored rate.
+                take.set_editor_property("rate_scale", 430 * 16 / (155 * 30))
+                save(take)
+        ue.log(f"BHCompany {role} imported {[a.get_name() for a in takes]}")
+        if not ue.BlackthornBatch.bake_company(survey, model, takes, folder, role):
+            raise RuntimeError(f"BHCompany could not assemble {role}. Check the imported takes and AnimGraph.")
+        for prefix in ("BS_", "ABP_"):
+            asset = ue.load_asset(folder + "/" + prefix + role)
+            if not asset:
+                raise RuntimeError(f"Missing generated asset {prefix}{role}")
+            save(asset)
+
+
+def place(layout, meshes, palette, rigs, path):
     batches = defaultdict(list)
     for part in layout.parts:
         roll, pitch, yaw = part.rotation
@@ -285,6 +312,7 @@ def place(layout, meshes, palette, rigs):
         light.set_light_color(ue.LinearColor(1.0, 0.38, 0.09, 1.0))
 
     survey = spawn(ue.BlackthornSurvey, "Review", "Blackthorn Survey", (0, 0, 0))
+    bake_company(survey, path)
     survey.set_editor_property("dusk_lighting", True)
     survey.set_editor_property("living_village", True)
     survey.set_editor_property(
@@ -331,6 +359,8 @@ def check_saved_level(editor, package, layout):
         if count != expected:
             raise RuntimeError(f"Expected {expected} {kind.__name__} actors, found {count}")
     survey = next(actor for actor in actors if isinstance(actor, ue.BlackthornSurvey))
+    if {str(key) for key in survey.get_editor_property("company")} != {"Footman", "Archer"}:
+        raise RuntimeError("The saved level lost its friendly animation sets")
     if not survey.get_editor_property("dusk_lighting"):
         raise RuntimeError("The saved survey actor lost the dusk lighting setting")
     if {str(name) for name in survey.get_editor_property("service_points")} != set(SERVICES):
@@ -415,7 +445,7 @@ def main():
     package = path + "/L_BlackthornHollow"
     if not editor.new_level(package):
         raise RuntimeError("Could not create Blackthorn Hollow")
-    place(layout, meshes, palette, rigs)
+    place(layout, meshes, palette, rigs, path)
     ue.get_editor_subsystem(ue.UnrealEditorSubsystem).set_level_viewport_camera_info(
         cm(NORTH), ue.Rotator(pitch=6.66, yaw=180)
     )

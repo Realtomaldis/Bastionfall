@@ -8,6 +8,7 @@
 
 class ABlackthornSurvey;
 class APlayerController;
+class USkeletalMeshComponent;
 class UInstancedStaticMeshComponent;
 struct FVillageDefender;
 
@@ -30,6 +31,16 @@ public:
 
 private:
 	friend class ABlackthornSurvey;
+	bool AnimateCompany(float DeltaSeconds, float Pace, const FTransform& Placement);
+	UPROPERTY(Transient)
+	TObjectPtr<USkeletalMeshComponent> CompanyMesh;
+	FVector CompanyTip = FVector::ZeroVector;
+	FQuat CompanyAlign = FQuat::Identity;
+	uint8 CompanySwing = 0;
+	uint8 CompanyExchange = 0;
+	bool bCompanyFailed = false;
+	bool bWasKneeling = false;
+	bool bWasGreeting = false;
 	UPROPERTY(Replicated)
 	uint8 EnemyKind = 0;
 	UPROPERTY(Replicated)

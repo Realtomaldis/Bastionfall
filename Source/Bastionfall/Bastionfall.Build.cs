@@ -12,7 +12,7 @@ public class Bastionfall : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] {
 			"Core",
 			"CoreUObject",
-			"Engine",
+			"Engine", "AnimGraphRuntime",
 			"PhysicsCore",
 			"InputCore",
 			"EnhancedInput",
@@ -25,7 +25,7 @@ public class Bastionfall : ModuleRules
 
 		if (Target.bBuildEditor)
 		{
-			PrivateDependencyModuleNames.AddRange(new[] { "AssetRegistry", "MeshDescription", "StaticMeshDescription" });
+			PrivateDependencyModuleNames.AddRange(new[] { "UnrealEd", "AssetTools", "AnimGraph", "BlueprintGraph", "Kismet", "KismetCompiler", "AssetRegistry", "MeshDescription", "StaticMeshDescription" });
 		}
 		PrivateDependencyModuleNames.Add("SlateCore");
 		RuntimeDependencies.Add("$(ProjectDir)/Resources/Village/*", StagedFileType.UFS);

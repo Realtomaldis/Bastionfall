@@ -1,0 +1,126 @@
+#include "Blackthorn/BlackthornSurvey.h"
+
+#if WITH_EDITOR
+#include "Animation/AnimBlueprint.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/Skeleton.h"
+#include "IAssetTools.h"
+#include "Animation/BlendSpace1D.h"
+#include "AnimGraphNode_BlendSpacePlayer.h"
+#include "AnimGraphNode_Root.h"
+#include "AnimGraphNode_Slot.h"
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "AssetToolsModule.h"
+#include "EdGraph/EdGraph.h"
+#include "EdGraph/EdGraphSchema.h"
+#include "Engine/SkeletalMesh.h"
+#include "Factories/AnimBlueprintFactory.h"
+#include "K2Node_VariableGet.h"
+#include "Kismet2/BlueprintEditorUtils.h"
+#include "Kismet2/KismetEditorUtilities.h"
+
+namespace CompanyEditor
+{
+	static UEdGraphPin* Pin(UEdGraphNode* Node, EEdGraphPinDirection Direction, FName Name = NAME_None)
+	{
+		for (UEdGraphPin* P : Node->Pins)
+			if (P && P->Direction == Direction && (Name.IsNone() || P->PinName == Name)) return P;
+		return nullptr;
+	}
+
+	static bool Link(UEdGraphNode* From, UEdGraphNode* To, FName Input = NAME_None)
+	{
+		auto* Out = Pin(From, EGPD_Output);
+		auto* In = Pin(To, EGPD_Input, Input);
+		return Out && In && From->GetGraph()->GetSchema()->TryCreateConnection(Out, In);
+	}
+}
+
+bool ABlackthornBatch::BakeCompany(ABlackthornSurvey* MapActor, USkeletalMesh* Model,
+	const TArray<UAnimSequence*>& Takes, const FString& Folder, const FString& CompanyRole)
+{
+	if (!MapActor || !Model || !Model->GetSkeleton() || !Folder.StartsWith(TEXT("/Game/")) ||
+		(CompanyRole != TEXT("Footman") && CompanyRole != TEXT("Archer"))) return false;
+	FCompanyAppearance Kit;
+	Kit.Model = Model;
+	for (UAnimSequence* Take : Takes)
+	{
+		if (!Take || Take->GetSkeleton() != Model->GetSkeleton() || Take->GetPlayLength() <= 0.f) return false;
+		FString Label = Take->GetName();
+		int32 Separator;
+		if (Label.FindLastChar('_', Separator)) Label.RightChopInline(Separator+1);
+		const FName Key(*Label);
+		if (Kit.Actions.Contains(Key)) return false;
+		Kit.Actions.Add(Key, Take);
+	}
+	const FName Required[] = {TEXT("Idle"), TEXT("Walk"), TEXT("Run"), TEXT("Cut"), TEXT("Reverse"),
+		TEXT("Guard"), TEXT("Parry"), TEXT("Counter"), TEXT("Loose"), TEXT("Salute"), TEXT("Kneel")};
+	for (FName Key : Required)
+		if (!Kit.Actions.Contains(Key))
+		{
+			UE_LOG(LogTemp, Error, TEXT("BHCompany %s missing take %s"), *CompanyRole, *Key.ToString());
+			return false;
+		}
+
+	const FString SpaceName = TEXT("BS_") + CompanyRole;
+	const FString PackageName = Folder / SpaceName;
+	if (FindPackage(nullptr, *PackageName)) return false;
+	UBlendSpace* Space = NewObject<UBlendSpace1D>(CreatePackage(*PackageName), FName(*SpaceName),
+		RF_Public | RF_Standalone | RF_Transactional);
+	Space->SetSkeleton(Model->GetSkeleton());
+	for (int32 I = 0; I < 3; ++I)
+		Space->AddSample(Kit.Actions.FindChecked(Required[I]).Get(), FVector(I*50., 0., 0.));
+	Space->ValidateSampleData();
+	Space->ResampleData();
+	Space->PostEditChange();
+	if (Space->GetNumberOfBlendSamples() != 3) return false;
+	FAssetRegistryModule::AssetCreated(Space);
+	Space->MarkPackageDirty();
+
+	auto* Factory = NewObject<UAnimBlueprintFactory>();
+	Factory->TargetSkeleton = Model->GetSkeleton();
+	Factory->ParentClass = UCompanyAnimInstance::StaticClass();
+	Factory->PreviewSkeletalMesh = Model;
+	auto& Tools = FModuleManager::LoadModuleChecked<FAssetToolsModule>("AssetTools").Get();
+	auto* BP = Cast<UAnimBlueprint>(Tools.CreateAsset(TEXT("ABP_") + CompanyRole, Folder,
+		UAnimBlueprint::StaticClass(), Factory));
+	if (!BP) return false;
+	TArray<UAnimGraphNode_Root*> Roots;
+	FBlueprintEditorUtils::GetAllNodesOfClass(BP, Roots);
+	if (Roots.Num() != 1) return false;
+	UEdGraph& Graph = *Roots[0]->GetGraph();
+
+	FGraphNodeCreator<UK2Node_VariableGet> MakeSpeed(Graph);
+	auto* SpeedNode = MakeSpeed.CreateNode();
+	SpeedNode->VariableReference.SetSelfMember(GET_MEMBER_NAME_CHECKED(UCompanyAnimInstance, GroundPace));
+	SpeedNode->NodePosX = -900;
+	MakeSpeed.Finalize();
+
+	FGraphNodeCreator<UAnimGraphNode_BlendSpacePlayer> MakePlayer(Graph);
+	auto* PlayerNode = MakePlayer.CreateNode();
+	PlayerNode->Node.SetBlendSpace(Space);
+	PlayerNode->NodePosX = -650;
+	MakePlayer.Finalize();
+
+	FGraphNodeCreator<UAnimGraphNode_Slot> MakeSlot(Graph);
+	auto* SlotNode = MakeSlot.CreateNode();
+	SlotNode->Node.SlotName = TEXT("DefaultSlot");
+	SlotNode->NodePosX = -300;
+	MakeSlot.Finalize();
+
+	if (!CompanyEditor::Link(SpeedNode, PlayerNode, TEXT("X")) ||
+		!CompanyEditor::Link(PlayerNode, SlotNode) ||
+		!CompanyEditor::Link(SlotNode, Roots[0]))
+	{
+		UE_LOG(LogTemp, Error, TEXT("BHCompany failed to wire %s"), *BP->GetName());
+		return false;
+	}
+	FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(BP);
+	FKismetEditorUtilities::CompileBlueprint(BP);
+	if (BP->Status == BS_Error || !BP->GeneratedClass) return false;
+	BP->MarkPackageDirty();
+	Kit.Graph = BP->GeneratedClass.Get();
+	MapActor->Company.Add(FName(*CompanyRole), MoveTemp(Kit));
+	return true;
+}
+#endif

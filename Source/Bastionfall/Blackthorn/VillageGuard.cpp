@@ -1,5 +1,7 @@
 #include "Blackthorn/VillageGuard.h"
 #include "Engine/SkeletalMesh.h"
+#include "Animation/AnimSequence.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Blackthorn/EndlessRules.h"
 
 #include "Blackthorn/BlackthornSurvey.h"
@@ -401,6 +403,98 @@ void AVillageGuard::Tick(float DeltaSeconds)
 	}
 }
 
+bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransform& Placement)
+{
+	using namespace HollowExchange;
+	using HollowPose::Duty;
+	const FName CompanyRole = bArcher ? TEXT("Archer") : TEXT("Footman");
+	const FCompanyAppearance* Kit = Survey->Company.Find(CompanyRole);
+	if (!Kit || !Kit->Model || !Kit->Graph || bCompanyFailed) return false;
+	if (!CompanyMesh)
+	{
+		const FReferenceSkeleton& Ref = Kit->Model->GetRefSkeleton();
+		const int32 L = Ref.FindBoneIndex(TEXT("upper_l"));
+		const int32 R = Ref.FindBoneIndex(TEXT("upper_r"));
+		if (L == INDEX_NONE || R == INDEX_NONE) return false;
+		const auto& Bind = Ref.GetRefBonePose();
+		auto Global = [&](int32 Index)
+		{
+			FTransform Result = Bind[Index];
+			for (int32 I = Ref.GetParentIndex(Index); I != INDEX_NONE; I = Ref.GetParentIndex(I))
+				Result = Result * Bind[I];
+			return Result;
+		};
+		const FVector Right = Global(R).GetLocation() - Global(L).GetLocation();
+		CompanyAlign = FRotationMatrix::MakeFromYZ(Right, FVector::UpVector).ToQuat().Inverse();
+		const int32 Wrist = Ref.FindBoneIndex(TEXT("hand_r"));
+		if (Wrist == INDEX_NONE) return false;
+		CompanyTip = Global(Wrist).InverseTransformVector(FVector(0,0,83));
+		CompanyMesh = NewObject<USkeletalMeshComponent>(this);
+		CompanyMesh->SetupAttachment(GetRootComponent());
+		CompanyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		CompanyMesh->SetCanEverAffectNavigation(false);
+		CompanyMesh->SetBoundsScale(1.55f);
+		CompanyMesh->SetSkinnedAssetAndUpdate(Kit->Model.Get(), true);
+		CompanyMesh->SetMaterial(0, Survey->HarnessMaterial.Get());
+		CompanyMesh->SetAnimInstanceClass(Kit->Graph.Get());
+		CompanyMesh->RegisterComponent();
+		CompanyMesh->AddTickPrerequisiteActor(this);
+		UE_LOG(LogTemp, Display, TEXT("BHCompany %s %s %s"), *GetName(), *Kit->Model->GetName(),
+			*GetNameSafe(CompanyMesh->GetAnimInstance()));
+	}
+	auto* Anim = Cast<UCompanyAnimInstance>(CompanyMesh->GetAnimInstance());
+	if (!Anim)
+	{
+		UE_LOG(LogTemp, Error, TEXT("BHCompany missing animation instance on %s"), *GetName());
+		CompanyMesh->DestroyComponent();
+		CompanyMesh = nullptr;
+		bCompanyFailed = true;
+		return false;
+	}
+	CompanyMesh->SetRelativeTransform(FTransform(CompanyAlign) * Placement);
+	const float Goal = Pace <= 125.f ? Pace * .4f : 50.f + 50.f * (Pace - 125.f) / 305.f;
+	Anim->GroundPace = FMath::FInterpTo(Anim->GroundPace, FMath::Min(Goal, 100.f), DeltaSeconds, 13.f);
+
+	// A parry becomes a counter without a new swing. Seek on the same host clock,
+	// including for clients joining partway through the exchange.
+	const Duty Job = Duty(Activity);
+	const bool bKneel = bDown || (Job == Duty::Pray && AttackAge > 1.14f);
+	const bool bGreeting = Job == Duty::Muster || Job == Duty::Salute || Job == Duty::Greet;
+	const FName Slot(TEXT("DefaultSlot"));
+	auto Play = [&](FName Label, float Age, int32 Loops = 1)
+	{
+		const auto* Found = Kit->Actions.Find(Label);
+		if (Found && *Found && Age < (*Found)->GetPlayLength())
+			Anim->PlaySlotAnimationAsDynamicMontage(Found->Get(), Slot, .085f, .12f, 1.f, Loops, -1.f, Age);
+	};
+	if (bKneel && !bWasKneeling) Play(TEXT("Kneel"), 0.f, 100000);
+	if (!bKneel)
+	{
+		if (bWasKneeling || (bWasGreeting && !bGreeting && AttackAge > 1.14f))
+			Anim->StopSlotAnimation(.15f, Slot);
+		if (CompanySwing != Swing || CompanyExchange != Exchange || bWasKneeling)
+		{
+			switch (Action(Exchange))
+			{
+			case Cut: Play(TEXT("Cut"), AttackAge); break;
+			case ReturnCut: Play(TEXT("Reverse"), AttackAge); break;
+			case Block: Play(TEXT("Guard"), AttackAge); break;
+			case Parry: Play(TEXT("Parry"), AttackAge); break;
+			case Counter: Play(TEXT("Counter"), AttackAge); break;
+			case Shot: Play(TEXT("Loose"), AttackAge); break;
+			case Deflected: case DeflectedReturn: Anim->StopSlotAnimation(.19f, Slot); break;
+			default: break;
+			}
+		}
+		if (bGreeting && !bWasGreeting && AttackAge > 1.14f) Play(TEXT("Salute"), 0.f);
+	}
+	CompanySwing = Swing;
+	CompanyExchange = Exchange;
+	bWasKneeling = bKneel;
+	bWasGreeting = bGreeting;
+	return true;
+}
+
 void AVillageGuard::Animate(float DeltaSeconds)
 {
 	using HollowPose::Duty;
@@ -545,36 +639,51 @@ void AVillageGuard::Animate(float DeltaSeconds)
 		-.1*FMath::Cos(FMath::DegreesToRadians(DisplayYaw)) : 0.;
 	const bool bDetailed = bPalette && Survey->TroopShapes.Num() == HollowPose::ShapeCount &&
 		Range2 < 4800.*4800.;
-	// The original instanced layer carries the dither through spawn, death and distant LOD.
-	const bool bSkin = bDetailed && Fade >= .995f && !bFallen &&
-		BodySkin.Bind(GetRootComponent(),Survey->TroopSkin.Get(),Survey->HarnessMaterial.Get());
-	HollowPose::Bones Joints{};
-	HollowPose::Direction Line{};
-	Line.Run = Run;
-	Line.Side = HollowExchange::Flank(StrikeLine);
-	Line.High = HollowExchange::Elevation(StrikeLine);
-	Line.Close = (StrikeLine & 16) ? 1. : 0.;
 	HollowPose::V Tip{};
-	HollowPose::Draw(Emit,bArcher,RosterSlot,Pose,Clock,Phase,Motion,Gesture,GearTier,bLocket,EnemyKind,
-		AttackAge,Act,bDetailed,WeaponTier,Slope,&Tip,bSkin ? &Joints : nullptr,Line);
-	if (bSkin)
+	const bool bCompany = !EnemyKind && AnimateCompany(DeltaSeconds,
+		float(Travel / FMath::Max(.001f, DeltaSeconds)),
+		FTransform(Turn, LocalOffset + LocalHit + FVector(0,0,Ground-HollowPatrol::CentreHeight)));
+	if (!bCompany)
 	{
-		const FVector ImpactLocal = Turn.UnrotateVector(LocalHit)/HeightScale;
-		const HollowPose::V Offset{ImpactLocal.X,ImpactLocal.Y,ImpactLocal.Z};
-		Joints.Chest = Joints.Chest+Offset*.78;
-		Joints.Head = Joints.Head+Offset;
-		for (auto& Arm : Joints.LegsAndArms)
+		// The original instanced layer carries the dither through spawn, death and distant LOD.
+		const bool bSkin = bDetailed && Fade >= .995f && !bFallen &&
+			BodySkin.Bind(GetRootComponent(),Survey->TroopSkin.Get(),Survey->HarnessMaterial.Get());
+		HollowPose::Bones Joints{};
+		HollowPose::Direction Line{};
+		Line.Run = Run;
+		Line.Side = HollowExchange::Flank(StrikeLine);
+		Line.High = HollowExchange::Elevation(StrikeLine);
+		Line.Close = (StrikeLine & 16) ? 1. : 0.;
+		HollowPose::Draw(Emit,bArcher,RosterSlot,Pose,Clock,Phase,Motion,Gesture,GearTier,bLocket,EnemyKind,
+			AttackAge,Act,bDetailed,WeaponTier,Slope,&Tip,bSkin ? &Joints : nullptr,Line);
+		if (bSkin)
 		{
-			Arm.Shoulder = Arm.Shoulder+Offset*.94;
-			Arm.Elbow = Arm.Elbow+Offset*.58;
-			Arm.Wrist = Arm.Wrist+Offset*FMath::Clamp((Arm.Wrist.Z-60.)/80.,0.,1.);
+			const FVector ImpactLocal = Turn.UnrotateVector(LocalHit)/HeightScale;
+			const HollowPose::V Offset{ImpactLocal.X,ImpactLocal.Y,ImpactLocal.Z};
+			Joints.Chest = Joints.Chest+Offset*.78;
+			Joints.Head = Joints.Head+Offset;
+			for (auto& Arm : Joints.LegsAndArms)
+			{
+				Arm.Shoulder = Arm.Shoulder+Offset*.94;
+				Arm.Elbow = Arm.Elbow+Offset*.58;
+				Arm.Wrist = Arm.Wrist+Offset*FMath::Clamp((Arm.Wrist.Z-60.)/80.,0.,1.);
+			}
+			BodySkin.Pose(Joints,FTransform(Turn,LocalOffset+FVector(0,0,Ground-HollowPatrol::CentreHeight),
+				FVector(HeightScale)));
 		}
-		BodySkin.Pose(Joints,FTransform(Turn,LocalOffset+FVector(0,0,Ground-HollowPatrol::CentreHeight),
-			FVector(HeightScale)));
+		else BodySkin.Show(false);
 	}
-	else BodySkin.Show(false);
 	const FVector Base = Feet+FVector(0,0,Ground-HollowPatrol::CentreHeight);
 	const FQuat Display = GetActorQuat()*Turn;
+	const bool bSwinging = Act == HollowExchange::Cut || Act == HollowExchange::ReturnCut ||
+		Act == HollowExchange::Counter;
+	const double PeakTime = Act == HollowExchange::Counter ? HollowExchange::Reply : HollowExchange::Contact;
+	if (bCompany && !bDown && !bArcher && bSwinging && FMath::Abs(AttackAge-PeakTime) < .17)
+	{
+		const FVector WorldTip = CompanyMesh->GetSocketTransform(TEXT("hand_r")).TransformPosition(CompanyTip);
+		const FVector Trail = Display.UnrotateVector(WorldTip-Base);
+		Tip = {Trail.X, Trail.Y, Trail.Z};
+	}
 	if (Tip.Z > 0.)
 	{
 		const FVector End = Base+Display.RotateVector(FVector(Tip.X,Tip.Y,Tip.Z)*HeightScale);

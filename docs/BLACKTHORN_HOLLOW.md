@@ -2,7 +2,7 @@
 
 [Project setup](../README.md) · [Milestone](MILESTONES.md#m1-blackthorn-hollow) · [Visual review](ART_DIRECTION.md#review-the-work-in-motion)
 
-The walk starts on the north road facing the Bastion. Look for a tall central spire between two gate towers, a lamp beside a timber cottage on the right and a clearing on the left. This pass tests scale, sightlines, camera movement and light in the rain. The Motion level adds skinned characters and an Endless encounter. Placement and Binding remain future work.
+The walk starts on the north road facing the Bastion. Look for a tall central spire between two gate towers, a lamp beside a timber cottage on the right and a clearing on the left. This pass tests scale, sightlines, camera movement and light in the rain. The Company level adds the new recruits to the Motion level’s Endless encounter. Placement and Binding remain future work.
 
 ## Endless
 
@@ -37,7 +37,7 @@ From the north road, the cottage on the right has a thick straw roof with a roll
 
 Plaster, cloth and water have clean colours. Boards, tiles and straw bundles vary slightly from piece to piece. Grass has broad patches, soil has smaller patches and masonry has faint grain. Rain leaves straw mostly matte while slate and wheel tracks catch more light.
 
-The launcher defaults to `Content/BlackthornHollow_Motion`. If you have a previous version, close the editor, check that you are on `m1/blackthorn-hollow`, run `git pull --ff-only` and continue at step 2. The maps share the same tab name. Check the Content Browser folder. Wilds includes the Living level’s shop doors, materials and clock. Opening the older saved level will show its original scenery. Earlier levels keep their original entrances. For fixed lighting comparisons, turn off **Living Village** on **Blackthorn Survey** and use **Dusk Lighting** before playing.
+The launcher defaults to `Content/BlackthornHollow_Company`. If you have a previous version, close the editor, check that you are on `m1/blackthorn-hollow`, run `git pull --ff-only` and continue at step 2. The maps share the same tab name. Check the Content Browser folder. Wilds includes the Living level’s shop doors, materials and clock. Opening the older saved level will show its original scenery. Earlier levels keep their original entrances. For fixed lighting comparisons, turn off **Living Village** on **Blackthorn Survey** and use **Dusk Lighting** before playing.
 
 ## Open the level
 
@@ -66,9 +66,9 @@ The launcher defaults to `Content/BlackthornHollow_Motion`. If you have a previo
 
 ### Repeat or recover
 
-- The launcher reuses an existing level. The normal project startup map remains Third Person. Open the saved map again through the launcher or the Content Browser under `Content/BlackthornHollow_Motion`. For an existing earlier version, append `-Folder BlackthornHollow_Harness`, `-Folder BlackthornHollow_Wilds`, `-Folder BlackthornHollow_Living`, `-Folder BlackthornHollow_Patrol`, `-Folder BlackthornHollow_Trades`, `-Folder BlackthornHollow_Thatch`, `-Folder BlackthornHollow_Dusk` or `-Folder BlackthornHollow`. An unused folder always generates the latest version.
-- The generator leaves occupied folders untouched. To test a revised generator or recover from a partial run, append `-Folder BlackthornHollow_Motion2` to the launcher command. Use an unused suffix. Keep existing work until the new version is reviewed.
-- If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow_Motion.pending` means the first run did not confirm success. A partially written map may exist.
+- The launcher reuses an existing level. The normal project startup map remains Third Person. Open the saved map again through the launcher or the Content Browser under `Content/BlackthornHollow_Company`. For an existing earlier version, append `-Folder BlackthornHollow_Motion`, `-Folder BlackthornHollow_Harness`, `-Folder BlackthornHollow_Wilds`, `-Folder BlackthornHollow_Living`, `-Folder BlackthornHollow_Patrol`, `-Folder BlackthornHollow_Trades`, `-Folder BlackthornHollow_Thatch`, `-Folder BlackthornHollow_Dusk` or `-Folder BlackthornHollow`. An unused folder always generates the latest version.
+- The generator leaves occupied folders untouched. To test a revised generator or recover from a partial run, append `-Folder BlackthornHollow_Company2` to the launcher command. Use an unused suffix. Keep existing work until the new version is reviewed.
+- If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow_Company.pending` means the first run did not confirm success. A partially written map may exist.
 - The generated map and materials are local Unreal assets. Review them in the editor before adding them to Git. Keep the chosen map and its Materials folder together under Git LFS. Leave alternate drafts, logs and build output out of the commit.
 
 ## Start screen and HUD
@@ -169,6 +169,19 @@ The [articulated figures and poses](../Source/Bastionfall/Blackthorn/VillagePose
 
 ## Skeletal animation
 
+### Company level · friendly troops
+
+Run the launcher with Unreal closed. It generates a fresh Company level on first use. The [editor builder](../Source/Bastionfall/Blackthorn/CompanyEditor.cpp) makes a separate Animation Blueprint and one-dimensional blend space under `Company/Footman` and `Company/Archer`. The map stores both sets on Blackthorn Survey. The launcher stops if imported clips are missing or graph assembly fails.
+
+- Inspect `ABP_Footman` and `ABP_Archer`. Ground Pace drives the matching blend space at 0, 50 and 100 for idle, walk and run. The DefaultSlot node blends full-body actions over locomotion. The existing guard actor provides movement and the replicated action clock. Animation cannot award a hit.
+- Recruit one of each in Play. Look for `BHCompany` in the Output Log with the mesh and generated instance names. Check the red shield and the green hood at street level and in command view. Follow the salute into a walk and watch the sprint into formation. Check the transition back to idle, the coat hems and both feet on the slope.
+- During Endless, watch cuts from both sides, guard, parry into counter, the Archer’s release and incapacitation. Repeat on a guest joining during a wave. Check that a denied purchase and a disconnect leave no duplicate meshes. Compare frame times on patrol and in a busy wave.
+- These outfits are fixed. Equipment stats still apply. The new rigs use idle for several ambient tasks such as eating and reading. Terrain IK, animated upgrade variants and dedicated distance meshes remain open. The earlier equipment review below applies to Motion.
+
+The original models and 30 fps actions were made for Bastionfall in [friendly.py](../Tools/Blackthorn/friendly.py) using [build_rig.py](../Tools/Blackthorn/build_rig.py). No outside models or motion clips were used. No additional attribution is required. The Footman has 17 bones and 9,916 triangles. The Archer has an extra bowstring bone and 9,212 triangles. The FBX files contain all takes. To regenerate and check weights, loop endpoints, planted ankle height and forearm deformation, run `blender -b --python-exit-code 1 -P Tools/Blackthorn/friendly.py` from the repository root. Unreal generation and Play testing require the Windows editor.
+
+### Motion level
+
 The Motion level imports three original, weighted [FBX meshes](../Art/Blackthorn) with the same 17-bone hierarchy. The [Blender source](../Tools/Blackthorn/build_rig.py) uses only geometry authored for Bastionfall. No third-party animation or extra attribution is required. Blender is only needed to rebuild the FBX files. Run `blender -b --factory-startup -P Tools/Blackthorn/build_rig.py` from the repository root to export and reimport them and check forearm deformation.
 
 The [runtime](../Source/Bastionfall/Blackthorn/BlackthornSkin.cpp) poses the existing pawn and troop actors using joint targets in centimetres. The player has camera arms in Endless and a crested leader in command view and on other clients. The leader model has a fixed outfit. First-person gear and troop armour still reflect upgrades. Nearby troops share a skinned base under role-specific rigid equipment. Distant troops, enemy fade transitions, deaths and older levels retain the instanced figures. Check the changeover at 48 metres.
@@ -183,7 +196,7 @@ The Footman sets the benchmark. Look for a slotted visor, narrow brass brow band
 
 ### Windows acceptance pass
 
-1. Open the Motion map via the launcher. In Play, recruit both classes. Follow them during a salute, patrol and idle from street height and command view. Cross the 48 metre boundary and check silhouette changes.
+1. Open the Motion map via the launcher with `-Folder BlackthornHollow_Motion` if already generated. In Play, recruit both classes. Follow them during a salute, patrol and idle from street height and command view. Cross the 48 metre boundary and check silhouette changes.
 2. Compare each affordable forge tier on the leader and recruits. Inspect both sides of the shield, check the grip through the full combat sequence and verify the old meshes disappear. Attempt an unaffordable upgrade. Gold, stats and equipment should stay unchanged.
 3. Press T to toggle rain and Y to advance time. Watch highlights on the guards change gradually. Check that cloth remains duller than metal. Test a wave and verify each death counts once, stops blocking movement immediately and fades within 1.35 seconds. Check the last enemy as the wave changes.
 4. Repeat on a listen host and guest, including a late join, denied purchase and disconnect. Verify matching equipment and remaining enemy totals. Compare frame time, instance counts and draw calls during a quiet patrol and a crowded wave using the same camera path and graphics preset. Test packaging separately.

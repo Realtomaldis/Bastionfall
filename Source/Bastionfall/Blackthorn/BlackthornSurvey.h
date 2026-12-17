@@ -6,6 +6,7 @@
 #include "Blackthorn/VillagePaths.h"
 #include "Blackthorn/VillageCombat.h"
 #include "Engine/NetSerialization.h"
+#include "Blackthorn/CompanyAnimInstance.h"
 #include "BlackthornSurvey.generated.h"
 
 class ABastionfallCharacter;
@@ -23,6 +24,7 @@ class USkeletalMesh;
 class USkyLightComponent;
 class UPointLightComponent;
 class AVillageGuard;
+class ABlackthornSurvey;
 
 /** A movable editing unit, e.g. the slate on the cottage. Instances are saved in the level. */
 UCLASS()
@@ -34,6 +36,10 @@ public:
 	ABlackthornBatch();
 
 #if WITH_EDITOR
+	UFUNCTION(BlueprintCallable, Category="Hollow")
+	static bool BakeCompany(ABlackthornSurvey* MapActor, USkeletalMesh* Model, const TArray<UAnimSequence*>& Takes,
+		const FString& Folder, const FString& CompanyRole);
+
 	/** Bake one reusable, non-colliding shape from the Hollow authoring tools. */
 	UFUNCTION(BlueprintCallable, Category="Hollow")
 	static UStaticMesh* BakeShape(const FString& PackagePath, const TArray<FVector>& Points,
@@ -77,6 +83,9 @@ class BASTIONFALL_API ABlackthornSurvey : public AActor
 
 public:
 	ABlackthornSurvey();
+	UPROPERTY(VisibleAnywhere, Category="Village")
+	TMap<FName, FCompanyAppearance> Company;
+
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	UPROPERTY(EditAnywhere, Category="Village")
