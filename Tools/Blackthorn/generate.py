@@ -10,6 +10,7 @@ import unreal as ue
 
 ROOT = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()))
 sys.path.insert(0, str(ROOT / "Tools" / "Blackthorn"))
+from company_assets import persist, save_takes
 from draw_plan import MOVEMENT, batch_key, control
 from entrances import PORTALS, hinge_position, inward
 from finishes import FAMILY, FINISHES, GLOW, has_piece_tone, master_for, parameters
@@ -253,11 +254,10 @@ def bake_company(survey, path):
         model = import_rig(folder, "BH_" + role, animated=True)
         assets = [ue.load_asset(item) for item in ASSETS.list_assets(folder)]
         takes = [item for item in assets if isinstance(item, ue.AnimSequence)]
-        for take in takes:
-            if take.get_name().lower().endswith("_run"):
-                # The 16-frame sprint travels 155 cm per cycle at the authored rate.
-                take.set_editor_property("rate_scale", 430 * 16 / (155 * 30))
-                save(take)
+        content = ROOT / "Content"
+        persist(content, model.get_editor_property("skeleton"), save)
+        persist(content, model, save)
+        save_takes(content, role, takes, save)
         ue.log(f"BHCompany {role} imported {[a.get_name() for a in takes]}")
         if not ue.BlackthornBatch.bake_company(survey, model, takes, folder, role):
             raise RuntimeError(f"BHCompany could not assemble {role}. Check the imported takes and AnimGraph.")
@@ -265,7 +265,7 @@ def bake_company(survey, path):
             asset = ue.load_asset(folder + "/" + prefix + role)
             if not asset:
                 raise RuntimeError(f"Missing generated asset {prefix}{role}")
-            save(asset)
+            persist(content, asset, save)
 
 
 def place(layout, meshes, palette, rigs, path):

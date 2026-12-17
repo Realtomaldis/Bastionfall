@@ -37,7 +37,7 @@ From the north road, the cottage on the right has a thick straw roof with a roll
 
 Plaster, cloth and water have clean colours. Boards, tiles and straw bundles vary slightly from piece to piece. Grass has broad patches, soil has smaller patches and masonry has faint grain. Rain leaves straw mostly matte while slate and wheel tracks catch more light.
 
-The launcher defaults to `Content/BlackthornHollow_Company`. If you have a previous version, close the editor, check that you are on `m1/blackthorn-hollow`, run `git pull --ff-only` and continue at step 2. The maps share the same tab name. Check the Content Browser folder. Wilds includes the Living level’s shop doors, materials and clock. Opening the older saved level will show its original scenery. Earlier levels keep their original entrances. For fixed lighting comparisons, turn off **Living Village** on **Blackthorn Survey** and use **Dusk Lighting** before playing.
+The launcher defaults to `Content/BlackthornHollow_Company2`. If you have a previous version, close the editor, check that you are on `m1/blackthorn-hollow`, run `git pull --ff-only` and continue at step 2. The maps share the same tab name. Check the Content Browser folder. Wilds includes the Living level’s shop doors, materials and clock. Opening the older saved level will show its original scenery. Earlier levels keep their original entrances. For fixed lighting comparisons, turn off **Living Village** on **Blackthorn Survey** and use **Dusk Lighting** before playing.
 
 ## Open the level
 
@@ -66,9 +66,9 @@ The launcher defaults to `Content/BlackthornHollow_Company`. If you have a previ
 
 ### Repeat or recover
 
-- The launcher reuses an existing level. The normal project startup map remains Third Person. Open the saved map again through the launcher or the Content Browser under `Content/BlackthornHollow_Company`. For an existing earlier version, append `-Folder BlackthornHollow_Motion`, `-Folder BlackthornHollow_Harness`, `-Folder BlackthornHollow_Wilds`, `-Folder BlackthornHollow_Living`, `-Folder BlackthornHollow_Patrol`, `-Folder BlackthornHollow_Trades`, `-Folder BlackthornHollow_Thatch`, `-Folder BlackthornHollow_Dusk` or `-Folder BlackthornHollow`. An unused folder always generates the latest version.
-- The generator leaves occupied folders untouched. To test a revised generator or recover from a partial run, append `-Folder BlackthornHollow_Company2` to the launcher command. Use an unused suffix. Keep existing work until the new version is reviewed.
-- If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow_Company.pending` means the first run did not confirm success. A partially written map may exist.
+- The launcher reuses an existing level. The normal project startup map remains Third Person. Open the saved map again through the launcher or the Content Browser under `Content/BlackthornHollow_Company2`. For an existing earlier version, append `-Folder BlackthornHollow_Motion`, `-Folder BlackthornHollow_Harness`, `-Folder BlackthornHollow_Wilds`, `-Folder BlackthornHollow_Living`, `-Folder BlackthornHollow_Patrol`, `-Folder BlackthornHollow_Trades`, `-Folder BlackthornHollow_Thatch`, `-Folder BlackthornHollow_Dusk` or `-Folder BlackthornHollow`. An unused folder always generates the latest version.
+- The generator leaves occupied folders untouched. To test a revised generator or recover from a partial run, append `-Folder BlackthornHollow_Company3` to the launcher command. Use an unused suffix. Keep existing work until the new version is reviewed.
+- If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow_Company2.pending` means the first run did not confirm success. A partially written map may exist.
 - The generated map and materials are local Unreal assets. Review them in the editor before adding them to Git. Keep the chosen map and its Materials folder together under Git LFS. Leave alternate drafts, logs and build output out of the commit.
 
 ## Start screen and HUD
@@ -171,7 +171,7 @@ The [articulated figures and poses](../Source/Bastionfall/Blackthorn/VillagePose
 
 ### Company level · friendly troops
 
-Run the launcher with Unreal closed. It generates a fresh Company level on first use. The [editor builder](../Source/Bastionfall/Blackthorn/CompanyEditor.cpp) makes a separate Animation Blueprint and one-dimensional blend space under `Company/Footman` and `Company/Archer`. The map stores both sets on Blackthorn Survey. The launcher stops if imported clips are missing or graph assembly fails.
+Run the launcher with Unreal closed. It generates a fresh Company2 level on first use. The previous Company folder may have missing animation packages. Keep it separate and decline any prompt to save broken references there. The generator now saves and checks every clip on disk before building the blend spaces. The [editor builder](../Source/Bastionfall/Blackthorn/CompanyEditor.cpp) makes a separate Animation Blueprint and one-dimensional blend space under `Company/Footman` and `Company/Archer`. The map stores both sets on Blackthorn Survey. The launcher stops if imported clips are missing or graph assembly fails.
 
 - Inspect `ABP_Footman` and `ABP_Archer`. Ground Pace drives the matching blend space at 0, 50 and 100 for idle, walk and run. The DefaultSlot node blends full-body actions over locomotion. The existing guard actor provides movement and the replicated action clock. Animation cannot award a hit.
 - Recruit one of each in Play. Look for `BHCompany` in the Output Log with the mesh and generated instance names. Check the red shield and the green hood at street level and in command view. Follow the salute into a walk and watch the sprint into formation. Check the transition back to idle, the coat hems and both feet on the slope.
