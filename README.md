@@ -95,4 +95,15 @@ The tool selects the latest batch with Sword and Shield clips. Override with `-B
 
 The editor bake transfers component rotations and checks ten limb directions against X Bot on every key. A mismatch of one degree or more fails verification. In the reported Clips folder select one FM_V2_FK_ animation in the Content Browser. The body alone is unarmed. To preview the equipment, face an open space in a realtime perspective viewport, then choose **File → Execute Python Script** and run `Tools/Preview-Footman.py`. Both separate meshes follow the body's pose. Delete the three selected transient actors before previewing another clip. Alternatively add BH_FootmanV2Sword and BH_FootmanV2Shield from Rig under **Preview Scene Settings → Additional Meshes** in the animation editor.
 
-Check idle, walk, block and slash for shoulder twist, foot sliding and weapon clearance. The active level retains its authored Footman until the new animations pass review.
+Check idle, walk, block and slash for shoulder twist, foot sliding and weapon clearance. The map retains its authored Footman by default.
+
+### Play with the modular Footman
+
+Close Unreal after checking the FK clips. Run these commands in Windows PowerShell from the project root.
+
+    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\Prepare-Animation.ps1 -ApplyFootman
+    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\Open-Blackthorn.ps1
+
+Wait for `Footman gameplay ready` before launching. The first command builds a local Animation Blueprint, Blend Space and gameplay copies from the newest numbered FK run. AI controls horizontal travel. The attack rotation skips 006_attack. Block variants cover guard and parry, impact variants cover rebounds, crouch idle covers kneeling and block idle stands in for the greeting. Unused pack actions such as spell casting have no gameplay trigger.
+
+Press Play, recruit a Footman and check marching, sprinting, blocking, attacks and equipment. Look for `BHCompany activated` and `BH_FootmanV2` in the Output Log. This override applies in editor builds only. To restore the map default, close Unreal and rename `Saved/FootmanLoadout.txt` to `FootmanLoadout.disabled`. Keep all Mixamo assets local.

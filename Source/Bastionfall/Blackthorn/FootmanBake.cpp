@@ -207,4 +207,35 @@ bool ABlackthornBatch::BakeFootmanMotion(UAnimSequence* InputClip, UAnimSequence
 {
     return FootmanBake::Bake(InputClip, OutputClip);
 }
+
+// Only applied to gameplay duplicates. AI owns horizontal travel.
+bool PrepareFootmanTravel(UAnimSequence* Clip)
+{
+	const int32 Count = Clip->GetDataModel()->GetNumberOfKeys();
+	FootmanBake::FPose Pose;
+	if (Count < 2 || !Pose.Read(Clip, Count)) return false;
+	auto& Writer = Clip->GetController();
+	for (FName Key : {FName(TEXT("base")), FName(TEXT("pelvis"))})
+	{
+		const int32 Id = Pose.Names.Find(Key);
+		if (Id == INDEX_NONE || !Clip->GetDataModel()->IsValidBoneTrackName(Key)) continue;
+		const auto& Keys = Pose.Tracks[Id];
+		const FVector Origin = Clip->GetSkeleton()->GetReferenceSkeleton().GetRawRefBonePose()[Id].GetTranslation();
+		const FVector Drift = Keys.Last().GetTranslation() - Keys[0].GetTranslation();
+		TArray<FVector3f> P, Scales;
+		TArray<FQuat4f> Q;
+		for (int32 I=0; I<Count; ++I)
+		{
+			FVector Offset = Keys[I].GetTranslation() - Keys[0].GetTranslation() - Drift * (double(I)/(Count-1));
+			Offset.Z = 0.;
+			FVector Position = Origin + Offset.GetClampedToMaxSize(14.);
+			Position.Z = Keys[I].GetTranslation().Z;
+			P.Add(FVector3f(Position));
+			Q.Add(FQuat4f(Keys[I].GetRotation()));
+			Scales.Add(FVector3f(Keys[I].GetScale3D()));
+		}
+		if (!Writer.SetBoneTrackKeys(Key,P,Q,Scales,false)) return false;
+	}
+	return true;
+}
 #endif

@@ -3,6 +3,7 @@ param(
     [string]$EngineRoot = "$env:USERPROFILE\Epic Games\UE_5.9",
     [switch]$Import,
     [switch]$Retarget,
+    [switch]$ApplyFootman,
     [ValidatePattern('^BlackthornHollow_[A-Za-z0-9]+$')]
     [string]$Level = 'BlackthornHollow_Duels',
     [ValidateRange(0, 99999)]
@@ -23,8 +24,9 @@ foreach ($Plugin in (Get-Content -LiteralPath $Project -Raw | ConvertFrom-Json).
 }
 $Inbox = Join-Path $Root 'Art\Mixamo'
 New-Item -ItemType Directory -Path $Inbox -Force | Out-Null
+if ($ApplyFootman -and ($Import -or $Retarget)) { throw 'Use -ApplyFootman alone.' }
 if ($Retarget -and $Import) { throw 'Use -Import and -Retarget separately.' }
-if (-not $Import -and -not $Retarget) {
+if (-not $Import -and -not $Retarget -and -not $ApplyFootman) {
     Start-Process -FilePath 'explorer.exe' -ArgumentList ('"{0}"' -f $Inbox)
     Start-Process 'https://www.mixamo.com/'
     Write-Host 'Save one character with skin as Base.fbx and clips without skin here:'
@@ -32,10 +34,10 @@ if (-not $Import -and -not $Retarget) {
     return
 }
 if (Get-Process UnrealEditor -ErrorAction SilentlyContinue) { throw 'Close Unreal Editor before importing.' }
-if (-not $Retarget -and -not (Test-Path -LiteralPath (Join-Path $Inbox 'Base.fbx') -PathType Leaf)) { throw 'Missing Art\Mixamo\Base.fbx' }
+if ($Import -and -not (Test-Path -LiteralPath (Join-Path $Inbox 'Base.fbx') -PathType Leaf)) { throw 'Missing Art\Mixamo\Base.fbx' }
 $Script = Join-Path $PSScriptRoot 'Import-Mixamo.py'
 $Marker = 'Mixamo import complete'
-if ($Retarget) {
+if ($Retarget -or $ApplyFootman) {
     $Build = Join-Path $EngineRoot "Engine\Build\BatchFiles\Build.bat"
     & $Build BastionfallEditor Win64 Development "-Project=$Project" -WaitMutex
     if ($LASTEXITCODE -ne 0) { throw "Footman editor build failed ($LASTEXITCODE)" }
@@ -43,6 +45,10 @@ if ($Retarget) {
     $Marker = 'Footman retarget complete'
     $env:BH_FOOTMAN_LEVEL = $Level
     $env:BH_MIXAMO_BATCH = if ($Batch) { "$Batch" } else { '' }
+}
+if ($ApplyFootman) {
+    $Script = Join-Path $PSScriptRoot 'Apply-Footman.py'
+    $Marker = 'Footman gameplay ready'
 }
 $Options = '"{0}" -EnablePlugins=PythonScriptPlugin,EditorScriptingUtilities -unattended -nosplash -nosound -ExecutePythonScript="{1}"' -f $Project, $Script
 $Process = Start-Process -FilePath $Editor -ArgumentList $Options -PassThru

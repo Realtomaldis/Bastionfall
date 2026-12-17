@@ -454,6 +454,21 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 		CompanyMesh->SetAnimInstanceClass(Kit->Graph.Get());
 		CompanyMesh->RegisterComponent();
 		CompanyMesh->AddTickPrerequisiteActor(this);
+		if (Kit->Sword && Kit->Shield && Cast<UCompanyAnimInstance>(CompanyMesh->GetAnimInstance()))
+		{
+			CompanyTip = Global(Wrist).InverseTransformVector(CompanyAlign.Inverse().RotateVector(FVector(83,6,0)));
+			for (USkeletalMesh* Equipment : {Kit->Sword.Get(), Kit->Shield.Get()})
+			{
+				auto* Part = NewObject<USkeletalMeshComponent>(this);
+				Part->SetupAttachment(CompanyMesh);
+				Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Part->SetCanEverAffectNavigation(false);
+				Part->SetSkinnedAssetAndUpdate(Equipment, true);
+				Part->SetMaterial(0, Survey->HarnessMaterial.Get());
+				Part->RegisterComponent();
+				Part->SetLeaderPoseComponent(CompanyMesh.Get());
+			}
+		}
 		UE_LOG(LogTemp, Display, TEXT("BHCompany %s %s %s"), *GetName(), *Kit->Model->GetName(),
 			*GetNameSafe(CompanyMesh->GetAnimInstance()));
 	}
@@ -488,9 +503,31 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 	const FName Slot(TEXT("DefaultSlot"));
 	auto Play = [&](FName Label, float Age, int32 Loops = 1, float BlendIn = .085f)
 	{
+		float Rate = 1.f;
+		if (Kit->Sword)
+		{
+			// Counters and rebounds start at contact on the original exchange clock.
+			const bool bReply = Label == TEXT("Counter");
+			const bool bBounce = Label == TEXT("Rebound") || Label == TEXT("ReboundBack");
+			if (bReply || bBounce) Age = FMath::Max(0.f, Age - float(Contact));
+			const bool bStrike = Label == TEXT("Cut") || Label == TEXT("Reverse") || bReply;
+			const bool bGuard = Label == TEXT("Guard") || Label == TEXT("Parry");
+			if (bStrike || bGuard || bBounce || Label == TEXT("Stagger"))
+			{
+				const float Window = bStrike ? .80f : bGuard ? .62f : .46f;
+				if (bStrike && !bReply && Kit->StrikeCount > 0)
+				{
+					const FName Variant(*FString::Printf(TEXT("Strike%d"), int32(Swing) % Kit->StrikeCount));
+					if (Kit->Actions.Contains(Variant)) Label = Variant;
+				}
+				const auto* Take = Kit->Actions.Find(Label);
+				if (Take && *Take) Rate = (*Take)->GetPlayLength() / Window;
+				Age *= Rate;
+			}
+		}
 		const auto* Found = Kit->Actions.Find(Label);
 		if (Found && *Found && Age < (*Found)->GetPlayLength())
-			Anim->PlaySlotAnimationAsDynamicMontage(Found->Get(), Slot, BlendIn, .14f, 1.f, Loops, -1.f, Age);
+			Anim->PlaySlotAnimationAsDynamicMontage(Found->Get(), Slot, BlendIn, .14f, Rate, Loops, -1.f, Age);
 	};
 	if (EnemyKind && Life <= 0)
 	{

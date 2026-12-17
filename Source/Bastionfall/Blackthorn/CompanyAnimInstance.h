@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
+#include "Engine/DataAsset.h"
 #include "CompanyAnimInstance.generated.h"
 
 class UAnimSequence;
@@ -25,9 +26,27 @@ struct FCompanyAppearance
 	UPROPERTY(VisibleAnywhere, Category="Company")
 	TObjectPtr<USkeletalMesh> Model;
 
+	UPROPERTY()
+	TObjectPtr<USkeletalMesh> Sword;
+
+	UPROPERTY()
+	TObjectPtr<USkeletalMesh> Shield;
+
+	UPROPERTY()
+	int32 StrikeCount = 0;
+
 	UPROPERTY(VisibleAnywhere, Category="Company")
 	TSubclassOf<UCompanyAnimInstance> Graph;
 
 	UPROPERTY(VisibleAnywhere, Category="Company")
 	TMap<FName, TObjectPtr<UAnimSequence>> Actions;
+};
+
+UCLASS()
+class BASTIONFALL_API UFootmanLoadout : public UDataAsset
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY()
+	FCompanyAppearance Appearance;
 };

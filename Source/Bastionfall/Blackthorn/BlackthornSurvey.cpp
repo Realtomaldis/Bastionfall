@@ -1,6 +1,8 @@
 #include "Blackthorn/BlackthornSurvey.h"
 
 #include "BastionfallCharacter.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Blackthorn/VillageCycle.h"
 #include "Blackthorn/VillageHUD.h"
 #include "Blackthorn/VillageLedger.h"
@@ -171,6 +173,21 @@ void ABlackthornSurvey::BlendWeather()
 void ABlackthornSurvey::BeginPlay()
 {
 	Super::BeginPlay();
+#if WITH_EDITOR
+	FString LocalKitPath;
+	if (FFileHelper::LoadFileToString(LocalKitPath, *(FPaths::ProjectSavedDir() / TEXT("FootmanLoadout.txt"))) &&
+		LocalKitPath.StartsWith(TEXT("/Game/MixamoLocal/")) && LocalKitPath.EndsWith(TEXT("/DA_Footman.DA_Footman")))
+	{
+		const auto* LocalKit = LoadObject<UFootmanLoadout>(nullptr, *LocalKitPath);
+		if (LocalKit && LocalKit->Appearance.Model && LocalKit->Appearance.Graph &&
+			LocalKit->Appearance.Sword && LocalKit->Appearance.Shield)
+		{
+			Company.Add(TEXT("Footman"), LocalKit->Appearance);
+			UE_LOG(LogTemp, Display, TEXT("BHCompany activated %s"), *LocalKitPath);
+		}
+		else UE_LOG(LogTemp, Warning, TEXT("BHCompany could not load local Footman, using map defaults"));
+	}
+#endif
 	UE_LOG(LogTemp, Display, TEXT("BHMotion map=%s leader=%s arms=%s troops=%s material=%s"),
 		*GetWorld()->GetMapName(), *GetNameSafe(LeaderSkin.Get()), *GetNameSafe(ArmSkin.Get()),
 		*GetNameSafe(TroopSkin.Get()), *GetNameSafe(HarnessMaterial.Get()));

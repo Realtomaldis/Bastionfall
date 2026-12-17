@@ -38,3 +38,17 @@ class FootmanMapping(TestCase):
             self.assertIn((side+'Shoulder', 'clavicle'+suffix, 'clavicle'+suffix), chains(False))
             self.assertIn((side+'Shoulder', side+'Shoulder', side+'Shoulder'), chains(True))
         self.assertIn(('Head', 'neck', 'head'), chains(False))
+
+    def test_gameplay_selection(self):
+        from footman_actions import actions
+        labels = ['idle', 'walk', 'run', 'impact', 'block', 'attack', 'attack__2_',
+                  'slash', 'crouch_idle', 'block_idle', 'slash__2_', 'impact__2_']
+        clips = [f'FM_V2_FK_{i:03}_{name}' for i, name in enumerate(labels, 1)]
+        selected = actions(reversed(clips + ['FM_Grip_001_idle']))
+        self.assertNotIn(clips[5], selected.values())
+        self.assertEqual(selected['Counter'], clips[6])
+        self.assertEqual(selected['Kneel'], clips[8])
+        self.assertEqual(selected['Rebound'], clips[11])
+        self.assertEqual(selected['Strike2'], clips[6])
+        with self.assertRaises(ValueError):
+            actions(clips[1:])

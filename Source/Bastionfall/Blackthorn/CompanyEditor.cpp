@@ -36,14 +36,13 @@ namespace CompanyEditor
 	}
 }
 
-bool ABlackthornBatch::BakeCompany(ABlackthornSurvey* MapActor, USkeletalMesh* Model,
+static bool BuildCompanyKit(FCompanyAppearance& Kit, USkeletalMesh* Model,
 	const TArray<UAnimSequence*>& Takes, const FString& Folder, const FString& CompanyRole)
 {
 	const bool bRaider = CompanyRole == TEXT("Waxbound") || CompanyRole == TEXT("Wisp") ||
 		CompanyRole == TEXT("Warden");
-	if (!MapActor || !Model || !Model->GetSkeleton() || !Folder.StartsWith(TEXT("/Game/")) ||
+	if (!Model || !Model->GetSkeleton() || !Folder.StartsWith(TEXT("/Game/")) ||
 		(!bRaider && CompanyRole != TEXT("Footman") && CompanyRole != TEXT("Archer"))) return false;
-	FCompanyAppearance Kit;
 	Kit.Model = Model;
 	for (UAnimSequence* Take : Takes)
 	{
@@ -66,7 +65,7 @@ bool ABlackthornBatch::BakeCompany(ABlackthornSurvey* MapActor, USkeletalMesh* M
 		Required.Add(TEXT("Salute"));
 		Required.Add(TEXT("Kneel"));
 	}
-	if (!bRaider || CompanyRole == TEXT("Wisp")) Required.Add(TEXT("Loose"));
+	if ((!bRaider && !Kit.Sword) || CompanyRole == TEXT("Wisp")) Required.Add(TEXT("Loose"));
 	for (FName Key : Required)
 		if (!Kit.Actions.Contains(Key))
 		{
@@ -132,7 +131,42 @@ bool ABlackthornBatch::BakeCompany(ABlackthornSurvey* MapActor, USkeletalMesh* M
 	if (BP->Status == BS_Error || !BP->GeneratedClass) return false;
 	BP->MarkPackageDirty();
 	Kit.Graph = BP->GeneratedClass.Get();
+	return true;
+}
+
+bool ABlackthornBatch::BakeCompany(ABlackthornSurvey* MapActor, USkeletalMesh* Model,
+	const TArray<UAnimSequence*>& Takes, const FString& Folder, const FString& CompanyRole)
+{
+	FCompanyAppearance Kit;
+	if (!MapActor || !BuildCompanyKit(Kit, Model, Takes, Folder, CompanyRole)) return false;
 	MapActor->Company.Add(FName(*CompanyRole), MoveTemp(Kit));
 	return true;
+}
+
+bool PrepareFootmanTravel(UAnimSequence* Clip);
+
+UFootmanLoadout* ABlackthornBatch::AssembleFootman(USkeletalMesh* BodyMesh, USkeletalMesh* SwordMesh,
+	USkeletalMesh* ShieldMesh, const TArray<UAnimSequence*>& Takes, const FString& Folder)
+{
+	if (!Folder.StartsWith(TEXT("/Game/MixamoLocal/")) || !BodyMesh || !SwordMesh || !ShieldMesh ||
+		BodyMesh->GetSkeleton() != SwordMesh->GetSkeleton() || BodyMesh->GetSkeleton() != ShieldMesh->GetSkeleton())
+		return nullptr;
+	FCompanyAppearance Kit;
+	for (UAnimSequence* Clip : Takes)
+	{
+		if (!Clip || Clip->GetSkeleton() != BodyMesh->GetSkeleton() ||
+			!Clip->GetPathName().StartsWith(Folder + TEXT("/")) || !PrepareFootmanTravel(Clip)) return nullptr;
+	}
+	Kit.Sword = SwordMesh;
+	Kit.Shield = ShieldMesh;
+	if (!BuildCompanyKit(Kit, BodyMesh, Takes, Folder, TEXT("Footman"))) return nullptr;
+	while (Kit.Actions.Contains(FName(*FString::Printf(TEXT("Strike%d"), Kit.StrikeCount))))
+		++Kit.StrikeCount;
+	auto* Asset = NewObject<UFootmanLoadout>(CreatePackage(*(Folder / TEXT("DA_Footman"))),
+		TEXT("DA_Footman"), RF_Public | RF_Standalone | RF_Transactional);
+	Asset->Appearance = MoveTemp(Kit);
+	FAssetRegistryModule::AssetCreated(Asset);
+	Asset->MarkPackageDirty();
+	return Asset;
 }
 #endif
