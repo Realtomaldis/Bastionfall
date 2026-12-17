@@ -33,7 +33,7 @@ for side, s in [('l',-1),('r',1)]:
     })
 
 
-def build(name, design=None, animate=None):
+def build(name, design=None, animate=None, module=None):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     ctx = bpy.context
     ctx.scene.unit_settings.system = 'METRIC'
@@ -49,6 +49,8 @@ def build(name, design=None, animate=None):
         b.head, b.tail = (x,-y,z),(x,-y,z+5)
         if parent:
             b.parent = bones[parent]
+    if module:
+        module.orient(bones)
     bpy.ops.object.mode_set(mode='OBJECT')
     points, faces, colours, weights = [],[],[],[]
 
@@ -134,6 +136,8 @@ def build(name, design=None, animate=None):
                 weave('342421',[(z,8.5,8.5,0),(z+3,8.5,8.5,0)],calf,y,0)
             weave('302320',[(1,14,7,6),(4,14,7.6,6),(8,13,7,6),(11,9,7,2),(16,7,6,0)],foot,y)
             weave('1f1920',[(0,13,7,6),(1,14,8,6),(3,14,8,6)],foot,y,0)
+    if module:
+        points, faces, colours, weights = module.select(points, faces, colours, weights)
     data = bpy.data.meshes.new(name)
     data.from_pydata(points,[],faces)
     data.update()
@@ -173,6 +177,11 @@ def build(name, design=None, animate=None):
     obj, = [o for o in bpy.context.scene.objects if o.type=='MESH']
     assert set(BONES)==set(rig.pose.bones.keys())
     assert all(v.groups for v in obj.data.vertices)
+    if module:
+        module.check_bind(rig)
+    if module and module.prop:
+        module.verify(rig, obj)
+        return
     assert sum(len(v.groups)>1 for v in obj.data.vertices)>60
     assert len(obj.data.color_attributes)>0
     assert abs((rig.data.bones['upper_r'].head_local-rig.data.bones['upper_l'].head_local).length-46)<.01

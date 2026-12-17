@@ -91,6 +91,8 @@ Close Unreal after generating the Duels level and importing the Mixamo pack. Run
 
     powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\Prepare-Animation.ps1 -Retarget
 
-The tool selects the latest batch containing Sword and Shield clip folders. Override with `-Batch 2` or specify a different existing level with `-Level BlackthornHollow_Raiders`. Each attempt creates a separate local Footman folder. It maps the spine, head, arms and legs, aligns the target pose and exports animations. The staging copies and generated clips stay inside the ignored MixamoLocal tree. Keep them local.
+The tool selects the latest batch with Sword and Shield clips. Override with `-Batch 2`. Each attempt creates a fresh local Footman folder. The original Blackthorn body, sword and shield come from `Tools/Blackthorn/footman_v2.py` and share a 20-bone T-pose skeleton. Regenerate the three project-owned FBXs with `blender -b --python-exit-code 1 -P Tools/Blackthorn/footman_v2.py`. Mixamo source copies and generated animations stay local under MixamoLocal.
 
-Open the reported folder under Content/MixamoLocal and inspect RTG_XBot_Footman. In Clips preview FM_ sequences on the Footman. Src_ sequences are X Bot copies. Compare idle, walk, block and slash. Watch for shoulder twist, foot sliding, sword direction and shield clipping. The active level still uses its authored animations pending review.
+In the reported Clips folder select one FM_V2_ animation in the Content Browser. The body alone is unarmed. To preview the equipment, face an open space in a realtime perspective viewport, then choose **File → Execute Python Script** and run `Tools/Preview-Footman.py`. Both separate meshes follow the body's pose. Delete the three selected transient actors before previewing another clip. Alternatively add BH_FootmanV2Sword and BH_FootmanV2Shield from Rig under **Preview Scene Settings → Additional Meshes** in the animation editor.
+
+Check idle, walk, block and slash for shoulder twist, foot sliding and weapon clearance. The active level retains its authored Footman until the new animations pass review.

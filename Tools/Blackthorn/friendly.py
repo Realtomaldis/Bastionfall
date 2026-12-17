@@ -12,7 +12,7 @@ from harness import Kit, STEEL, RIM, BRASS, EDGE, SOOT
 hide, walnut, bone = '703f29','382424','efd5a3'
 
 
-def tailor(append, weave, gradient):
+def tailor(append, weave, gradient, modular=False):
     cloth, dark = ('336458','153632') if archer else ('ae3033','571d2d')
     def tube(bind,c,a,b,r,q=None):
         k=Kit()
@@ -112,6 +112,8 @@ def tailor(append, weave, gradient):
         for j in range(4):
             layer(h,hide,70+2.9*j,3,5,2.6,4,y)
         if s<0 and not archer:
+            if modular:
+                h = "shield"
             # Heater shield with raised brass chevron.
             for x,c,r in [(6,BRASS,23),(7.5,dark,21),(9,cloth,19)]:
                 weave(c,[(43,1,1,x),(57,2,r*.7,x),(73,2,r,x),(98,2,r,x),(102,1,r*.85,x)],h,y)
@@ -120,6 +122,8 @@ def tailor(append, weave, gradient):
             tube(h,bone,(12,y,89),(12,y,55),2.6,.5)
             pin(h,BRASS,(13,y,84),4)
         if s>0 and not archer:
+            if modular:
+                h = "sword"
             tube(h,walnut,(0,y,62),(0,y,86),2)
             tube(h,BRASS,(0,y-12,85),(0,y+12,85),2)
             pin(h,BRASS,(0,y,62),3)
