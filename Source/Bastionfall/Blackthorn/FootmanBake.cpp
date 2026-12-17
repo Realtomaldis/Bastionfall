@@ -1,0 +1,210 @@
+#include "Blackthorn/BlackthornSurvey.h"
+
+#if WITH_EDITOR
+#include "Animation/AnimSequence.h"
+#include "Animation/Skeleton.h"
+#include "Animation/AnimData/IAnimationDataModel.h"
+#include "Animation/AnimData/IAnimationDataController.h"
+
+namespace FootmanBake
+{
+struct FJoint
+{
+    const TCHAR* Target;
+    const TCHAR* Source;
+    const TCHAR* End;
+};
+
+static const FJoint Joints[] = {
+    {TEXT("pelvis"), TEXT("Hips"), nullptr},
+    {TEXT("spine"), TEXT("Spine"), nullptr},
+    {TEXT("chest"), TEXT("Spine2"), nullptr},
+    {TEXT("neck"), TEXT("Neck"), nullptr},
+    {TEXT("head"), TEXT("Head"), nullptr},
+    {TEXT("clavicle_l"), TEXT("LeftShoulder"), TEXT("upper_l")},
+    {TEXT("upper_l"), TEXT("LeftArm"), TEXT("lower_l")},
+    {TEXT("lower_l"), TEXT("LeftForeArm"), TEXT("hand_l")},
+    {TEXT("hand_l"), TEXT("LeftHand"), nullptr},
+    {TEXT("clavicle_r"), TEXT("RightShoulder"), TEXT("upper_r")},
+    {TEXT("upper_r"), TEXT("RightArm"), TEXT("lower_r")},
+    {TEXT("lower_r"), TEXT("RightForeArm"), TEXT("hand_r")},
+    {TEXT("hand_r"), TEXT("RightHand"), nullptr},
+    {TEXT("thigh_l"), TEXT("LeftUpLeg"), TEXT("calf_l")},
+    {TEXT("calf_l"), TEXT("LeftLeg"), TEXT("foot_l")},
+    {TEXT("foot_l"), TEXT("LeftFoot"), nullptr},
+    {TEXT("thigh_r"), TEXT("RightUpLeg"), TEXT("calf_r")},
+    {TEXT("calf_r"), TEXT("RightLeg"), TEXT("foot_r")},
+    {TEXT("foot_r"), TEXT("RightFoot"), nullptr}
+};
+
+struct FPose
+{
+    TArray<FTransform> Bind;
+    TArray<TArray<FTransform>> Tracks;
+    TArray<FTransform> World;
+    TArray<int32> Parents;
+    TArray<FName> Names;
+
+    bool Read(UAnimSequence* Clip, int32 Count)
+    {
+        const auto& Ref = Clip->GetSkeleton()->GetReferenceSkeleton();
+        const auto* Data = Clip->GetDataModel();
+        for (int32 I=0; I<Ref.GetRawBoneNum(); ++I)
+        {
+            const int32 Parent = Ref.GetParentIndex(I);
+            Parents.Add(Parent);
+            const FName Key = Ref.GetBoneName(I);
+            Names.Add(Key);
+            FTransform Rest = Ref.GetRawRefBonePose()[I];
+            auto& Keys = Tracks.AddDefaulted_GetRef();
+            if (Data->IsValidBoneTrackName(Key))
+                Data->GetBoneTrackTransforms(Key, Keys);
+            if (Keys.IsEmpty()) Keys.Init(Rest, Count);
+            if (Keys.Num() == 1) { const FTransform Single = Keys[0]; Keys.Init(Single, Count); }
+            if (Keys.Num() != Count) return false;
+            if (Parent != INDEX_NONE) Rest = Rest * Bind[Parent];
+            Bind.Add(Rest);
+        }
+        World = Bind;
+        return true;
+    }
+
+    void Sample(int32 Frame)
+    {
+        for (int32 I=0; I<World.Num(); ++I)
+        {
+            World[I] = Tracks[I][Frame];
+            if (Parents[I] != INDEX_NONE) World[I] = World[I] * World[Parents[I]];
+        }
+    }
+
+    FVector Axis(int32 A, int32 B) const
+    {
+        return (World[B].GetTranslation()-World[A].GetTranslation()).GetSafeNormal();
+    }
+};
+
+template<class T>
+static void EnsureTrack(T& Writer, FName Key)
+{
+    if constexpr (requires { Writer.AddBoneCurve(Key, false); })
+        Writer.AddBoneCurve(Key, false);
+    else if constexpr (requires { Writer.AddBoneTrack(Key, false); })
+        Writer.AddBoneTrack(Key, false);
+}
+
+static bool Bake(UAnimSequence* Input, UAnimSequence* Output)
+{
+    if (!Input || !Output || Input == Output || !Input->GetSkeleton() || !Output->GetSkeleton()) return false;
+    const int32 Count = Input->GetDataModel()->GetNumberOfKeys();
+    FPose Src, Dst;
+    if (Count < 1 || Output->GetDataModel()->GetNumberOfKeys()!=Count ||
+        !Src.Read(Input, Count) || !Dst.Read(Output, Count)) return false;
+
+    TMap<int32,int32> Map, Ends;
+    for (const auto& Joint : Joints)
+    {
+        const int32 T = Dst.Names.Find(FName(Joint.Target));
+        int32 S = INDEX_NONE;
+        for (const TCHAR* Prefix : {TEXT("mixamorig:"), TEXT("mixamorig_"), TEXT("mixamorig"), TEXT("")})
+        {
+            S = Src.Names.Find(FName(*(FString(Prefix)+Joint.Source)));
+            if (S != INDEX_NONE) break;
+        }
+        if (S == INDEX_NONE || T == INDEX_NONE) return false;
+        Map.Add(T,S);
+        if (Joint.End)
+        {
+            const int32 EndIndex = Dst.Names.Find(FName(Joint.End));
+            if (EndIndex == INDEX_NONE || Dst.Parents[EndIndex] != T) return false;
+            Ends.Add(T,EndIndex);
+        }
+    }
+    const int32 L = Dst.Names.Find(TEXT("upper_l")), R = Dst.Names.Find(TEXT("upper_r"));
+    const FVector A = Src.Axis(Map[L],Map[R]), B = Dst.Axis(L,R);
+    const FQuat Facing(FVector::UpVector, FMath::Atan2(B.Y,B.X)-FMath::Atan2(A.Y,A.X));
+
+    // Build component rotations independently. A local rotation on a Mixamo
+    // joint cannot be copied to a differently rolled Blender bone.
+    for (int32 K=0; K<Count; ++K)
+    {
+        Src.Sample(K);
+        for (int32 T=0; T<Dst.World.Num(); ++T)
+        {
+            const int32 Parent = Dst.Parents[T];
+            FTransform& Local = Dst.Tracks[T][K];
+            if (Map.Contains(T))
+            {
+                const int32 S = Map[T];
+                const FQuat Delta = Src.World[S].GetRotation()*Src.Bind[S].GetRotation().Inverse();
+                FQuat Goal = Facing*Delta*Facing.Inverse()*Dst.Bind[T].GetRotation();
+                if (Ends.Contains(T))
+                {
+                    const int32 E = Ends[T];
+                    const FVector Link = Dst.Bind[E].GetTranslation()-Dst.Bind[T].GetTranslation();
+                    const FVector Aim = Goal.RotateVector(Dst.Bind[T].GetRotation().UnrotateVector(Link)).GetSafeNormal();
+                    const FVector Wanted = Facing.RotateVector(Src.Axis(S,Map[E]));
+                    Goal = FQuat::FindBetweenNormals(Aim,Wanted)*Goal;
+                }
+                FQuat Q = Parent == INDEX_NONE ? Goal : Dst.World[Parent].GetRotation().Inverse()*Goal;
+                Q.Normalize();
+                if (K) Q.EnforceShortestArcWith(Dst.Tracks[T][K-1].GetRotation());
+                if (Dst.Names[T] != FName(TEXT("pelvis")))
+                    Local.SetTranslation(Output->GetSkeleton()->GetReferenceSkeleton().GetRawRefBonePose()[T].GetTranslation());
+                Local.SetRotation(Q);
+                if (Local.ContainsNaN()) return false;
+            }
+            Dst.World[T] = Parent == INDEX_NONE ? Local : Local*Dst.World[Parent];
+        }
+    }
+
+    auto& Controller = Output->GetController();
+    Controller.OpenBracket(FText::FromString(TEXT("Bake Footman joint directions")), false);
+    bool bOk = true;
+    for (const auto& Pair : Map)
+    {
+        const int32 T = Pair.Key;
+        TArray<FVector3f> P, Scale;
+        TArray<FQuat4f> Rot;
+        for (const FTransform& Key : Dst.Tracks[T])
+        {
+            P.Add(FVector3f(Key.GetTranslation()));
+            Scale.Add(FVector3f(Key.GetScale3D()));
+            Rot.Add(FQuat4f(Key.GetRotation()));
+        }
+        if (!Output->GetDataModel()->IsValidBoneTrackName(Dst.Names[T]))
+            EnsureTrack(Controller, Dst.Names[T]);
+        if (!Controller.SetBoneTrackKeys(Dst.Names[T],P,Rot,Scale,false))
+        {
+            UE_LOG(LogTemp, Error, TEXT("Footman bake cannot write %s"), *Dst.Names[T].ToString());
+            bOk = false;
+            break;
+        }
+    }
+    Controller.CloseBracket(false);
+    FPose Check;
+    if (!bOk || !Check.Read(Output, Count)) return false;
+    double Worst = 0;
+    for (int32 K=0; K<Count; ++K)
+    {
+        Src.Sample(K);
+        Check.Sample(K);
+        for (const auto& Pair : Ends)
+        {
+            const FVector Want = Facing.RotateVector(Src.Axis(Map[Pair.Key], Map[Pair.Value]));
+            const double Dot = FVector::DotProduct(Want,Check.Axis(Pair.Key,Pair.Value));
+            if (!FMath::IsFinite(Dot)) return false;
+            Worst = FMath::Max(Worst,FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Dot,-1.,1.))));
+        }
+    }
+    UE_LOG(LogTemp, Display, TEXT("Footman bake %s checked %d keys, max limb error %.3f degrees"),
+        *Output->GetName(), Count, Worst);
+    return Worst < 1.;
+}
+}
+
+bool ABlackthornBatch::BakeFootmanMotion(UAnimSequence* InputClip, UAnimSequence* OutputClip)
+{
+    return FootmanBake::Bake(InputClip, OutputClip);
+}
+#endif

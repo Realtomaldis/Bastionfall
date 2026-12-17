@@ -37,6 +37,9 @@ public:
 
 #if WITH_EDITOR
 	UFUNCTION(BlueprintCallable, Category="Hollow")
+	static bool BakeFootmanMotion(UAnimSequence* InputClip, UAnimSequence* OutputClip);
+
+	UFUNCTION(BlueprintCallable, Category="Hollow")
 	static bool BakeCompany(ABlackthornSurvey* MapActor, USkeletalMesh* Model, const TArray<UAnimSequence*>& Takes,
 		const FString& Folder, const FString& CompanyRole);
 

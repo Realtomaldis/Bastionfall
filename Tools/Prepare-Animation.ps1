@@ -36,6 +36,9 @@ if (-not $Retarget -and -not (Test-Path -LiteralPath (Join-Path $Inbox 'Base.fbx
 $Script = Join-Path $PSScriptRoot 'Import-Mixamo.py'
 $Marker = 'Mixamo import complete'
 if ($Retarget) {
+    $Build = Join-Path $EngineRoot "Engine\Build\BatchFiles\Build.bat"
+    & $Build BastionfallEditor Win64 Development "-Project=$Project" -WaitMutex
+    if ($LASTEXITCODE -ne 0) { throw "Footman editor build failed ($LASTEXITCODE)" }
     $Script = Join-Path $PSScriptRoot 'Retarget-Footman.py'
     $Marker = 'Footman retarget complete'
     $env:BH_FOOTMAN_LEVEL = $Level
@@ -50,7 +53,8 @@ if ($Retarget -and (Test-Path -LiteralPath $Log)) {
     Select-String -LiteralPath $Log -Pattern "Footman input|Footman modular rig" | ForEach-Object { Write-Host $_.Line }
 }
 if ($Process.ExitCode -ne 0 -or -not (Select-String -LiteralPath $Log -SimpleMatch $Marker)) {
-    Select-String -LiteralPath $Log -Pattern "LogPython: Error|Footman API" | Select-Object -Last 15 | ForEach-Object { Write-Host $_.Line }
+    Select-String -LiteralPath $Log -Pattern "LogPython: Error|Footman bake" | Select-Object -Last 15 | ForEach-Object { Write-Host $_.Line }
     throw "Check LogPython errors in $Log"
 }
+if ($Retarget) { Select-String -LiteralPath $Log -SimpleMatch "max limb error" | Select-Object -Last 3 }
 Select-String -LiteralPath $Log -SimpleMatch $Marker

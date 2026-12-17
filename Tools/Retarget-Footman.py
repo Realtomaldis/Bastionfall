@@ -132,12 +132,14 @@ save(rt)
 for index, clip in enumerate(clips, 1):
     title = clip.get_path_name().split('/')[-2]
     label = re.sub(r'^Clip\d+_sword_and_shield_?', '', title, flags=re.I)
-    copy = tools.duplicate_asset(f'Src_V2_{index:03}_{label}', dest+'/Sources', clip)
+    copy = tools.duplicate_asset(f'Src_V2_FK_{index:03}_{label}', dest+'/Sources', clip)
     save(copy)
     result = export_clip(ue.IKRetargetBatchOperation, assets.find_asset_data(copy.get_path_name()),
                          source_mesh, target_mesh, rt, dest)
     sequences = [item.get_asset() for item in result if isinstance(item.get_asset(), ue.AnimSequence)]
     if len(sequences) != 1 or sequences[0].get_editor_property('skeleton') != target_mesh.get_editor_property('skeleton'):
         raise RuntimeError(f'Footman export failed for {title}')
+    if not ue.BlackthornBatch.bake_footman_motion(clip, sequences[0]):
+        raise RuntimeError(f'Footman bake failed verification for {title}. Check frame counts and bone tracks.')
     save(sequences[0])
 ue.log(f'Footman retarget complete. {len(clips)} sequences from Batch{batch} in {dest}/Clips')
