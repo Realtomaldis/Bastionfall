@@ -211,7 +211,7 @@ void AVillageHUD::DrawForecast(const ABlackthornSurvey& Map, float Y)
 	if (!Map.Countdown || !Map.BastionHP || Map.IncomingRoads.IsEmpty()) return;
 	const TCHAR* Names[] = {TEXT("North"),TEXT("East"),TEXT("South"),TEXT("West")};
 	const float Width = 480.f / Map.IncomingRoads.Num();
-	const double Heading = PlayerOwner->PlayerCameraManager ?
+	const double ForecastYaw = PlayerOwner->PlayerCameraManager ?
 		PlayerOwner->PlayerCameraManager->GetCameraRotation().Yaw : PlayerOwner->GetControlRotation().Yaw;
 	Frame(299,Y-23,842,46,Night,Brass);
 	Label(TEXT("Incoming"),320,Y,23,Saffron,112,false,true);
@@ -220,7 +220,7 @@ void AVillageHUD::DrawForecast(const ABlackthornSurvey& Map, float Y)
 		const int32 Road = Map.IncomingRoads[I];
 		if (Road < 0 || Road >= 4) continue;
 		const float X = 449.f + Width*I;
-		const double Angle = FMath::DegreesToRadians(90.*Road-Heading);
+		const double Angle = FMath::DegreesToRadians(90.*Road-ForecastYaw);
 		const float DX = float(FMath::Sin(Angle)), DY = -float(FMath::Cos(Angle));
 		for (float Side : {-1.f,1.f})
 			DrawLine(Left+(X+9*DX)*Unit,Top+(Y+9*DY)*Unit,
