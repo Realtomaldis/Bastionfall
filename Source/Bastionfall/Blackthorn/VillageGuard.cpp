@@ -454,7 +454,7 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 		CompanyMesh->SetAnimInstanceClass(Kit->Graph.Get());
 		CompanyMesh->RegisterComponent();
 		CompanyMesh->AddTickPrerequisiteActor(this);
-		if ((Kit->Bow || (Kit->Sword && Kit->Shield)) && Cast<UCompanyAnimInstance>(CompanyMesh->GetAnimInstance()))
+		if ((Kit->Bow || Kit->Sword) && Cast<UCompanyAnimInstance>(CompanyMesh->GetAnimInstance()))
 		{
 			if (Kit->Bow)
 			{
@@ -469,7 +469,7 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 					bModularBow = true;
 				}
 			}
-			CompanyTip = Global(Wrist).InverseTransformVector(CompanyAlign.Inverse().RotateVector(FVector(83,6,0)));
+			CompanyTip = Global(Wrist).InverseTransformVector(CompanyAlign.Inverse().RotateVector(FVector(EnemyKind == Endless::Warden ? 77 : 83,6,0)));
 			for (USkeletalMesh* Equipment : {Kit->Sword.Get(), Kit->Shield.Get(), Kit->Bow.Get()})
 			{
 				if (!Equipment) continue;
@@ -478,7 +478,8 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 				Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 				Part->SetCanEverAffectNavigation(false);
 				Part->SetSkinnedAssetAndUpdate(Equipment, true);
-				Part->SetMaterial(0, Survey->HarnessMaterial.Get());
+				if (EnemyKind) Part->SetMaterial(0, RaiderFinish.Get());
+				else Part->SetMaterial(0, Survey->HarnessMaterial.Get());
 				Part->RegisterComponent();
 				Part->SetLeaderPoseComponent(CompanyMesh.Get());
 			}
@@ -518,6 +519,12 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 	auto Play = [&](FName Label, float Age, int32 Loops = 1, float BlendIn = .085f)
 	{
 		float Rate = 1.f;
+		if (EnemyKind && (Kit->Sword || Kit->Bow) && Label == TEXT("Fall"))
+		{
+			const auto* Take = Kit->Actions.Find(Label);
+			if (Take && *Take) Rate = (*Take)->GetPlayLength() / 1.55f;
+			Age *= Rate;
+		}
 		if (Kit->Bow && (Label == TEXT("Loose") || Label == TEXT("Stagger")))
 		{
 			const auto* Take = Kit->Actions.Find(Label);
@@ -814,10 +821,10 @@ void AVillageGuard::Animate(float DeltaSeconds)
 	if (bCompany && bModularBow)
 	{
 		const FTransform Hand = CompanyMesh->GetSocketTransform(TEXT("hand_l"));
-		auto AtHand = [&](FVector Point) { return Display.UnrotateVector(Hand.TransformPosition(Point)-Base); };
+		auto AtHand = [&](FVector Point) { return Display.UnrotateVector(Hand.TransformPosition(Point)-Base)/HeightScale; };
 		const FVector Grip = AtHand(BowGrip);
 		const FVector RestString = AtHand(BowCentre);
-		const FVector DrawHand = Display.UnrotateVector(CompanyMesh->GetSocketLocation(TEXT("hand_r"))-Base);
+		const FVector DrawHand = Display.UnrotateVector(CompanyMesh->GetSocketLocation(TEXT("hand_r"))-Base)/HeightScale;
 		const double Draw = bShot ? FMath::SmoothStep(0.,.12,double(AttackAge)) *
 			(1.-FMath::SmoothStep(HollowCombat::Release,HollowCombat::Release+.045,double(AttackAge))) : 0.;
 		const FVector Nock = FMath::Lerp(RestString,DrawHand,Draw);
@@ -831,7 +838,7 @@ void AVillageGuard::Animate(float DeltaSeconds)
 		Segment(AtHand(BowCentre-BowLimb),Nock,.55,HollowPose::Linen);
 		if (bShot && AttackAge < HollowCombat::Release)
 			Segment(Nock,Grip,1.8,HollowPose::Leather);
-		if (bShot && ArrowOrigin.IsZero() && AttackAge >= HollowCombat::Release) ArrowOrigin = Base+Display.RotateVector(Grip);
+		if (bShot && ArrowOrigin.IsZero() && AttackAge >= HollowCombat::Release) ArrowOrigin = Base+Display.RotateVector(Grip*HeightScale);
 	}
 	if (bShot && AttackAge >= HollowCombat::Release && AttackAge < HollowCombat::Arrival)
 	{
@@ -842,7 +849,7 @@ void AVillageGuard::Animate(float DeltaSeconds)
 		const FVector End = Display.UnrotateVector(Target-Base)/HeightScale;
 		// Keep the origin at the authored bow hand at release. Following
 		// the recovering wrist would pull the projectile back mid-flight.
-		const FVector Start = bModularBow && !ArrowOrigin.IsZero() ? Display.UnrotateVector(ArrowOrigin-Base) :
+		const FVector Start = bModularBow && !ArrowOrigin.IsZero() ? Display.UnrotateVector(ArrowOrigin-Base)/HeightScale :
 			bCompany ? FVector(57,-10,127) :
 			EnemyKind ? FVector(48,16,177) : FVector(53,-12,140);
 		const FVector P = FMath::Lerp(Start,End,T)+FVector(0,0,HollowCombat::Arc(T,EnemyKind != 0));

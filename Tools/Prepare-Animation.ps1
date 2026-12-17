@@ -5,6 +5,7 @@ param(
     [switch]$Retarget,
     [switch]$ApplyFootman,
     [switch]$Archers,
+    [switch]$Enemies,
     [ValidatePattern('^BlackthornHollow_[A-Za-z0-9]+$')]
     [string]$Level = 'BlackthornHollow_Duels',
     [ValidateRange(0, 99999)]
@@ -25,11 +26,13 @@ foreach ($Plugin in (Get-Content -LiteralPath $Project -Raw | ConvertFrom-Json).
 }
 $env:BH_ARCHERS = if ($Archers) { '1' } else { '0' }
 if ($Archers) { $Retarget = $true }
+if ($Enemies -and ($ApplyFootman -or $Retarget -or $Import)) { throw 'Use -Enemies alone.' }
+$env:BH_ENEMIES = if ($Enemies) { '1' } else { '0' }
 $Inbox = Join-Path $Root 'Art\Mixamo'
 New-Item -ItemType Directory -Path $Inbox -Force | Out-Null
 if ($ApplyFootman -and ($Import -or $Retarget)) { throw 'Use -ApplyFootman alone.' }
 if ($Retarget -and $Import) { throw 'Use -Import and -Retarget separately.' }
-if (-not $Import -and -not $Retarget -and -not $ApplyFootman) {
+if (-not $Import -and -not $Retarget -and -not $ApplyFootman -and -not $Enemies) {
     Start-Process -FilePath 'explorer.exe' -ArgumentList ('"{0}"' -f $Inbox)
     Start-Process 'https://www.mixamo.com/'
     Write-Host 'Save one character with skin as Base.fbx and clips without skin here:'
@@ -40,7 +43,7 @@ if (Get-Process UnrealEditor -ErrorAction SilentlyContinue) { throw 'Close Unrea
 if ($Import -and -not (Test-Path -LiteralPath (Join-Path $Inbox 'Base.fbx') -PathType Leaf)) { throw 'Missing Art\Mixamo\Base.fbx' }
 $Script = Join-Path $PSScriptRoot 'Import-Mixamo.py'
 $Marker = 'Mixamo import complete'
-if ($Retarget -or $ApplyFootman) {
+if ($Retarget -or $ApplyFootman -or $Enemies) {
     $Build = Join-Path $EngineRoot "Engine\Build\BatchFiles\Build.bat"
     & $Build BastionfallEditor Win64 Development "-Project=$Project" -WaitMutex
     if ($LASTEXITCODE -ne 0) { throw "Company editor build failed ($LASTEXITCODE)" }
@@ -49,9 +52,9 @@ if ($Retarget -or $ApplyFootman) {
     $env:BH_FOOTMAN_LEVEL = $Level
     $env:BH_MIXAMO_BATCH = if ($Batch) { "$Batch" } else { '' }
 }
-if ($ApplyFootman) {
+if ($ApplyFootman -or $Enemies) {
     $Script = Join-Path $PSScriptRoot 'Apply-Footman.py'
-    $Marker = 'Footman gameplay ready'
+    $Marker = if ($Enemies) { 'Enemy gameplay ready' } else { 'Footman gameplay ready' }
 }
 $Options = '"{0}" -EnablePlugins=PythonScriptPlugin,EditorScriptingUtilities -unattended -nosplash -nosound -ExecutePythonScript="{1}"' -f $Project, $Script
 $Process = Start-Process -FilePath $Editor -ArgumentList $Options -PassThru
@@ -67,4 +70,4 @@ if ($Process.ExitCode -ne 0 -or -not (Select-String -LiteralPath $Log -SimpleMat
 }
 if ($Retarget) { Select-String -LiteralPath $Log -SimpleMatch "max limb error" | Select-Object -Last 3 }
 Select-String -LiteralPath $Log -SimpleMatch $Marker
-if ($Archers -or $ApplyFootman) { Select-String -LiteralPath $Log -SimpleMatch "Company soles" | Select-Object -Last 3 }
+if ($Archers -or $ApplyFootman -or $Enemies) { Select-String -LiteralPath $Log -SimpleMatch "Company soles" | Select-Object -Last 3 }

@@ -117,3 +117,15 @@ Close Unreal, run `-ApplyFootman` again to refresh existing gameplay copies, the
 This selects the highest numbered import batch containing standing animations. Use `-Batch 2` to select a specific batch. The command retargets into a fresh Archer folder, creates an Animation Blueprint and Blend Space and activates the local Archer loadout. The original hooded Archer and separate bow are generated from the project's road company art with `blender -b -P Tools/Blackthorn/footman_v2.py -- --archer`. The bowstring follows the hands at runtime. The standing block and looking idle substitute for the Archer's kneel and greeting.
 
 Each gameplay bake checks the lower boot sole against the animation origin at every key. Check terrain transitions and blends separately in Play. Recruit both roles, watch them form up on the hill and follow the Archer's release during a wave. To disable the Archer override, rename `Saved/ArcherLoadout.txt` while the editor is closed. Each role can be enabled independently.
+
+### Enemy animation sets
+
+With the local Footman and Archer loadouts active, close Unreal and run the following in Windows PowerShell.
+
+    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\Prepare-Animation.ps1 -Enemies
+
+Wait for `Enemy gameplay ready`, then launch Blackthorn Hollow as usual. The installer reads the FK runs selected by the two friendly loadouts. It builds new local Animation Blueprints, Blend Spaces and action copies for all three enemy types. It selects slash variants for the Waxbound, committed attacks for the Warden and an aiming walk for the Wisp. The editor bakes posture and movement changes into the local copies before correcting foot height. The original Mixamo assets remain local. No shared map resave is needed.
+
+In Endless, check the Waxbound's low lunge, the Warden's wide maul swing and the Wisp's draw and recoil. Watch weapon visibility during spawn and death. Check each enemy on the hill and look for the three `BHCompany activated` paths in the Output Log. To revert one role, close Unreal and rename its file in Saved (`WaxboundLoadout.txt`, `WardenLoadout.txt` or `WispLoadout.txt`) to end in .disabled.
+
+The original project models and weapons come from `Tools/Blackthorn/raiders.py`. Generate their modular versions using `blender -b --python-exit-code 1 -P Tools/Blackthorn/raiders_v2.py`.

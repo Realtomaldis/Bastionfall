@@ -40,8 +40,8 @@ public:
 	static bool BakeFootmanMotion(UAnimSequence* InputClip, UAnimSequence* OutputClip);
 
 	UFUNCTION(BlueprintCallable, Category="Hollow")
-	static UFootmanLoadout* AssembleFootman(USkeletalMesh* BodyMesh, USkeletalMesh* SwordMesh,
-		USkeletalMesh* ShieldMesh, const TArray<UAnimSequence*>& Takes, const FString& Folder);
+	static UFootmanLoadout* AssembleLocalCompany(USkeletalMesh* BodyMesh, USkeletalMesh* SwordMesh,
+		USkeletalMesh* ShieldMesh, const TArray<UAnimSequence*>& Takes, const FString& Folder, const FString& LoadoutRole);
 
 	UFUNCTION(BlueprintCallable, Category="Hollow")
 	static bool BakeCompany(ABlackthornSurvey* MapActor, USkeletalMesh* Model, const TArray<UAnimSequence*>& Takes,

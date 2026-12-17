@@ -85,39 +85,12 @@ ue.SystemLibrary.execute_console_command(world, "Interchange.FeatureFlags.Import
 material = ue.load_asset(f'/Game/{folder}/Materials/M_Hollow_Harness')
 
 
-def import_module(suffix, skeleton=None):
-    name = f'BH_{role}V2' + suffix
-    options = ue.FbxImportUI()
-    for key, value in dict(automated_import_should_detect_type=False,
-                           mesh_type_to_import=ue.FBXImportType.FBXIT_SKELETAL_MESH,
-                           import_as_skeletal=True, import_mesh=True, import_animations=False,
-                           import_materials=False, import_textures=False, create_physics_asset=False).items():
-        options.set_editor_property(key, value)
-    if skeleton:
-        options.set_editor_property('skeleton', skeleton)
-    options.get_editor_property('skeletal_mesh_import_data').set_editor_property(
-        'vertex_color_import_option', ue.VertexColorImportOption.REPLACE)
-    task = ue.AssetImportTask()
-    for key, value in dict(filename=str(root/'Art'/'Blackthorn'/(name+'.fbx')),
-                           destination_path=dest+'/Rig', automated=True, save=True, options=options).items():
-        task.set_editor_property(key, value)
-    tools.import_asset_tasks([task])
-    mesh, = [obj for obj in task.get_objects() if isinstance(obj, ue.SkeletalMesh)]
-    actual = mesh.get_editor_property('skeleton')
-    if not actual or (skeleton and actual != skeleton):
-        raise RuntimeError(f'Unexpected skeleton on {name}')
-    slots = list(mesh.get_editor_property('materials'))
-    if material and slots:
-        slots[0].set_editor_property('material_interface', material)
-        mesh.set_editor_property('materials', slots)
-    save(mesh)
-    return mesh
+from company_import import import_module
 
-
-target_mesh = import_module('')
+target_mesh = import_module(role, dest, material, '')
 shared = target_mesh.get_editor_property('skeleton')
 for prop in (('Bow',) if archer else ('Sword', 'Shield')):
-    import_module(prop, shared)
+    import_module(role, dest, material, prop, shared)
 save(shared)
 ue.log(f'{role} modular rig {dest}/Rig with shared {role} skeleton')
 src = make_rig(source_mesh, 'XBot', True)

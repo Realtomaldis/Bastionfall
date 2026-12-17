@@ -12,7 +12,7 @@ from harness import Kit, BRASS, RIM, EDGE
 ash, iron, bone, pitch, rust = '65596b', '383446', 'bdb49a', '141221', '914831'
 
 
-def sculpt(role, append, weave, gradient):
+def sculpt(role, append, weave, gradient, modular=False):
     heavy, spirit = role == 'Warden', role == 'Wisp'
     cloth, trim, fire = {
         'Waxbound': ('852e30', 'c9814a', 'ff5116'),
@@ -143,6 +143,7 @@ def sculpt(role, append, weave, gradient):
         for i in range(4):
             band(hand,bone if spirit else iron,70+i*2.7,3,5,2.4,4,y)
         if s>0 and not spirit:
+            if modular: hand = "sword"
             stem(hand,pitch,(0,y,55),(0,y,144 if heavy else 90),2.6)
             band(hand,trim,83,4,13,4,0,y)
             if heavy:
@@ -156,11 +157,13 @@ def sculpt(role, append, weave, gradient):
                 weave(EDGE,[(87,2,5,0),(128,2,6,0),(148,1,4,0),(159,.3,.3,0)],hand,y)
                 stem(hand,rust,(2,y,88),(2,y,141),1.2,.3)
         if s<0 and spirit:
+            if modular: hand = "bow"
             for sign in (-1,1):
                 stem(hand,iron,(0,y,76),(4,y,76+sign*32),3,2)
                 stem(hand,trim,(4,y,76+sign*32),(-17,y,76+sign*55),2.4,.45)
-                stem(lambda z:{'nock' if abs(z-76)<5 else hand:1.},bone,
-                     (-17,y,76+sign*55),(-17,y,76),.35)
+                if not modular:
+                    stem(lambda z:{'nock' if abs(z-76)<5 else hand:1.},bone,
+                         (-17,y,76+sign*55),(-17,y,76),.35)
                 jewel(hand,fire,(4,y,76+sign*32),2.8)
         y=s*10
         thigh,calf,foot=['%s_%s'%(n,suffix) for n in ('thigh','calf','foot')]

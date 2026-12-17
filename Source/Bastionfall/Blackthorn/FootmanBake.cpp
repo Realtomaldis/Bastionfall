@@ -1,6 +1,7 @@
 #include "Blackthorn/BlackthornSurvey.h"
 
 #if WITH_EDITOR
+#include "Blackthorn/RaiderMotion.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/Skeleton.h"
 #include "Animation/AnimData/IAnimationDataModel.h"
@@ -227,17 +228,95 @@ static double SoleHeight(const FootmanBake::FPose& Pose, int32 Left, int32 Right
 	return Lowest;
 }
 
+// Rotate around character axes expressed in the bind parent's frame. Preserve
+// the source wrist roll and authored attack trajectory beneath the offsets.
+static bool ShapeRaider(UAnimSequence* Clip, FootmanBake::FPose& Pose, int32 Count, const FString& UnitKind)
+{
+	using RaiderMotion::Kind;
+	using RaiderMotion::Move;
+	const Kind Body = UnitKind == TEXT("Warden") ? Kind::Warden :
+		UnitKind == TEXT("Wisp") ? Kind::Wisp : Kind::Waxbound;
+	const FString ActionName = Clip->GetName().RightChop(5);
+	Move Cue = Move::Flinch;
+	if (ActionName == TEXT("Idle")) Cue = Move::Idle;
+	else if (ActionName == TEXT("Walk") || ActionName == TEXT("Run")) Cue = Move::Travel;
+	else if (ActionName == TEXT("Guard") || ActionName == TEXT("Parry")) Cue = Move::Guard;
+	else if (ActionName == TEXT("Aim")) Cue = Move::Aim;
+	else if (ActionName == TEXT("Loose")) Cue = Move::Release;
+	else if (ActionName == TEXT("Fall")) Cue = Move::Fall;
+	else if (ActionName.StartsWith(TEXT("Strike")) || ActionName == TEXT("Cut") ||
+		ActionName == TEXT("Reverse") || ActionName == TEXT("Counter")) Cue = Move::Strike;
+	const double Side = ActionName == TEXT("Reverse") || ActionName == TEXT("ReboundBack") ||
+		FCString::Atoi(*ActionName.Right(1)) % 2 ? -1. : 1.;
+	const int32 L = Pose.Names.Find(TEXT("upper_l")), R = Pose.Names.Find(TEXT("upper_r"));
+	if (L == INDEX_NONE || R == INDEX_NONE) return false;
+	const FVector Right = (Pose.Bind[R].GetTranslation()-Pose.Bind[L].GetTranslation()).GetSafeNormal();
+	const FVector Forward = FVector::CrossProduct(Right,FVector::UpVector);
+	auto& Writer = Clip->GetController();
+	for (const TCHAR* Joint : {TEXT("spine"),TEXT("chest"),TEXT("neck"),TEXT("upper_l"),TEXT("upper_r"),
+		TEXT("thigh_l"),TEXT("thigh_r"),TEXT("calf_l"),TEXT("calf_r"),TEXT("foot_l"),TEXT("foot_r")})
+	{
+		const FName Key(Joint);
+		const int32 Id = Pose.Names.Find(Key);
+		if (Id == INDEX_NONE || Pose.Parents[Id] == INDEX_NONE) return false;
+		const FQuat Frame = Pose.Bind[Pose.Parents[Id]].GetRotation();
+		const FString Label(Joint);
+		const double Sign = Label.EndsWith(TEXT("_l")) ? -1. : 1.;
+		TArray<FVector3f> P, Scales;
+		TArray<FQuat4f> Q;
+		for (int32 I=0; I<Count; ++I)
+		{
+			const RaiderMotion::Shape S = RaiderMotion::Sample(Body, Cue, double(I)/(Count-1), Side);
+			double Pitch = 0., Roll = 0., Yaw = 0.;
+			if (Label == TEXT("spine")) { Pitch = S.Lean*.6; Roll = S.Sway; }
+			else if (Label == TEXT("chest")) { Pitch = S.Lean*.4; Yaw = S.Twist; }
+			else if (Label == TEXT("neck")) { Pitch = S.Neck; Yaw = -S.Twist*.45; }
+			else if (Label.StartsWith(TEXT("upper"))) { Roll = S.Elbows*Sign; Pitch = S.Shoulder*Sign; }
+			else if (Label.StartsWith(TEXT("thigh"))) { Pitch = -S.Knees; Roll = Sign*S.Knees*.4; }
+			else if (Label.StartsWith(TEXT("calf"))) { Pitch = 2.*S.Knees; Roll = -Sign*S.Knees*.4; }
+			else Pitch = -S.Knees;
+			const FQuat Offset = FQuat(Right,FMath::DegreesToRadians(Pitch)) *
+				FQuat(Forward,FMath::DegreesToRadians(Roll)) * FQuat(FVector::UpVector,FMath::DegreesToRadians(Yaw));
+			auto& Local = Pose.Tracks[Id][I];
+			Local.SetRotation((Frame.Inverse()*Offset*Frame*Local.GetRotation()).GetNormalized());
+			P.Add(FVector3f(Local.GetTranslation()));
+			Scales.Add(FVector3f(Local.GetScale3D()));
+			Q.Add(FQuat4f(Local.GetRotation()));
+		}
+		if (!Clip->GetDataModel()->IsValidBoneTrackName(Key)) FootmanBake::EnsureTrack(Writer, Key);
+		if (!Writer.SetBoneTrackKeys(Key,P,Q,Scales,false)) return false;
+	}
+	return true;
+}
+
 // Only applied to gameplay duplicates. AI owns horizontal travel.
-bool PrepareFootmanTravel(UAnimSequence* Clip)
+bool PrepareFootmanTravel(UAnimSequence* Clip, const FString& UnitKind)
 {
 	const int32 Count = Clip->GetDataModel()->GetNumberOfKeys();
 	FootmanBake::FPose Pose;
 	if (Count < 2 || !Pose.Read(Clip, Count)) return false;
+	const bool bRaider = UnitKind != TEXT("Footman") && UnitKind != TEXT("Archer");
+	if (bRaider && !ShapeRaider(Clip, Pose, Count, UnitKind)) return false;
 	const int32 Left = Pose.Names.Find(TEXT("foot_l"));
 	const int32 Right = Pose.Names.Find(TEXT("foot_r"));
 	const int32 Hips = Pose.Names.Find(TEXT("pelvis"));
 	if (Left == INDEX_NONE || Right == INDEX_NONE || Hips == INDEX_NONE ||
 		!Clip->GetDataModel()->IsValidBoneTrackName(TEXT("pelvis"))) return false;
+	const bool bFall = Clip->GetName().EndsWith(TEXT("_Fall"));
+	auto ContactHeight = [&](const FootmanBake::FPose& Sampled)
+	{
+		double Height = SoleHeight(Sampled, Left, Right);
+		if (bFall)
+		{
+			for (const TCHAR* Joint : {TEXT("pelvis"),TEXT("chest"),TEXT("head"),TEXT("calf_r"),TEXT("calf_l")})
+			{
+				const int32 Id = Sampled.Names.Find(FName(Joint));
+				if (Id != INDEX_NONE) Height = FMath::Min(Height, Sampled.World[Id].GetTranslation().Z -
+					(FString(Joint).StartsWith(TEXT("calf")) ? 8. : 15.));
+			}
+		}
+		return Height;
+	};
 	auto& Writer = Clip->GetController();
 	for (FName Key : {FName(TEXT("base")), FName(TEXT("pelvis"))})
 	{
@@ -259,7 +338,7 @@ bool PrepareFootmanTravel(UAnimSequence* Clip)
 			if (Id == Hips)
 			{
 				Pose.Sample(I);
-				const FVector Lift(0,0,-SoleHeight(Pose, Left, Right));
+				const FVector Lift(0,0,-ContactHeight(Pose));
 				Position += Pose.World[Pose.Parents[Hips]].InverseTransformVector(Lift);
 				if (Position.ContainsNaN()) return false;
 			}
@@ -275,7 +354,7 @@ bool PrepareFootmanTravel(UAnimSequence* Clip)
 	for (int32 I=0; I<Count; ++I)
 	{
 		Check.Sample(I);
-		const double Error = FMath::Abs(SoleHeight(Check, Left, Right));
+		const double Error = FMath::Abs(ContactHeight(Check));
 		if (!FMath::IsFinite(Error)) return false;
 		Worst = FMath::Max(Worst, Error);
 	}

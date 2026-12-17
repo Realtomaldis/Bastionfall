@@ -4,13 +4,20 @@ from pathlib import Path
 from math import sin, cos, hypot
 from mathutils import Vector, Quaternion
 
-for role in ('Footman', 'Archer'):
+bind = {}
+for role in ('Footman', 'Archer', 'Waxbound', 'Warden', 'Wisp'):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.unit_settings.scale_length = .01
     path = Path(__file__).resolve().parents[2]/'Art/Blackthorn'/f'BH_{role}V2.fbx'
     bpy.ops.import_scene.fbx(filepath=str(path))
     rig, = [a for a in bpy.context.scene.objects if a.type == 'ARMATURE']
     body, = [a for a in bpy.context.scene.objects if a.type == 'MESH']
+    for joint in rig.data.bones:
+        parent = joint.parent.name if joint.parent else None
+        previous, matrix = bind.setdefault(joint.name, (parent, joint.matrix_local.copy()))
+        assert previous == parent
+        assert max(abs(v) for row in matrix-joint.matrix_local for v in row) < .001
+    assert len(bind) == len(rig.data.bones) == 20
     boots = [v.index for v in body.data.vertices if v.co.z < 10]
     worst = 0
     for step in range(40):

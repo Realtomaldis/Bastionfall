@@ -58,9 +58,9 @@ static bool BuildCompanyKit(FCompanyAppearance& Kit, USkeletalMesh* Model,
 		TEXT("Guard"), TEXT("Parry"), TEXT("Counter"), TEXT("Rebound"), TEXT("ReboundBack"), TEXT("Stagger")};
 	if (Kit.Bow)
 	{
-		Required = {TEXT("Idle"), TEXT("Walk"), TEXT("Run"), TEXT("Aim"), TEXT("Loose"), TEXT("Stagger"), TEXT("Salute"), TEXT("Kneel")};
+		Required = {TEXT("Idle"), TEXT("Walk"), TEXT("Run"), TEXT("Aim"), TEXT("Loose"), TEXT("Stagger")};
 	}
-	else if (bRaider)
+	if (bRaider)
 	{
 		Required.Add(TEXT("Fall"));
 	}
@@ -69,7 +69,7 @@ static bool BuildCompanyKit(FCompanyAppearance& Kit, USkeletalMesh* Model,
 		Required.Add(TEXT("Salute"));
 		Required.Add(TEXT("Kneel"));
 	}
-	if ((!bRaider && !Kit.Sword && !Kit.Bow) || CompanyRole == TEXT("Wisp")) Required.Add(TEXT("Loose"));
+	if ((!bRaider && !Kit.Sword && !Kit.Bow) || (CompanyRole == TEXT("Wisp") && !Kit.Bow)) Required.Add(TEXT("Loose"));
 	for (FName Key : Required)
 		if (!Kit.Actions.Contains(Key))
 		{
@@ -147,10 +147,10 @@ bool ABlackthornBatch::BakeCompany(ABlackthornSurvey* MapActor, USkeletalMesh* M
 	return true;
 }
 
-bool PrepareFootmanTravel(UAnimSequence* Clip);
+bool PrepareFootmanTravel(UAnimSequence* Clip, const FString& UnitKind);
 
-UFootmanLoadout* ABlackthornBatch::AssembleFootman(USkeletalMesh* BodyMesh, USkeletalMesh* SwordMesh,
-	USkeletalMesh* ShieldMesh, const TArray<UAnimSequence*>& Takes, const FString& Folder)
+UFootmanLoadout* ABlackthornBatch::AssembleLocalCompany(USkeletalMesh* BodyMesh, USkeletalMesh* SwordMesh,
+	USkeletalMesh* ShieldMesh, const TArray<UAnimSequence*>& Takes, const FString& Folder, const FString& LoadoutRole)
 {
 	if (!Folder.StartsWith(TEXT("/Game/MixamoLocal/")) || !BodyMesh || !SwordMesh ||
 		BodyMesh->GetSkeleton() != SwordMesh->GetSkeleton() || (ShieldMesh && BodyMesh->GetSkeleton() != ShieldMesh->GetSkeleton()))
@@ -159,11 +159,10 @@ UFootmanLoadout* ABlackthornBatch::AssembleFootman(USkeletalMesh* BodyMesh, USke
 	for (UAnimSequence* Clip : Takes)
 	{
 		if (!Clip || Clip->GetSkeleton() != BodyMesh->GetSkeleton() ||
-			!Clip->GetPathName().StartsWith(Folder + TEXT("/")) || !PrepareFootmanTravel(Clip)) return nullptr;
+			!Clip->GetPathName().StartsWith(Folder + TEXT("/")) || !PrepareFootmanTravel(Clip, LoadoutRole)) return nullptr;
 	}
-	const FString LoadoutRole = ShieldMesh ? TEXT("Footman") : TEXT("Archer");
-	if (ShieldMesh) Kit.Sword = SwordMesh;
-	else Kit.Bow = SwordMesh;
+	if (LoadoutRole == TEXT("Wisp") || LoadoutRole == TEXT("Archer")) Kit.Bow = SwordMesh;
+	else Kit.Sword = SwordMesh;
 	Kit.Shield = ShieldMesh;
 	if (!BuildCompanyKit(Kit, BodyMesh, Takes, Folder, LoadoutRole)) return nullptr;
 	while (Kit.Actions.Contains(FName(*FString::Printf(TEXT("Strike%d"), Kit.StrikeCount))))

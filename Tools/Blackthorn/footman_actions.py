@@ -57,3 +57,45 @@ def archer_actions(names):
     return dict(Idle=pick('idle_01'), Walk=pick('walk_forward'), Run=pick('run_forward'),
                 Aim=pick('aim_overdraw'), Loose=pick('aim_recoil'), Stagger=pick('react_small_from_front'),
                 Kneel=pick('block', 'idle_01'), Salute=pick('idle_02_looking', 'idle_01'))
+
+
+WEAPONS = {'Waxbound': 'Blade', 'Warden': 'Maul', 'Wisp': 'Bow'}
+
+
+def enemy_actions(role, names):
+    """Split melee variants between quick cuts and committed maul attacks."""
+    if role not in WEAPONS:
+        raise ValueError(role)
+    groups = {}
+    for name in sorted(names):
+        match = re.fullmatch(r'FM_V2_FK_(\d+)_(.+)', name, re.I)
+        if not match:
+            continue
+        key = re.sub('[^a-z]+', ' ', match[2].lower()).strip().removeprefix('sword and shield ')
+        if key == 'attack' and int(match[1]) == 6:
+            continue
+        groups.setdefault(key, []).append(name)
+
+    def pick(key, variant=0):
+        if key not in groups:
+            raise ValueError(f'{role} missing {key} in FK clips. Found {sorted(groups)}')
+        return groups[key][variant % len(groups[key])]
+
+    if role == 'Wisp':
+        return dict(Idle=pick('standing idle', 1), Walk=pick('standing aim walk forward'),
+                    Run=pick('standing run forward'), Aim=pick('standing aim overdraw'),
+                    Loose=pick('standing aim recoil'), Stagger=pick('standing react small from headshot'),
+                    Fall=pick('standing death backward'))
+    heavy = role == 'Warden'
+    strikes = groups.get('attack' if heavy else 'slash', [])
+    if not strikes:
+        raise ValueError(f'No eligible strikes for {role}')
+    table = dict(Idle=pick('idle', 3 if heavy else 1), Walk=pick('walk', int(heavy)),
+                 Run=pick('run', int(heavy)), Cut=strikes[0], Reverse=strikes[-1],
+                 Guard=pick('block' if heavy else 'crouch block'),
+                 Parry=pick('block' if heavy else 'crouch block', 1),
+                 Counter=strikes[len(strikes)//2], Stagger=pick('impact', 2 if heavy else 1),
+                 Rebound=pick('impact', int(heavy)), ReboundBack=pick('impact', int(heavy)+1),
+                 Fall=pick('death', int(heavy)))
+    table.update({f'Strike{i}': name for i, name in enumerate(strikes)})
+    return table
