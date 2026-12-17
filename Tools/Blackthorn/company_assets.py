@@ -2,12 +2,12 @@
 
 RAIDERS = ("Waxbound", "Wisp", "Warden")
 ROLES = ("Footman", "Archer", *RAIDERS)
-COMMON = frozenset("idle walk run cut reverse guard parry counter".split())
+COMMON = frozenset("idle walk run cut reverse guard parry counter rebound reboundback stagger".split())
 
 
 def required_takes(role):
     if role in RAIDERS:
-        return COMMON | {"stagger", "fall"} | ({"loose"} if role == "Wisp" else set())
+        return COMMON | {"fall"} | ({"loose"} if role == "Wisp" else set())
     return COMMON | {"loose", "salute", "kneel"}
 
 

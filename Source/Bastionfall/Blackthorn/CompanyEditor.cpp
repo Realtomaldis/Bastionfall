@@ -56,10 +56,9 @@ bool ABlackthornBatch::BakeCompany(ABlackthornSurvey* MapActor, USkeletalMesh* M
 		Kit.Actions.Add(Key, Take);
 	}
 	TArray<FName> Required = {TEXT("Idle"), TEXT("Walk"), TEXT("Run"), TEXT("Cut"), TEXT("Reverse"),
-		TEXT("Guard"), TEXT("Parry"), TEXT("Counter")};
+		TEXT("Guard"), TEXT("Parry"), TEXT("Counter"), TEXT("Rebound"), TEXT("ReboundBack"), TEXT("Stagger")};
 	if (bRaider)
 	{
-		Required.Add(TEXT("Stagger"));
 		Required.Add(TEXT("Fall"));
 	}
 	else

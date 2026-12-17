@@ -2,7 +2,7 @@
 
 [Project setup](../README.md) · [Milestone](MILESTONES.md#m1-blackthorn-hollow) · [Visual review](ART_DIRECTION.md#review-the-work-in-motion)
 
-The walk starts on the north road facing the Bastion. Look for a tall central spire between two gate towers, a lamp beside a timber cottage on the right and a clearing on the left. This pass tests scale, sightlines, camera movement and light in the rain. The Raiders level includes both the Company recruits and the three skeletal enemies in Endless. Placement and Binding remain future work.
+The walk starts on the north road facing the Bastion. Look for a tall central spire between two gate towers, a lamp beside a timber cottage on the right and a clearing on the left. This pass tests scale, sightlines, camera movement and light in the rain. The Duels level includes both the Company recruits and the three skeletal enemies in Endless. Placement and Binding remain future work.
 
 ## Endless
 
@@ -37,7 +37,7 @@ From the north road, the cottage on the right has a thick straw roof with a roll
 
 Plaster, cloth and water have clean colours. Boards, tiles and straw bundles vary slightly from piece to piece. Grass has broad patches, soil has smaller patches and masonry has faint grain. Rain leaves straw mostly matte while slate and wheel tracks catch more light.
 
-The launcher defaults to `Content/BlackthornHollow_Raiders`. If you have a previous version, close the editor, check that you are on `m1/blackthorn-hollow`, run `git pull --ff-only` and continue at step 2. The maps share the same tab name. Check the Content Browser folder. Wilds includes the Living level’s shop doors, materials and clock. Opening the older saved level will show its original scenery. Earlier levels keep their original entrances. For fixed lighting comparisons, turn off **Living Village** on **Blackthorn Survey** and use **Dusk Lighting** before playing.
+The launcher defaults to `Content/BlackthornHollow_Duels`. If you have a previous version, close the editor, check that you are on `m1/blackthorn-hollow`, run `git pull --ff-only` and continue at step 2. The maps share the same tab name. Check the Content Browser folder. Wilds includes the Living level’s shop doors, materials and clock. Opening the older saved level will show its original scenery. Earlier levels keep their original entrances. For fixed lighting comparisons, turn off **Living Village** on **Blackthorn Survey** and use **Dusk Lighting** before playing.
 
 ## Open the level
 
@@ -66,9 +66,9 @@ The launcher defaults to `Content/BlackthornHollow_Raiders`. If you have a previ
 
 ### Repeat or recover
 
-- The launcher reuses an existing level. The normal project startup map remains Third Person. Open the saved map again through the launcher or the Content Browser under `Content/BlackthornHollow_Raiders`. For an existing earlier version, append `-Folder BlackthornHollow_Company2`, `-Folder BlackthornHollow_Motion`, `-Folder BlackthornHollow_Harness`, `-Folder BlackthornHollow_Wilds`, `-Folder BlackthornHollow_Living`, `-Folder BlackthornHollow_Patrol`, `-Folder BlackthornHollow_Trades`, `-Folder BlackthornHollow_Thatch`, `-Folder BlackthornHollow_Dusk` or `-Folder BlackthornHollow`. An unused folder always generates the latest version.
-- The generator leaves occupied folders untouched. To test a revised generator or recover from a partial run, append `-Folder BlackthornHollow_Raiders2` to the launcher command. Use an unused suffix. Keep existing work until the new version is reviewed.
-- If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow_Raiders.pending` means the first run did not confirm success. A partially written map may exist.
+- The launcher reuses an existing level. The normal project startup map remains Third Person. Open the saved map again through the launcher or the Content Browser under `Content/BlackthornHollow_Duels`. For an existing earlier version, append `-Folder BlackthornHollow_Raiders`, `-Folder BlackthornHollow_Company2`, `-Folder BlackthornHollow_Motion`, `-Folder BlackthornHollow_Harness`, `-Folder BlackthornHollow_Wilds`, `-Folder BlackthornHollow_Living`, `-Folder BlackthornHollow_Patrol`, `-Folder BlackthornHollow_Trades`, `-Folder BlackthornHollow_Thatch`, `-Folder BlackthornHollow_Dusk` or `-Folder BlackthornHollow`. An unused folder always generates the latest version.
+- The generator leaves occupied folders untouched. To test a revised generator or recover from a partial run, append `-Folder BlackthornHollow_Duels2` to the launcher command. Use an unused suffix. Keep existing work until the new version is reviewed.
+- If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow_Duels.pending` means the first run did not confirm success. A partially written map may exist.
 - The generated map and materials are local Unreal assets. Review them in the editor before adding them to Git. Keep the chosen map and its Materials folder together under Git LFS. Leave alternate drafts, logs and build output out of the commit.
 
 ## Start screen and HUD
@@ -169,9 +169,17 @@ The [articulated figures and poses](../Source/Bastionfall/Blackthorn/VillagePose
 
 ## Skeletal animation
 
-### Raiders level · Endless enemies
+### Duels level · combat motion
 
-With Unreal closed, run the launcher to generate `BlackthornHollow_Raiders`. Older saved levels keep the previous enemies. The generator saves each mesh, skeleton and animation sequence before building the Animation Blueprint and one-dimensional blend space in `Company/<role>`. Check for `BHCompany` entries in the Output Log when each role first appears.
+The [combat curves](../Tools/Blackthorn/combat_motion.py) drive the Footman, Archer, Waxbound, Wisp and Warden at 30 fps. The lead foot steps in while the rear foot stays planted in local space. The torso leads the wrist. A parry flows into Counter and a deflected attack flows into Rebound or ReboundBack on the original host clock. Both sides can stagger between attacks. Guard and parry cues suppress full hit reactions. Combat timing and damage remain host decisions.
+
+To rebuild all five original exports, run the Blender commands for both raiders and recruits below. The [round-trip checks](../Tools/Blackthorn/build_rig.py) compare each branch through frame 10, verify the rear ankle and check the return to rest. The animations use authored contact poses. There is no runtime hand or foot IK to correct for every opponent distance or slope.
+
+In Endless, recruit both classes and watch a duel from street height and command view. Check a parry into a counter, both recoil directions, a stagger after an unguarded hit, and the Archer and Wisp releases. Check a moving target and a Warden on the hill. Repeat as a guest joining during combat and compare hit timing with the host. The older Raiders map keeps the previous clips.
+
+### Endless enemies
+
+With Unreal closed, run the launcher to generate `BlackthornHollow_Duels`. Older saved levels keep the previous enemies. The generator saves each mesh, skeleton and animation sequence before building the Animation Blueprint and one-dimensional blend space in `Company/<role>`. Check for `BHCompany` entries in the Output Log when each role first appears.
 
 | First wave | Role | Recognition and motion | Bones | Triangles |
 | --- | --- | --- | --- | --- |
@@ -185,13 +193,13 @@ The models and motions are original Bastionfall work. No third-party assets or a
 
 **Windows checks**
 
-1. Restart the editor and reopen Raiders. Inspect `BS_Waxbound`, `BS_Wisp` and `BS_Warden` for three populated samples each. Check the corresponding `ABP_` graphs compile. Look for missing packages after the restart.
+1. Restart the editor and reopen Duels. Inspect `BS_Waxbound`, `BS_Wisp` and `BS_Warden` for three populated samples each. Check the corresponding `ABP_` graphs compile. Look for missing packages after the restart.
 2. Play Endless through wave three. Check both street and command views for duplicate bodies, fade continuity, feet on the slope, hit timing and a single fall before each enemy disappears. Confirm friendly patrols and combat still work.
 3. Compare a listen host and a late guest, including a denied purchase and a disconnect. Verify that a fallen unit cannot deal further damage or pay twice. Compare frame times on patrol and in a crowded wave. The rigs have no dedicated distance meshes or terrain IK yet.
 
 ### Company level · friendly troops
 
-Run the launcher with Unreal closed. The Raiders level includes both friendly rigs. Company2 remains available if already generated. The previous Company folder may have missing animation packages. Keep it separate and decline any prompt to save broken references there. The generator now saves and checks every clip on disk before building the blend spaces. The [editor builder](../Source/Bastionfall/Blackthorn/CompanyEditor.cpp) makes a separate Animation Blueprint and one-dimensional blend space under `Company/Footman` and `Company/Archer`. The map stores both sets on Blackthorn Survey. The launcher stops if imported clips are missing or graph assembly fails.
+Run the launcher with Unreal closed. The Duels level includes both friendly rigs. Company2 remains available if already generated. The previous Company folder may have missing animation packages. Keep it separate and decline any prompt to save broken references there. The generator now saves and checks every clip on disk before building the blend spaces. The [editor builder](../Source/Bastionfall/Blackthorn/CompanyEditor.cpp) makes a separate Animation Blueprint and one-dimensional blend space under `Company/Footman` and `Company/Archer`. The map stores both sets on Blackthorn Survey. The launcher stops if imported clips are missing or graph assembly fails.
 
 - Inspect `ABP_Footman` and `ABP_Archer`. Ground Pace drives the matching blend space at 0, 50 and 100 for idle, walk and run. The DefaultSlot node blends full-body actions over locomotion. The existing guard actor provides movement and the replicated action clock. Animation cannot award a hit.
 - Recruit one of each in Play. Look for `BHCompany` in the Output Log with the mesh and generated instance names. Check the red shield and the green hood at street level and in command view. Follow the salute into a walk and watch the sprint into formation. Check the transition back to idle, the coat hems and both feet on the slope.

@@ -486,11 +486,11 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 	const bool bKneel = !EnemyKind && (bDown || (Job == Duty::Pray && AttackAge > 1.14f));
 	const bool bGreeting = !EnemyKind && (Job == Duty::Muster || Job == Duty::Salute || Job == Duty::Greet);
 	const FName Slot(TEXT("DefaultSlot"));
-	auto Play = [&](FName Label, float Age, int32 Loops = 1)
+	auto Play = [&](FName Label, float Age, int32 Loops = 1, float BlendIn = .085f)
 	{
 		const auto* Found = Kit->Actions.Find(Label);
 		if (Found && *Found && Age < (*Found)->GetPlayLength())
-			Anim->PlaySlotAnimationAsDynamicMontage(Found->Get(), Slot, .085f, .12f, 1.f, Loops, -1.f, Age);
+			Anim->PlaySlotAnimationAsDynamicMontage(Found->Get(), Slot, BlendIn, .14f, 1.f, Loops, -1.f, Age);
 	};
 	if (EnemyKind && Life <= 0)
 	{
@@ -502,10 +502,16 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 		}
 		return true;
 	}
-	if (EnemyKind && Life < SeenLife && (Exchange == HollowExchange::Rest || AttackAge > .8f))
-		Play(TEXT("Stagger"), 0.f);
+	// Both sides receive the same contact cue. Consume it once even when
+	// the reaction is suppressed, so an old hit cannot interrupt a later pose.
+	const bool bFreshHit = HitTime > LastReactionTime && HitDirection.SizeSquared() > .5;
+	LastReactionTime = HitTime;
+	const float ReactionAge = float(GetWorld()->GetTimeSeconds() - HitTime);
+	const bool bFlinch = bFreshHit && !bKneel && ReactionAge >= 0.f && ReactionAge < .14f &&
+		CanFlinch(Action(Exchange), AttackAge) && Kit->Actions.Contains(TEXT("Stagger"));
+	if (bFlinch) Play(TEXT("Stagger"), ReactionAge, 1, .045f);
 	if (bKneel && !bWasKneeling) Play(TEXT("Kneel"), 0.f, 100000);
-	if (!bKneel)
+	if (!bKneel && !bFlinch)
 	{
 		if (bWasKneeling || (bWasGreeting && !bGreeting && AttackAge > 1.14f))
 			Anim->StopSlotAnimation(.15f, Slot);
@@ -517,9 +523,15 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 			case ReturnCut: Play(TEXT("Reverse"), AttackAge); break;
 			case Block: Play(TEXT("Guard"), AttackAge); break;
 			case Parry: Play(TEXT("Parry"), AttackAge); break;
-			case Counter: Play(TEXT("Counter"), AttackAge); break;
-			case Shot: Play(TEXT("Loose"), AttackAge); break;
-			case Deflected: case DeflectedReturn: Anim->StopSlotAnimation(.19f, Slot); break;
+			case Counter: Play(TEXT("Counter"), AttackAge, 1, .055f); break;
+			case Shot: Play(TEXT("Loose"), AttackAge, 1, .055f); break;
+			case Deflected: case DeflectedReturn:
+			{
+				const FName RecoilClip = Exchange == Deflected ? TEXT("Rebound") : TEXT("ReboundBack");
+				if (Kit->Actions.Contains(RecoilClip)) Play(RecoilClip, AttackAge, 1, .045f);
+				else Anim->StopSlotAnimation(.19f, Slot); // Older Company and Raiders levels.
+				break;
+			}
 			default: break;
 			}
 		}
@@ -678,7 +690,7 @@ void AVillageGuard::Animate(float DeltaSeconds)
 	HollowPose::V Tip{};
 	const bool bCompany = AnimateCompany(DeltaSeconds,
 		float(Travel / FMath::Max(.001f, DeltaSeconds)),
-		FTransform(Turn, LocalOffset + LocalHit + FVector(0,0,Ground-HollowPatrol::CentreHeight),
+		FTransform(Turn, LocalOffset + LocalHit*.35 + FVector(0,0,Ground-HollowPatrol::CentreHeight),
 			FVector(HeightScale)));
 	SeenLife = Life;
 	if (!bCompany)
@@ -739,7 +751,7 @@ void AVillageGuard::Animate(float DeltaSeconds)
 		const FVector End = Display.UnrotateVector(Target-Base)/HeightScale;
 		// Keep the origin at the authored bow hand at release. Following
 		// the recovering wrist would pull the projectile back mid-flight.
-		const FVector Start = EnemyKind && bCompany ? FVector(56,-11,133) :
+		const FVector Start = bCompany ? FVector(57,-10,127) :
 			EnemyKind ? FVector(48,16,177) : FVector(53,-12,140);
 		const FVector P = FMath::Lerp(Start,End,T)+FVector(0,0,HollowCombat::Arc(T,EnemyKind != 0));
 		const FVector Axis = (End-Start+FVector(0,0,(EnemyKind ? 56. : 148.)*(1.-2.*T))).GetSafeNormal();

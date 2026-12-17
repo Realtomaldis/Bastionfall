@@ -9,6 +9,19 @@ namespace HollowExchange
 	constexpr double Reply = .71;
 	constexpr double Reach = 185.;
 
+	// Only interrupt recovery. The host still owns the action and its hit window.
+	inline bool CanFlinch(Action Act, double Age)
+	{
+		switch (Act)
+		{
+		case Rest: return true;
+		case Counter: return Age >= Reply + .12;
+		case Shot: return Age >= .46;
+		case Deflected: case DeflectedReturn: return Age >= Contact + .20;
+		default: return Age >= Contact + .28;
+		}
+	}
+
 	// Capture approach before turning to face the target. The low two bits
 	// select the approach, the next two the elevation, bit 4 a compact swing.
 	inline unsigned char Line(double Side, double Height, double Range)

@@ -83,6 +83,7 @@ private:
 	double DisplayYaw = 0.;
 	bool bReleased = false;
 	double HitTime = -10.;
+	double LastReactionTime = -10.;
 	FVector HitDirection = FVector::ZeroVector;
 	FVector BladeEnd = FVector::ZeroVector;
 	bool bHadTip = false;

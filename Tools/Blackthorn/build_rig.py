@@ -184,19 +184,22 @@ def build(name, design=None, animate=None):
         rig.data.edit_bones['pelvis'].use_connect = False
         bpy.ops.object.mode_set(mode='OBJECT')
         takes = {a.name.split('|')[-1]: a for a in bpy.data.actions}
-        expected = set('Idle Walk Run Cut Reverse Guard Parry Counter'.split())
+        expected = set('Idle Walk Run Cut Reverse Guard Parry Counter Rebound ReboundBack Stagger'.split())
         if name in ('BH_Footman','BH_Archer'):
             expected.update(('Loose','Salute','Kneel'))
         else:
-            expected.update(('Stagger','Fall'))
+            expected.add('Fall')
             if name == 'BH_Wisp':
                 expected.add('Loose')
         assert set(takes) == expected, takes.keys()
+        poses = {}
         for key,action in takes.items():
+            poses[key]=[]
             rig.animation_data.action = action
             start,end = map(round,action.frame_range)
             for frame in range(start,end+1):
                 bpy.context.scene.frame_set(frame)
+                poses[key].append([p.head.copy() for p in rig.pose.bones])
                 feet = [rig.pose.bones['foot_'+side].head.z for side in 'lr']
                 if key != 'Fall':
                     assert abs(min(feet)-10)<.1, (key,frame,feet)
@@ -208,6 +211,15 @@ def build(name, design=None, animate=None):
                     assert max((p.head-q).length for p,q in zip(rig.pose.bones,first))<.01
             print(name,key,end-start,'intervals')
 
+        for action in expected - {'Idle','Walk','Run','Fall','Kneel','Salute'}:
+            rest=poses['Idle'][0]
+            for frame in (0,-1):
+                assert max((p-q).length for p,q in zip(poses[action][frame],rest)) < .02, (action,frame)
+            rear=rig.pose.bones.find('foot_r')
+            assert max((pose[rear]-rest[rear]).length for pose in poses[action]) < .01, action
+        for first,second in [('Parry','Counter'),('Cut','Rebound'),('Reverse','ReboundBack')]:
+            for frame in range(11):
+                assert max((p-q).length for p,q in zip(poses[first][frame],poses[second][frame])) < .01, (first,frame)
         rig.animation_data_clear()
         for bone in rig.pose.bones:
             bone.matrix_basis.identity()

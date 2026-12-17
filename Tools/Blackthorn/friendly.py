@@ -6,6 +6,7 @@ import bpy
 from mathutils import Vector, Euler, Matrix
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from build_rig import build, BONES
+from combat_motion import COMBAT, exchange, footing, sample, ease
 from harness import Kit, STEEL, RIM, BRASS, EDGE, SOOT
 
 hide, walnut, bone = '703f29','382424','efd5a3'
@@ -157,54 +158,35 @@ def animate(rig, role=None):
         d=(b-a).normalized()
         pole=(hint-d*d.dot(hint)).normalized()
         return (a+b)*.5+pole*max(0,length**2-(a-b).length_squared/4)**.5
-    # Time in frames, right wrist relative to chest, blade pitch, torso turn,
-    # forward weight transfer and shield height.
-    rest=(23,30,-24,-44,0,0,0)
-    brace=(36,23,21,58,-16,3,1)
-    coil=(14,43,25,78,38,-5,.58)
-    reverse=(32,-11,18,44,-33,-3,.65)
-    hit=(64,4,10,4,-12,10,.45)
-    finish=(38,-22,-9,-16,-34,6,.42)
-    back=(42,44,-13,-18,34,5,.4)
+    rest = {'Waxbound':(21,35,-18,-32,7,4,0), 'Warden':(24,45,-9,56,14,2,0),
+            'Wisp':(31,22,-6,-12,-14,7,.18)}.get(role,(23,30,-24,-44,0,0,0))
+    clips = exchange(role,rest)
+    for name, duration in [('Idle',60),('Walk',24),('Run',16)]:
+        clips[name]=[(0,rest),(duration,rest)]
     if hostile:
-        rest = {'Waxbound':(21,35,-18,-32,7,4,0), 'Warden':(24,45,-9,56,14,2,0),
-                'Wisp':(31,22,-6,-12,-14,7,.18)}[role]
-        coil = (5,39,39,114,31,-8,.65) if heavy else (12,48,23,67,42,-3,.4)
-        hit = (56,7,1,-9,-18,14,.5) if heavy else (62,5,12,8,-16,8,.55)
-        finish = (47,-17,-20,-25,-28,11,.6) if heavy else (33,-23,-5,-26,-38,6,.4)
-        if spirit:
-            coil,hit,finish = (20,32,5,5,23,1,.4),(61,9,16,0,-12,11,.28),(42,-6,9,0,-24,7,.38)
-    clips={
-        'Idle':[(0,rest),(60,rest)],'Walk':[(0,rest),(24,rest)],'Run':[(0,rest),(16,rest)],
-        'Cut':[(0,rest),(5,coil),(10,hit),(14,finish),(23,rest)],
-        'Reverse':[(0,rest),(5,reverse),(10,hit),(14,back),(23,rest)],
-        'Guard':[(0,rest),(6,brace),(10,(29,19,17,65,-22,-3,1)),(14,brace),(23,rest)],
-        'Parry':[(0,rest),(5,reverse),(10,brace),(14,coil),(23,rest)],
-        'Counter':[(0,rest),(6,brace),(12,brace),(16,reverse),(21,hit),(25,back),(34,rest)],
-        'Loose':[(0,rest),(4,(21,8,31,0,-23,1,1)),(6,(6,10,31,0,-25,1,1)),
-                 (10,(-9,25,27,0,-28,3,1)),(21,rest)],
-        'Salute':[(0,rest),(10,(26,8,20,80,-8,1,.2)),(23,(26,8,20,80,-8,1,.2)),(35,rest)],
-        'Kneel':[(0,rest),(24,rest)]}
-    if hostile:
-        del clips['Salute'], clips['Kneel']
         if not spirit:
             del clips['Loose']
-        recoil = (19,38,11,44,23,-8 if heavy else -14,.38)
-        clips['Stagger'] = [(0,rest),(3,recoil),(8,rest)] if heavy else [(0,rest),(4,recoil),(12,rest)]
+        recoil=clips['Stagger'][1][1]
         clips['Fall'] = [(0,rest),(5,recoil),(17,(21,44,-21,19,-5,2,0)),(48,(21,44,-21,19,-5,2,0))]
-        if heavy:
-            clips['Cut'] = [(0,rest),(6,coil),(10,hit),(16,finish),(29,rest)]
-            clips['Reverse'] = [(0,rest),(6,reverse),(10,hit),(16,back),(29,rest)]
+    else:
+        salute=(26,8,20,80,-8,1,.2)
+        clips['Salute']=[(0,rest),(10,salute),(23,salute),(35,rest)]
+        clips['Kneel']=[(0,rest),(24,rest)]
     for name,keys in clips.items():
         act=bpy.data.actions.new(name)
         rig.animation_data.action=act
         last=keys[-1][0]
         previous={}
         for frame in range(last+1):
-            (a,start),(b,end)=next((l,r) for l,r in zip(keys,keys[1:]) if l[0]<=frame<=r[0])
-            t=(frame-a)/(b-a)
-            t=t*t*(3-2*t)
-            x,y,z,pitch,turn,push,guard=[m+(n-m)*t for m,n in zip(start,end)]
+            # Rebound tangents must not alter the approach before a parry.
+            source={"Rebound":"Cut","ReboundBack":"Reverse","Counter":"Parry"}.get(name,name)
+            curve=clips[source] if frame<=10 else keys
+            x,y,z,pitch,turn,push,guard=sample(curve,frame)
+            combat=name in COMBAT
+            advance,rise,weight,shift,sink=footing(role,name,frame,last)
+            # Hips lead the shoulders. The grip trails the wrist through the arc.
+            hips=sample(curve,min(last,frame+1))[4] if combat and frame else turn
+            wrist=sample(curve,max(0,frame-.65))[1] if combat and frame<last else y
             phase=frame/last
             gait={'Walk':1,'Run':1.55}.get(name,0)
             if hostile:
@@ -215,6 +197,8 @@ def animate(rig, role=None):
             turn+=stride*6
             lean=push+gait*4+down*15
             hip=v(push*.4,2*sin(tau*phase)*gait,85-guard*5-2*gait*cos(2*tau*phase)-down*35)
+            if combat:
+                hip+=v(weight,shift,-sink)
             chest=hip+v(lean,0,34+breath*1.1-down*6)
             if hostile:
                 sway=sin(tau*phase)*gait
@@ -226,8 +210,8 @@ def animate(rig, role=None):
                 bone=bones[key]
                 targets[key]=Matrix.Translation(pos)@r.to_4x4()@bone.bone.matrix_local.to_3x3().to_4x4()
             put('base',v(0,0,0),rot())
-            put('pelvis',hip,rot(z=turn*.27))
-            put('spine',(hip+chest)*.5,rot(y=lean*.75,z=-turn*.4))
+            put('pelvis',hip,rot(z=-hips*.34 if combat and frame else turn*.27))
+            put('spine',(hip+chest)*.5,rot(y=lean*.75,z=-turn*.4+(turn-hips)*.24 if combat else -turn*.4))
             put('chest',chest,rot(y=lean,z=-turn))
             put('head',chest+v(3,0,42),rot(y=down*29,z=-turn*.23+breath*4))
             for s,suffix in [(-1,'l'),(1,'r')]:
@@ -235,19 +219,30 @@ def animate(rig, role=None):
                 lift=max(0,-sin(tau*u))*gait
                 step=(1-4*u if u<=.5 else -cos(tau*(u-.5)))*gait*25
                 ankle=v(step-s*(4+guard*11)-down*(33 if s>0 else -18),s*12,10+lift*15)
+                if combat:
+                    # The rear foot stays planted throughout. Never slide both ankles with the shield.
+                    base=4+(1.98 if spirit else 0)
+                    ankle=v(-s*base+(advance if s<0 else 0),s*12,10+(rise if s<0 else 0))
                 thigh=hip+v(s*stride*3,s*10,0)
                 knee=solve(thigh,ankle,v(1,s*.08,0),39.5)
                 put('thigh_'+suffix,thigh,along(knee-thigh))
                 put('calf_'+suffix,knee,along(ankle-knee))
-                put('foot_'+suffix,ankle,rot(y=lift*12,z=-s*5))
+                put('foot_'+suffix,ankle,rot(y=lift*12+(.9*rise if s<0 else 0),z=-s*5))
                 shoulder=chest+rot(z=-turn)@v(0,s*23,13)
                 if s>0:
                     hand=chest+v(x-11*stride,y,z+4*gait+breath)
-                    grip=rot(y=90-pitch,z=-(y-6)*1.55)
+                    grip=rot(y=90-pitch,z=-(wrist-6)*1.55)
                 else:
                     hand=chest+v(29+guard*(26 if archer else 12)+7*stride,
                                  -34+guard*(23 if archer else 12),-15+guard*(34 if archer else 26))
+                    if role=="Footman" and name in ("Cut","Reverse","Counter","Parry","Rebound","ReboundBack"):
+                        hand.y+=advance*.86
                     grip=rot(y=10*stride,z=8)
+                if combat:
+                    reach=hand-shoulder
+                    if reach.length>57:
+                        # Ease toward arm extension without snapping the elbow straight.
+                        hand=shoulder+reach.normalized()*(57+2.8*(1-1/(1+(reach.length-57)/2.8)))
                 elbow=solve(shoulder,hand,v(min(0,hand.z-shoulder.z),s*24,-max(12,hand.x-shoulder.x)),30)
                 put('upper_'+suffix,shoulder,along(elbow-shoulder))
                 put('lower_'+suffix,elbow,along(hand-elbow))
@@ -256,7 +251,7 @@ def animate(rig, role=None):
                 bow=targets['hand_l']@bones['hand_l'].bone.matrix_local.inverted()
                 centre=bow@v(-17,-23,76)
                 if name=='Loose':
-                    pull=max(0,min(1,(frame-2)/2,(7-frame)/2))
+                    pull=ease((frame-1)/2)*ease((7-frame)/2)
                     centre=centre.lerp(targets['hand_r'].translation,pull)
                 put('nock',centre,rot())
             if name=='Fall':

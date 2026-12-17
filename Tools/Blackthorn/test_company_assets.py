@@ -12,7 +12,7 @@ class CompanyPackages(TestCase):
         self.addCleanup(tmp.cleanup)
         self.content = Path(tmp.name)
         self.takes = []
-        for label in "Run Idle Walk Cut Reverse Guard Parry Counter Loose Salute Kneel".split():
+        for label in "Run Idle Walk Cut Reverse Guard Parry Counter Loose Salute Kneel Rebound ReboundBack Stagger".split():
             name = "BH_Archer_Armature_" + label
             take = Mock()
             take.get_name.return_value = name
@@ -26,7 +26,7 @@ class CompanyPackages(TestCase):
 
     def test_every_take_saved_only_sprint_retimed(self):
         save_takes(self.content, "Archer", self.takes, self.save)
-        self.assertEqual(len(list(self.content.rglob("*.uasset"))), 11)
+        self.assertEqual(len(list(self.content.rglob("*.uasset"))), 14)
         self.takes[0].set_editor_property.assert_called_once_with("rate_scale", 430 * 16 / (155 * 30))
         for take in self.takes[1:]:
             take.set_editor_property.assert_not_called()
@@ -38,10 +38,10 @@ class CompanyPackages(TestCase):
 
     def test_missing_import_is_named(self):
         with self.assertRaisesRegex(RuntimeError, "kneel"):
-            save_takes(self.content, "Archer", self.takes[:-1], self.save)
+            save_takes(self.content, "Archer", [t for t in self.takes if not t.get_name().endswith("_Kneel")], self.save)
 
     def raider_takes(self, role):
-        labels = "Idle Walk Run Cut Reverse Guard Parry Counter Stagger Fall".split()
+        labels = "Idle Walk Run Cut Reverse Guard Parry Counter Rebound ReboundBack Stagger Fall".split()
         if role == "Wisp":
             labels.append("Loose")
         takes = {}

@@ -16,6 +16,9 @@ class ExchangeTest(unittest.TestCase):
 #include <cassert>
 int main() {
     using namespace HollowExchange;
+    assert(CanFlinch(Rest,0.) && !CanFlinch(Cut,Contact));
+    assert(!CanFlinch(Counter,Reply) && CanFlinch(Deflected,Reply));
+    assert(!CanFlinch(Shot,HollowCombat::Release) && CanFlinch(Shot,.5));
     for(int role=0; role<5; ++role){
         bool ranged=role==1 || role==3;
         int outcomes=0;
