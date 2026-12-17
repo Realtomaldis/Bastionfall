@@ -161,14 +161,14 @@ UFootmanLoadout* ABlackthornBatch::AssembleFootman(USkeletalMesh* BodyMesh, USke
 		if (!Clip || Clip->GetSkeleton() != BodyMesh->GetSkeleton() ||
 			!Clip->GetPathName().StartsWith(Folder + TEXT("/")) || !PrepareFootmanTravel(Clip)) return nullptr;
 	}
-	const FString Role = ShieldMesh ? TEXT("Footman") : TEXT("Archer");
+	const FString LoadoutRole = ShieldMesh ? TEXT("Footman") : TEXT("Archer");
 	if (ShieldMesh) Kit.Sword = SwordMesh;
 	else Kit.Bow = SwordMesh;
 	Kit.Shield = ShieldMesh;
-	if (!BuildCompanyKit(Kit, BodyMesh, Takes, Folder, Role)) return nullptr;
+	if (!BuildCompanyKit(Kit, BodyMesh, Takes, Folder, LoadoutRole)) return nullptr;
 	while (Kit.Actions.Contains(FName(*FString::Printf(TEXT("Strike%d"), Kit.StrikeCount))))
 		++Kit.StrikeCount;
-	const FString AssetName = TEXT("DA_") + Role;
+	const FString AssetName = TEXT("DA_") + LoadoutRole;
 	auto* Asset = NewObject<UFootmanLoadout>(CreatePackage(*(Folder / AssetName)),
 		FName(*AssetName), RF_Public | RF_Standalone | RF_Transactional);
 	Asset->Appearance = MoveTemp(Kit);

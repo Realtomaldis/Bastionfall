@@ -174,22 +174,22 @@ void ABlackthornSurvey::BeginPlay()
 {
 	Super::BeginPlay();
 #if WITH_EDITOR
-	for (const FString& Role : {FString(TEXT("Footman")), FString(TEXT("Archer"))})
+	for (const FString& LoadoutRole : {FString(TEXT("Footman")), FString(TEXT("Archer"))})
 	{
 		FString LocalKitPath;
-		const FString Marker = FPaths::ProjectSavedDir() / (Role + TEXT("Loadout.txt"));
+		const FString Marker = FPaths::ProjectSavedDir() / (LoadoutRole + TEXT("Loadout.txt"));
 		if (!FFileHelper::LoadFileToString(LocalKitPath, *Marker) ||
-			!LocalKitPath.StartsWith(TEXT("/Game/MixamoLocal/") + Role) ||
-			!LocalKitPath.EndsWith(TEXT("/DA_") + Role + TEXT(".DA_") + Role)) continue;
+			!LocalKitPath.StartsWith(TEXT("/Game/MixamoLocal/") + LoadoutRole) ||
+			!LocalKitPath.EndsWith(TEXT("/DA_") + LoadoutRole + TEXT(".DA_") + LoadoutRole)) continue;
 		const auto* LocalKit = LoadObject<UFootmanLoadout>(nullptr, *LocalKitPath);
 		if (LocalKit && LocalKit->Appearance.Model && LocalKit->Appearance.Graph &&
-			((Role == TEXT("Archer") && LocalKit->Appearance.Bow) ||
-			 (Role == TEXT("Footman") && LocalKit->Appearance.Sword && LocalKit->Appearance.Shield)))
+			((LoadoutRole == TEXT("Archer") && LocalKit->Appearance.Bow) ||
+			 (LoadoutRole == TEXT("Footman") && LocalKit->Appearance.Sword && LocalKit->Appearance.Shield)))
 		{
-			Company.Add(FName(*Role), LocalKit->Appearance);
+			Company.Add(FName(*LoadoutRole), LocalKit->Appearance);
 			UE_LOG(LogTemp, Display, TEXT("BHCompany activated %s"), *LocalKitPath);
 		}
-		else UE_LOG(LogTemp, Warning, TEXT("BHCompany could not load %s, using map defaults"), *Role);
+		else UE_LOG(LogTemp, Warning, TEXT("BHCompany could not load %s, using map defaults"), *LoadoutRole);
 	}
 #endif
 	UE_LOG(LogTemp, Display, TEXT("BHMotion map=%s leader=%s arms=%s troops=%s material=%s"),
