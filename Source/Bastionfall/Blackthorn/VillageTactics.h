@@ -52,11 +52,12 @@ namespace HollowTactics
 	// Try shallow corrections first. A blocked fighter can slide along a
 	// wall but cannot reverse course or alternate sides at random.
 	template<class Clear>
-	int Steering(int Preferred, Clear CanStep)
+	int Steering(int Preferred, Clear CanStep, bool AllowDetour = true)
 	{
 		for (int Angle : {0, 32, 62, 86})
 		{
 			if (CanStep(Preferred*Angle)) return Preferred*Angle;
+			if (!AllowDetour) break;
 			if (Angle && CanStep(-Preferred*Angle)) return -Preferred*Angle;
 		}
 		return 180;
@@ -145,21 +146,23 @@ namespace HollowTactics
 		int Depths[3][10] = {};
 		int Counts[3] = {};
 		template<class Valid>
-		int Claim(int Across, int Desired, Valid Walkable)
+		int Claim(int Across, int Desired, Valid Walkable, bool RearFirst = false)
 		{
 			const int Column = Across < 0 ? 0 : Across > 0 ? 2 : 1;
 			int& Count = Counts[Column];
 			if (Count >= 10) return Desired;
-			for (int Step=0; Step<=34; ++Step)
-				for (int Sign : {1,-1})
-				{
-					const int Depth = Desired + Step*Sign*50;
-					if (Depth<950 || Depth>2600 || !Walkable(Depth)) continue;
-					bool Free = true;
-					for (int I=0; I<Count; ++I)
-						if (std::abs(Depths[Column][I]-Depth)<150) Free = false;
-					if (Free) { Depths[Column][Count++] = Depth; return Depth; }
-				}
+			// Under pressure exhaust rear positions before using forward overflow.
+			for (int Trial=0; Trial<=68; ++Trial)
+			{
+				const int Offset = RearFirst ? (Trial<=34 ? -Trial : Trial-34) :
+					(Trial%2 ? (Trial+1)/2 : -Trial/2);
+				const int Depth = Desired + Offset*50;
+				if (Depth<950 || Depth>2600 || !Walkable(Depth)) continue;
+				bool Free = true;
+				for (int I=0; I<Count; ++I)
+					if (std::abs(Depths[Column][I]-Depth)<150) Free = false;
+				if (Free) { Depths[Column][Count++] = Depth; return Depth; }
+			}
 			return Desired;
 		}
 	};

@@ -241,7 +241,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			{
 				const FVector Candidate = Out*D+AcrossRoad*Post.Across;
 				return Streets.HeightAt({Candidate.X,Candidate.Y}) >= 0;
-			});
+			}, !Soldier->bArcher && Pressure < 1450.);
 			Goal = Out*Depth+AcrossRoad*Post.Across;
 		}
 		Soldier->bBraced = Soldier->EngageUntil <= Now && !Soldier->bArcher && Pressure < 2650. && Pressure > 1250. &&
@@ -325,7 +325,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		Unit->ForceNetUpdate();
 	};
 	// Short combat steps never teleport through props, troops or the lane edge.
-	auto Manoeuvre = [&](AVillageGuard* Unit, FVector Delta, FVector Aim, double Speed)
+	auto Manoeuvre = [&](AVillageGuard* Unit, FVector Delta, FVector Aim, double Speed, bool AllowDetour = true)
 	{
 		const FVector Here = Unit->GetActorLocation();
 		if (!Face(Unit,Aim)) return true;
@@ -357,7 +357,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			const FVector Heading2D = Forward.RotateAngleAxis(double(Degrees),FVector::UpVector);
 			return ClearStep(Here+Heading2D*Travel) &&
 				ClearStep(Here+Heading2D*FMath::Min(Delta.Size2D(),38.));
-		});
+		}, AllowDetour);
 		if (Angle == 180) { Unit->Footwork = {}; return false; }
 		FVector Next = Here+Forward.RotateAngleAxis(double(Angle),FVector::UpVector)*Travel;
 		const double Depth = FVector::DotProduct(Next,Road);
@@ -399,7 +399,9 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			if (Rival->ContactAt && Rival->Intended.Get()==Unit && Rival->Exchange != Shot) return;
 			const FVector Gap = Aim-Unit->GetActorLocation();
 			const double Extra = HollowTactics::ClosingStep(Gap.Size2D(),Measure(Heavy));
-			if (Extra > 4. && Manoeuvre(Unit,Gap.GetSafeNormal2D()*Extra,Aim,145.)) return;
+			// Already inside weapon reach. If closing is blocked, plant and strike
+			// instead of spending the attack window sliding sideways.
+			if (Extra > 4. && Manoeuvre(Unit,Gap.GetSafeNormal2D()*Extra,Aim,145.,false)) return;
 		}
 		if ((!Fire && Rival && Rival->NextOpening > Now) ||
 			(Intended != this && Commitments.FindRef(Intended) >= (Fire ? 2 : 1)))

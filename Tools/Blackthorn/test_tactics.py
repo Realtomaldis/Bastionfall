@@ -106,6 +106,13 @@ int main(){
         assert(used[i]>=950 && used[i]!=1100);
         for(int j=0;j<i;++j) assert(std::abs(used[i]-used[j])>=150);
     }
+    // The second and third ranks must stay behind the first as it falls back.
+    Seats retreat;
+    for(int depth : {1400,1250,1100})
+        assert(retreat.Claim(0,1400,[](int){return true;},true)==depth);
+    // At sword range, avoid orbiting a blocked opponent.
+    assert(Steering(1,[](int a){return a!=0;},false)==180);
+    assert(Steering(-1,[](int a){return a==0;},false)==0);
     assert(Delay(7,1)==3.5 && Delay(7,6)>Delay(7,7));
     int roads[] = {2,1,0,3,2,1,1,3,2,3};
     GroupAssaults(roads,10);
