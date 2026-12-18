@@ -8,11 +8,16 @@ namespace HollowDuel
 	// Unwrap the heading so a full turn ending in the starting stance counts.
 	struct HeadingRange
 	{
-		double Last = 0., Yaw = 0., Low = 0., High = 0.;
+		double Last = 0., Yaw = 0., Low = 0., High = 0., Travel = 0.;
 		bool Started = false;
 		void Add(double Angle)
 		{
-			if (Started) Yaw += std::remainder(Angle-Last,360.);
+			if (Started)
+			{
+				const double Step = std::remainder(Angle-Last,360.);
+				Yaw += Step;
+				Travel += std::abs(Step);
+			}
 			Last = Angle;
 			Started = true;
 			Low = std::min(Low,Yaw);
@@ -51,7 +56,18 @@ namespace HollowDuel
 			return Hips.Started && Hips.Span() <= 105. && Shoulders.Span() <= 142. &&
 				Upright >= (Fall ? -.42 : .30);
 		}
-		bool Strike() const { return Safe(false) && Reach > 35. && Phase >= .16 && Phase <= .75; }
+		// A preferred take may use fixed hit timing, but must still pass
+		// the entire turn check, including wind-up and recovery.
+		bool Compact() const
+		{
+			return Safe(false) && Hips.Travel <= 180. && Shoulders.Travel <= 260.;
+		}
+		bool Strike() const { return Compact() && Reach > 35. && Phase >= .16 && Phase <= .75; }
+		bool AllowAttack(bool Pinned, bool ReturnCut) const
+		{
+			// The four-take installer maps Reverse to 035 Slash 2.
+			return Pinned ? (!ReturnCut && Compact()) : Strike();
+		}
 		double Cost(bool Reverse) const
 		{
 			return Hips.Span()*.45 + Shoulders.Span()*.22 + 110.*std::abs(Phase-.4)

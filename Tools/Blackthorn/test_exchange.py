@@ -22,7 +22,7 @@ int main() {
     assert(ReceiveUntil>Contact+.3 && ReceiveUntil<.8);
     assert(CanAnswer(.97,false,false) && !CanAnswer(.35,false,false));
     assert(!CanAnswer(.99,true,false) && !CanAnswer(.99,false,true));
-    Review compact, spin, flip, fall, twist;
+    Review compact, spin, flip, fall, twist, unwind, shoulderSpin;
     for(int i=0;i<=120;++i){
         double t=i/120.;
         // Facing crosses the +/-180 seam but only twists through 50 degrees.
@@ -30,12 +30,23 @@ int main() {
         compact.Blade(t,110.,(.4-t)*250.,116.,-2.);
         compact.Cover(t,45.,0.,121.+120.*std::abs(t-.35));
         spin.Body(std::remainder(360.*t,360.),0.,1.);
+        shoulderSpin.Body(0.,std::remainder(-360.*t,360.),1.);
+        unwind.Body(50.*std::sin(6.283185*t),0.,1.);
         flip.Body(0.,0.,std::cos(t*6.283185));
         fall.Body(8.*t,3.*t,1.-t);
         twist.Body(0.,170.*t,1.);
     }
     assert(std::abs(compact.CoverPhase-.35)<.001);
     assert(compact.Strike() && std::abs(compact.Phase-.4)<.001);
+    assert(compact.AllowAttack(true,false) && !compact.AllowAttack(true,true));
+    assert(compact.AllowAttack(false,true));
+    assert(unwind.Safe(false) && !unwind.Compact());
+    for(auto bad : {spin,shoulderSpin,unwind,flip,twist,Review{}}){
+        bad.Blade(.4,110.,0.,116.,-2.);
+        for(bool pinned : {true,false})
+            for(bool reverse : {true,false})
+                assert(!bad.AllowAttack(pinned,reverse));
+    }
     assert(compact.Cost(false)<compact.Cost(true));
     assert(!spin.Safe(false) && !spin.Safe(true) && !flip.Safe(true));
     assert(fall.Safe(true) && !fall.Safe(false) && !twist.Safe(false));

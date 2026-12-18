@@ -489,16 +489,8 @@ bool ReviewCompanyMotion(FCompanyAppearance& Kit, const FString& UnitKind)
 		const auto Motion = FootmanBake::InspectTake(Clip, UnitKind == TEXT("Warden"),Kit.Shield != nullptr);
 		const bool Attack = Key == TEXT("Cut") || Key == TEXT("Reverse") || Key == TEXT("Counter") ||
 			Key.ToString().StartsWith(TEXT("Strike"));
-		// Explicit selections keep their identity even if the automatic
-		// ranking would reject them. Use the existing fixed window when
-		// there is no reliable contact phase to measure.
-		if (Attack && bPinned)
-		{
-			if (Motion.Strike()) Kit.ContactPhase.Add(Key,float(Motion.Phase));
-			UE_LOG(LogTemp,Display,TEXT("BHDuel %s pinned %s peak=%.3f"),*UnitKind,*Key.ToString(),Motion.Phase);
-			continue;
-		}
-		const bool Accepted = Attack ? Motion.Strike() : Motion.Safe(Key == TEXT("Fall"));
+		if (Attack) Kit.ContactPhase.Remove(Key);
+		const bool Accepted = Attack ? Motion.AllowAttack(bPinned,Key == TEXT("Reverse")) : Motion.Safe(Key == TEXT("Fall"));
 		if (!Accepted)
 		{
 			UE_LOG(LogTemp,Display,TEXT("BHDuel exclude %s %s hip=%.0f shoulders=%.0f upright=%.2f peak=%.2f"),
@@ -524,8 +516,26 @@ bool ReviewCompanyMotion(FCompanyAppearance& Kit, const FString& UnitKind)
 		Kit.Actions.Add(Key,Replacement);
 		Kit.ContactPhase.Add(Key,Phase);
 	}
-	if (bPinned) return true;
 	if (Candidates.IsEmpty()) return false;
+	if (bPinned)
+	{
+		// Keep approved slots intact. Refill rejected slots exclusively from
+		// reviewed clips, including their own timing rather than the old peak.
+		const FCandidate* Shortest = &Candidates[0];
+		for (const auto& Item : Candidates)
+			if (Item.Motion.Hips.Travel + Item.Motion.Shoulders.Travel <
+				Shortest->Motion.Hips.Travel + Shortest->Motion.Shoulders.Travel) Shortest = &Item;
+		for (FName Label : {FName(TEXT("Cut")), FName(TEXT("Reverse")), FName(TEXT("StrikeAlternate")), FName(TEXT("Counter"))})
+		{
+			const FCandidate* Selected = Candidates.FindByPredicate([Label](const FCandidate& Item){ return Item.Key == Label; });
+			if (!Selected) Selected = Shortest;
+			Kit.Actions.Add(Label,Selected->Clip);
+			if (Selected->Motion.Strike()) Kit.ContactPhase.Add(Label,float(Selected->Motion.Phase));
+			UE_LOG(LogTemp,Display,TEXT("BHDuel %s %s uses %s hip=%.0f shoulders=%.0f"),*UnitKind,*Label.ToString(),
+				*Selected->Clip->GetName(),Selected->Motion.Hips.Span(),Selected->Motion.Shoulders.Span());
+		}
+		return true;
+	}
 	// Named takes and numbered variants can be duplicates of the same motion.
 	// Select on direction and compactness, independent of the FBX file order.
 	for (FName Label : {FName(TEXT("Cut")), FName(TEXT("Reverse")), FName(TEXT("Counter"))})
