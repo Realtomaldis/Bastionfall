@@ -6,7 +6,19 @@
 // Shared clock and presentation rules. No client-provided hit positions.
 namespace HollowCombat
 {
-	enum class Impact : unsigned char { Cut, Armour, Block, Parry, Heavy, Counter, Arrow, Hex, Masonry, Ash };
+	enum class Impact : unsigned char { Cut, Armour, Block, Parry, Heavy, Counter, Arrow, Hex, Masonry, Ash, StepDust, GroundDust };
+	constexpr int BodyLimit = 16;
+	constexpr float BodySeconds = 30.f;
+	inline float BodyOpacity(float Age)
+	{
+		const float T = std::clamp((BodySeconds-Age)/1.5f,0.f,1.f);
+		return T*T*(3.f-2.f*T);
+	}
+	inline double DamageAlpha(double Age)
+	{
+		const double T = std::clamp(Age/.75,0.,1.);
+		return (1.-T)*(1.-T);
+	}
 	constexpr double Release = .18;
 	constexpr double Arrival = .46;
 	constexpr int Capacity = 128;
@@ -40,12 +52,15 @@ namespace HollowCombat
 	inline int Count(Impact Kind, double Distance, int Quality)
 	{
 		if (Quality <= 0 || Distance > 4200.) return 0;
+		if (Kind == Impact::StepDust) return Distance > 1050. ? 0 : Quality == 1 ? 1 : 3;
+		if (Kind == Impact::GroundDust) return Distance > 1800. ? 0 : Quality == 1 ? 4 : 9;
 		const int Full = Kind == Impact::Parry || Kind == Impact::Masonry || Kind == Impact::Heavy ? 14 :
 			Kind == Impact::Arrow ? 5 : 9;
 		return Distance > 2250. ? 3 : Quality == 1 || Distance > 1100. ? Full/2 : Full;
 	}
 	inline int Available(Impact Kind, double Distance, int Quality, int Used)
 	{
+		if (Kind == Impact::StepDust && Used >= Budget(Quality)/3) return 0;
 		return std::max(0,std::min(Count(Kind,Distance,Quality),Budget(Quality)-Used));
 	}
 	inline bool Advance(float& Age, float Duration, float Step)

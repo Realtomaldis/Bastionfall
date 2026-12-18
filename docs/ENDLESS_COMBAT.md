@@ -18,6 +18,16 @@ The host favours targets near the aim direction and allows for the edge of a tor
 
 In Windows Play, try a three-hit chain and then guard during the second swing. Check that the second hit lands, the third cancels and the shield rises. Try an early hold, a timed parry, a second immediate block and a rear attack. Aim between two close enemies, then repeat with cover. Check diagonal movement and sprint recovery in both views. Repeat as a guest under latency and compare host damage with the local cues.
 
+## Phase 1, Part 3 — combat presentation
+
+Parries, counters and armour hits throw sparks. Blocks shed wood splinters. Nearby strides kick up small dust bursts and heavy hits scatter a wider ring. Footsteps stop adding marks when the shared pool is a third full. A separate random stream keeps fragment quality independent of combat rolls.
+
+The red chevron shows the latest damaging blow for 0.75 seconds, relative to the current view. Blocked chip damage counts. A successful parry does not. A small lateral camera impulse follows the attack direction and respects `bf.ImpactKick`.
+
+Raiders finish their existing fall and hold the last pose without collision. They fade over the final 1.5 seconds of a 30-second lifetime. The oldest leaves early when a seventeenth body arrives. Defenders still use their downed and recovery rules.
+
+In Windows Play, compare parry and block contacts in first person and from above. Turn after a side hit and check the chevron follows the original bearing. Check the hill and bridge for floating dust or bodies. Verify that the next wave starts while bodies remain, including on a guest joining after a fall.
+
 ## Verification
 
 Linux source checks passed with Python unittest discovery and GCC C++20. The [skeleton test](../Tools/Blackthorn/test_skeleton.py) samples eight actions at 120 Hz across the five roles, three heights, three sides and two distances. It checks joint continuity, planted feet and first-person contact timing. The [encounter test](../Tools/Blackthorn/test_combat.py) also passed with address and undefined-behaviour sanitizers. It samples timing offsets, poses, effect quotas and lifetimes. It does not run Unreal, physics, actual replication or GPU code.

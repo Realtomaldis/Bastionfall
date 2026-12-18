@@ -219,11 +219,13 @@ private:
 		float Width, Length, Age, Duration, Gravity;
 	};
 	TArray<FMark> Marks;
+	FRandomStream FragmentRandom{7319};
 	UPROPERTY(Transient)
 	TObjectPtr<UInstancedStaticMeshComponent> Fragments;
 	int32 UploadedMarks = 0;
 	friend class AVillageGuard;
 	TArray<TWeakObjectPtr<AVillageGuard>> Raiders;
+	TArray<TWeakObjectPtr<AVillageGuard>> FallenRaiders;
 	float SiegeClock = 0.f;
 	float SpawnDelay = 0.f;
 	int32 Spawned = 0;

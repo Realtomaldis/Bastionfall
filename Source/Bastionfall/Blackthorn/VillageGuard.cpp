@@ -5,6 +5,7 @@
 #include "NavigationSystem.h"
 #include "NavigationPath.h"
 #include "Animation/AnimSequence.h"
+#include "Animation/AnimMontage.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Blackthorn/EndlessRules.h"
 #include "Blackthorn/RaiderStride.h"
@@ -667,11 +668,23 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 	auto Play = [&](FName Label, float Age, int32 Loops = 1, float BlendIn = .115f)
 	{
 		float Rate = 1.f;
-		if (EnemyKind && (Kit->Sword || Kit->Bow) && Label == TEXT("Fall"))
+		if (EnemyKind && Label == TEXT("Fall"))
 		{
 			const auto* Take = Kit->Actions.Find(Label);
-			if (Take && *Take) Rate = (*Take)->GetPlayLength() / 1.55f;
-			Age *= Rate;
+			if (!Take || !*Take) return;
+			const float FallSeconds = EnemyKind == Endless::Warden ? 1.55f : 1.32f;
+			Rate = (*Take)->GetPlayLength()/FallSeconds;
+			if (Rate <= 0.f) return;
+			// Seek late arrivals into the same fall. Only the transient montage
+			// holds its last frame, leaving the imported sequence untouched.
+			const float Seek = FMath::Min(Age,FallSeconds-.02f)*Rate;
+			if (auto* FallMontage = UAnimMontage::CreateSlotAnimationAsDynamicMontage(
+				Take->Get(),Slot,Age < .1f ? .08f : 0.f,0.f,1.f,1,-1.f))
+			{
+				FallMontage->bEnableAutoBlendOut = false;
+				bPlayingFall = Anim->Montage_Play(FallMontage,Rate,EMontagePlayReturnType::MontageLength,Seek) > 0.f;
+			}
+			return;
 		}
 		if (Kit->Bow && (Label == TEXT("Aim") || Label == TEXT("Kneel")) && Loops == 1 && Action(Exchange) == Block && AttackAge < .68f)
 		{
@@ -715,12 +728,7 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 	};
 	if (EnemyKind && Life <= 0)
 	{
-		// Fall holds its final pose beyond the 1.35 s actor lifetime.
-		if (!bPlayingFall && Exchange == HollowExchange::Rest && AttackAge < 1.35f)
-		{
-			Play(TEXT("Fall"), AttackAge);
-			bPlayingFall = true;
-		}
+		if (!bPlayingFall && Exchange == HollowExchange::Rest) Play(TEXT("Fall"), AttackAge);
 		return true;
 	}
 	// Both sides receive the same contact cue. Consume it once even when
@@ -864,6 +872,9 @@ void AVillageGuard::Animate(float DeltaSeconds)
 			{
 				static const FName Steps[] = {TEXT("Step0"), TEXT("Step1"), TEXT("Step2")};
 				UI->TroopCue(Steps[(++StepNumber)%3], Here);
+				const FVector Sole = Feet + FVector(0,0,Ground-HollowPatrol::CentreHeight+4.)
+					+ GetActorRightVector()*(StepNumber%2 ? 11. : -11.);
+				Survey->Scatter(Sole,GetActorForwardVector(),HollowCombat::Impact::StepDust);
 			}
 		}
 		bWasDown = bDown;
@@ -923,7 +934,7 @@ void AVillageGuard::Animate(float DeltaSeconds)
 		Survey->Scatter(Feet-FVector(0,0,96)-GetActorForwardVector()*85.,
 			GetActorForwardVector(),HollowCombat::Impact::Ash);
 	}
-	if (bFallen) Fade = FMath::Min(Fade,1.f-FMath::SmoothStep(.85f,1.3f,AttackAge));
+	if (bFallen) Fade = FMath::Min(Fade,HollowCombat::BodyOpacity(AttackAge));
 	const Duty Task = (bDown || bFallen) ? Duty::Pray : static_cast<Duty>(Activity);
 	Motion = FMath::FInterpConstantTo(Motion, Task == Duty::Walk ? 1.f : 0.f, DeltaSeconds,
 		EnemyKind == 3 ? 5.f : 8.f);

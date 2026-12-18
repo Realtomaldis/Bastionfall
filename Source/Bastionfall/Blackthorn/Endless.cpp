@@ -278,7 +278,10 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 	auto ContactFX = [this](const AActor* Source, FVector Point, EHit Kind, AVillageGuard* Recipient)
 	{
 		const FVector Direction = (Point-Source->GetActorLocation()).GetSafeNormal2D();
-		MulticastContact(FVector_NetQuantize(Point-Direction*18.),FVector_NetQuantizeNormal(Direction),
+		// Move shield and blade contacts forward of the torso, into view.
+		const bool bGuardContact = Kind == EHit::Block || Kind == EHit::Parry;
+		const FVector ContactPoint = bGuardContact ? Point-Direction*49.+FVector(0,0,32) : Point-Direction*18.;
+		MulticastContact(FVector_NetQuantize(ContactPoint),FVector_NetQuantizeNormal(Direction),
 			uint8(Kind),Recipient);
 	};
 	auto Face = [&](AVillageGuard* Unit, FVector Aim)
@@ -682,7 +685,15 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 				Mob->SetActorEnableCollision(false);
 				Mob->ExchangeStart = Now;
 				Mob->Exchange = HollowExchange::Rest;
-				Mob->SetLifeSpan(1.35f);
+				Mob->FocusTarget = nullptr;
+				Mob->SetLifeSpan(HollowCombat::BodySeconds);
+				FallenRaiders.RemoveAll([](const TWeakObjectPtr<AVillageGuard>& Body){ return !Body.IsValid(); });
+				if (FallenRaiders.Num() >= HollowCombat::BodyLimit)
+				{
+					FallenRaiders[0]->Destroy();
+					FallenRaiders.RemoveAt(0);
+				}
+				FallenRaiders.Add(Mob);
 				Mob->ForceNetUpdate();
 			}
 			Raiders.RemoveAtSwap(I);
@@ -874,7 +885,9 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 					ContactFX(Mob,Target->Body->GetActorLocation(),Defence == 2 ? EHit::Parry :
 						Defence ? EHit::Block : Mob->Exchange == Shot ? EHit::Hex :
 						Mob->EnemyKind == 3 ? EHit::Heavy : Member.Gear ? EHit::Armour : EHit::Cut,nullptr);
-					Target->Ledger->ClientMelee(Defence ? 4 + Defence : 7,0);
+					// Events 5–7 carry the world bearing of the attacker in the existing direction byte.
+					const double SourceYaw = (Mob->GetActorLocation()-Target->Body->GetActorLocation()).Rotation().Yaw;
+					Target->Ledger->ClientMelee(Defence ? 4 + Defence : 7,FRotator::CompressAxisToByte(SourceYaw));
 					if (Defence == 2)
 					{
 						Mob->Exchange = Mob->Exchange == ReturnCut ? DeflectedReturn : Deflected;

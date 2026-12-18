@@ -48,6 +48,15 @@ int main()
     assert(Flight(.10)==0 && Flight(Arrival)==1);
     assert(Arc(.5,false)>Arc(.5,true) && Arc(1,false)==0.);
     assert(Spacing(true,true)>Spacing(false,true) && Spacing(false,true)>Spacing(false,false));
+    assert(BodyLimit>0 && BodyOpacity(1.55f)==1.f && BodyOpacity(BodySeconds)==0.f);
+    assert(BodyOpacity(BodySeconds-.75f)==.5f);
+    assert(DamageAlpha(0)==1 && DamageAlpha(.375)==.25 && DamageAlpha(.75)==0);
+    for (int q : {0,1,2}) {
+        assert(!Available(Impact::StepDust,1100,q,0));
+        assert(!Available(Impact::StepDust,200,q,Budget(q)/3));
+        assert(!Available(Impact::GroundDust,200,q,Budget(q)));
+        assert(Available(Impact::GroundDust,200,q,0)>=Available(Impact::StepDust,200,q,0));
+    }
     assert(Fall(.36,true)<Fall(.36,false) && Fall(1.2,true)==1.);
     assert(Stagger(.1,true)<Stagger(.1,false));
     for(int type=0;type<5;type++)

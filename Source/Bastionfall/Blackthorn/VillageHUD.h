@@ -26,7 +26,7 @@ public:
 	bool BlocksRun() const { return ShowingTitle() || bMenuInput; }
 	void Cue(FName Sound, float Volume = .55f);
 	void Threat(FVector Origin, double Remaining, bool bSpell);
-	void ConfirmContact(int32 Kind);
+	void ConfirmContact(int32 Kind, float Bearing);
 	void TroopCue(FName Sound, FVector Origin);
 	bool ShowingTitle() const { return Page != EPage::Village; }
 
@@ -91,6 +91,8 @@ private:
 	int32 Voices = 0;
 	int32 LastLeaderHealth = INDEX_NONE;
 	double HurtAt = -10.;
+	double DamageCueAt = -10.;
+	float DamageBearing = 0.f;
 	int32 LastHP = INDEX_NONE;
 	int32 AnnouncedWave = 0;
 	double NextCrack = 0.;

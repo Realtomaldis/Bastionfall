@@ -64,6 +64,7 @@ private:
 	double PredictedAt = -10.;
 	double LastInputAt = -10.;
 	int32 ImpactKind = 0;
+	float ImpactBearing = 0.f;
 	float JumpSway = 0.f;
 	float Strafe = 0.f;
 	float Forward = 0.f;

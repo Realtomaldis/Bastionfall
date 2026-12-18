@@ -51,6 +51,8 @@ void ABlackthornSurvey::MulticastContact_Implementation(FVector_NetQuantize Poin
 		Recipient->HitDirection = FVector(Direction)*(Hit == EHit::Parry ? .1 : Hit == EHit::Block ? .34 : 1.);
 	}
 	Scatter(Point,Direction,Hit);
+	if (Hit == EHit::Heavy)
+		Scatter(FVector(Point)-FVector(0,0,98),Direction,EHit::GroundDust);
 }
 
 void ABlackthornSurvey::Scatter(FVector Point, FVector Direction, HollowCombat::Impact Hit)
@@ -65,25 +67,50 @@ void ABlackthornSurvey::Scatter(FVector Point, FVector Direction, HollowCombat::
 
 	const int32 Quality = HollowCombat::Quality.GetValueOnGameThread();
 	const int32 Count = HollowCombat::Available(Hit,Range,Quality,Marks.Num());
-	const bool bDust = Hit == EHit::Masonry || Hit == EHit::Arrow || Hit == EHit::Ash;
+	const bool bStep = Hit == EHit::StepDust;
+	const bool bGround = bStep || Hit == EHit::GroundDust || Hit == EHit::Ash;
+	const bool bClash = Hit == EHit::Parry || Hit == EHit::Counter || Hit == EHit::Armour;
+	const bool bDust = Hit == EHit::Masonry || Hit == EHit::Arrow;
 	const bool bRing = Hit == EHit::Heavy || Hit == EHit::Parry || Hit == EHit::Counter;
 	const bool bMagic = Hit == EHit::Hex;
 	const FVector Side = FVector::CrossProduct(FVector::UpVector,Direction);
 	for (int32 I=0; I<Count; ++I)
 	{
-		const float Angle = 2.f*PI*I/Count;
+		const float Angle = 2.f*PI*(I+FragmentRandom.FRandRange(-.28f,.28f))/Count;
+		if (bGround)
+		{
+			const FVector Radial = Side*FMath::Cos(Angle)+Direction*FMath::Sin(Angle);
+			const FVector Drift = bStep ? (Radial-Direction)*28. : Radial*FragmentRandom.FRandRange(65.f,155.f);
+			const float Size = FragmentRandom.FRandRange(3.f,6.f)*(bStep ? .7f : 1.3f);
+			Marks.Add(FMark{Point,Drift+FVector(0,0,FragmentRandom.FRandRange(28.f,60.f)),Radial,
+				FLinearColor(.38f,.28f,.18f),Size,Size*1.6f,0.f,bStep ? .22f : .38f,135.f});
+			continue;
+		}
 		const FVector Fan = Side*FMath::Cos(Angle)+FVector::UpVector*FMath::Sin(Angle);
-		const FVector Axis = Hit == EHit::Ash ? Side*FMath::Cos(Angle)+Direction*FMath::Sin(Angle) :
-			(Fan - Direction*FMath::FRandRange(.1f,.84f)).GetSafeNormal();
-		const float Speed = FMath::FRandRange(115.f, bRing ? 415.f : 250.f);
+		const FVector Axis = (Fan - Direction*FragmentRandom.FRandRange(.1f,.84f)).GetSafeNormal();
+		const float Speed = FragmentRandom.FRandRange(115.f, bRing ? 415.f : 250.f);
+		if (Hit == EHit::Block)
+		{
+			const FLinearColor Wood = I%2 ? FLinearColor(.54f,.25f,.08f) : FLinearColor(.88f,.55f,.21f);
+			Marks.Add(FMark{Point,Axis*Speed+FVector(0,0,76),Axis,Wood,
+				FragmentRandom.FRandRange(.65f,1.5f),FragmentRandom.FRandRange(4.f,13.f),0.f,.34f,950.f});
+			continue;
+		}
+		if (bClash)
+		{
+			const FLinearColor Spark = I%3 ? FLinearColor(4.f,1.45f,.16f) : FLinearColor(5.f,4.f,2.f);
+			Marks.Add(FMark{Point,Axis*Speed+FVector(0,0,42),Axis,Spark,.88f,
+				FragmentRandom.FRandRange(5.f,17.f),0.f,FragmentRandom.FRandRange(.09f,.23f),710.f});
+			continue;
+		}
 		const bool bArc = bRing && I%2 == 0;
 		const FLinearColor Ink = bMagic ? FLinearColor(.17f,.85f,.62f) :
 			bDust ? FLinearColor(.42f,.29f,.18f) :
 			I%3 ? FLinearColor(1.6f,.65f,.12f) : FLinearColor(1.4f,1.27f,.91f);
-		Marks.Add(FMark{Point,Axis*Speed + FVector(0,0,Hit == EHit::Ash ? 165. : bDust ? 88. : 0.),
+		Marks.Add(FMark{Point,Axis*Speed + FVector(0,0,bDust ? 88. : 0.),
 			bArc ? Side*-FMath::Sin(Angle)+FVector::UpVector*FMath::Cos(Angle) : Axis, Ink,
 			bDust ? 4.f : 1.25f, bArc ? 18.f : bDust ? 6.f : 10.f,0.f,
-			FMath::FRandRange(.13f,bDust ? .39f : .25f), bMagic ? -190.f : bArc ? 0.f : 920.f});
+			FragmentRandom.FRandRange(.13f,bDust ? .39f : .25f), bMagic ? -190.f : bArc ? 0.f : 920.f});
 	}
 }
 

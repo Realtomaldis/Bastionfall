@@ -259,10 +259,16 @@ void AVillageHUD::Threat(FVector Origin, double Remaining, bool bSpell)
 	ThreatOrigin = Origin;
 }
 
-void AVillageHUD::ConfirmContact(int32 Kind)
+void AVillageHUD::ConfirmContact(int32 Kind, float Bearing)
 {
 	Confirmation = Kind;
 	ConfirmAt = GetWorld()->GetTimeSeconds();
+	// A normal block still takes chip damage. A parry takes none.
+	if (Kind == 7 || Kind == 5)
+	{
+		DamageCueAt = ConfirmAt;
+		DamageBearing = Bearing;
+	}
 }
 
 void AVillageHUD::DrawHUD()
@@ -330,6 +336,20 @@ void AVillageHUD::DrawHUD()
 	if (Map->Wave && Health && !BlocksRun())
 	{
 		const FVector2D Middle(Canvas->SizeX*.5,Canvas->SizeY*.5);
+		const float DamageOpacity = float(HollowCombat::DamageAlpha(Now-DamageCueAt));
+		if (DamageOpacity > 0.f && PlayerOwner->GetViewTarget() == PlayerOwner->GetPawn())
+		{
+			const double BearingRad = FMath::DegreesToRadians(double(DamageBearing)-PlayerOwner->GetControlRotation().Yaw);
+			const FVector2D Outward(FMath::Sin(BearingRad),-FMath::Cos(BearingRad));
+			const FVector2D Tangent(-Outward.Y,Outward.X);
+			const FVector2D Apex = Middle+Outward*(129.*Unit);
+			for (double Sign : {-1.,1.})
+			{
+				const FVector2D Wing = Apex+(Tangent*(Sign*22.)-Outward*11.)*Unit;
+				DrawLine(Apex.X,Apex.Y,Wing.X,Wing.Y,FLinearColor(.10f,.008f,.003f,DamageOpacity),7.f*Unit);
+				DrawLine(Apex.X,Apex.Y,Wing.X,Wing.Y,FLinearColor(1.f,.075f,.025f,DamageOpacity),4.f*Unit);
+			}
+		}
 		// One closing pair of brackets for the nearest deadline. Keep the aim point clear.
 		if (ThreatEnd > Now)
 		{

@@ -7,6 +7,7 @@
 #include "BastionfallCharacter.h"
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
@@ -95,8 +96,9 @@ void UVillageLedger::ClientMelee_Implementation(int32 EventId, uint8 Direction)
 	{
 		ImpactTime = Now;
 		ImpactKind = EventId;
+		ImpactBearing = FRotator::DecompressAxisFromByte(Direction);
 		if (auto* UI = Cast<AVillageHUD>(CastChecked<APlayerController>(GetOwner())->GetHUD()))
-			UI->ConfirmContact(EventId);
+			UI->ConfirmContact(EventId,ImpactBearing);
 	}
 }
 
@@ -181,11 +183,16 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 	bInView = true;
 	const double Kick = FMath::Clamp(GBlackthornKick.GetValueOnGameThread(),0.f,1.f)*Hit*
 		(ImpactKind == 7 ? 2. : ImpactKind == 6 ? 1.65 : ImpactKind == 5 ? .85 : VisualBeat == 3 ? 1.5 : .85);
-	Eye->SetRelativeLocation(FVector(-.4*Kick,0,.16*Kick));
+	const double LateralKick = ImpactKind >= 5 ?
+		-.35*Kick*FMath::Sin(FMath::DegreesToRadians(double(ImpactBearing)-Look.Yaw)) : 0.;
+	Eye->SetRelativeLocation(FVector(-.4*Kick,LateralKick,.16*Kick));
 	const int32 FootBefore = int32(StridePhase/PI);
 	StridePhase = FMath::Fmod(StridePhase + DeltaSeconds*Speed*6.283185307/HollowPose::CycleLength(HollowPose::RunBlend(Speed)), 12.566370614);
 	if (FootBefore != int32(StridePhase/PI) && Walker->GetCharacterMovement()->IsMovingOnGround())
 	{
+		const FVector Sole = Walker->GetActorLocation()-FVector(0,0,Walker->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-4.)
+			+ Look.RotateVector(FVector(0,int32(StridePhase/PI)%2 ? 12. : -12.,0));
+		Map->Scatter(Sole,Walker->GetVelocity().GetSafeNormal2D(),HollowCombat::Impact::StepDust);
 		if (auto* UI = Cast<AVillageHUD>(PC->GetHUD()))
 			UI->TroopCue(int32(StridePhase/PI)%2 ? TEXT("Step0") : TEXT("Step2"), Walker->GetActorLocation());
 	}
