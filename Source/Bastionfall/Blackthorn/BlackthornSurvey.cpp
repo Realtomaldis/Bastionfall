@@ -373,6 +373,11 @@ void ABlackthornSurvey::RegisterVisitors()
 
 void ABlackthornSurvey::VillageKey(FName Name)
 {
+	if (bOrbit && Name == TEXT("Confirm") && Viewer.IsValid() && Viewer->GetViewTarget() == this)
+	{
+		StartWave();
+		return;
+	}
 	if (Viewer.IsValid() && Character.IsValid() && Viewer->GetViewTarget() == Character.Get())
 	{
 		if (AVillageHUD* HUD = Cast<AVillageHUD>(Viewer->GetHUD()))
@@ -438,7 +443,8 @@ void ABlackthornSurvey::ToggleView()
 
 void ABlackthornSurvey::Overlook()
 {
-	if (ShowingTitle()) return;
+	const auto* UI = Viewer.IsValid() ? Cast<AVillageHUD>(Viewer->GetHUD()) : nullptr;
+	if (UI && UI->BlocksRun()) return;
 	Focus = FVector::ZeroVector;
 	const FRotator Heading = (-OverviewView).Rotation();
 	Yaw = Heading.Yaw;
@@ -451,7 +457,8 @@ void ABlackthornSurvey::Overlook()
 
 void ABlackthornSurvey::FrameNorth()
 {
-	if (ShowingTitle()) return;
+	const auto* UI = Viewer.IsValid() ? Cast<AVillageHUD>(Viewer->GetHUD()) : nullptr;
+	if (UI && UI->BlocksRun()) return;
 	bOrbit = false;
 	Lens->SetWorldLocationAndRotation(NorthView, FRotator(6.66, 180, 0));
 	Inspect();
@@ -459,7 +466,8 @@ void ABlackthornSurvey::FrameNorth()
 
 void ABlackthornSurvey::FrameGate()
 {
-	if (ShowingTitle()) return;
+	const auto* UI = Viewer.IsValid() ? Cast<AVillageHUD>(Viewer->GetHUD()) : nullptr;
+	if (UI && UI->BlocksRun()) return;
 	bOrbit = false;
 	Lens->SetWorldLocationAndRotation(GateView, FRotator(14, 0, 0));
 	Inspect();
@@ -604,7 +612,7 @@ void ABlackthornSurvey::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 	DOREPLIFETIME(ABlackthornSurvey, Wave);
 	DOREPLIFETIME(ABlackthornSurvey, BastionHP);
 	DOREPLIFETIME(ABlackthornSurvey, Remaining);
-	DOREPLIFETIME(ABlackthornSurvey, Countdown);
+	DOREPLIFETIME(ABlackthornSurvey, bPreparingWave);
 	DOREPLIFETIME(ABlackthornSurvey, IncomingRoads);
 	DOREPLIFETIME(ABlackthornSurvey, OpenDoors);
 	DOREPLIFETIME(ABlackthornSurvey, WeatherId);

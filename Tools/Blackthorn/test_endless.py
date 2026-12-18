@@ -19,6 +19,15 @@ class SiegeTest(unittest.TestCase):
 #include <bit>
 int main() {
     using namespace Endless;
+    bool preparing=true;
+    assert(!ReleaseWave(preparing,false,1,500) && preparing);
+    assert(!ReleaseWave(preparing,true,0,500) && preparing);
+    assert(!ReleaseWave(preparing,true,1,0) && preparing);
+    for(int wave=1;wave<=100;++wave){
+        assert(ReleaseWave(preparing,true,wave,500) && !preparing);
+        assert(!ReleaseWave(preparing,true,wave,500));
+        preparing=true;
+    }
     std::mt19937 rng(123);
     assert(Reward(1)==85 && Reward(2)==90 && Reward(10)==130);
     Front lines[4];

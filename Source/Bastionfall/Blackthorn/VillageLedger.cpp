@@ -156,6 +156,5 @@ void UVillageLedger::ClientReceipt_Implementation(const FString& Text, bool bRec
 		if (auto* UI = Cast<AVillageHUD>(PC->GetHUD())) UI->Cue(Sound);
 	Receipt = Text;
 	bAwaitingReply = false;
-	bShowRecruit = bRecruited;
 	MusterUntil = bRecruited ? GetWorld()->GetTimeSeconds() + 3.5 : 0.;
 }

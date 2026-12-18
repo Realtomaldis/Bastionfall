@@ -135,10 +135,11 @@ public:
 	UPROPERTY(Replicated)
 	int32 Remaining = 0;
 	UPROPERTY(Replicated)
-	int32 Countdown = 0;
+	bool bPreparingWave = false;
 	UPROPERTY(Replicated)
 	TArray<int32> IncomingRoads;
 	void StartEndless();
+	void StartWave();
 	void AdvanceSiege(float DeltaSeconds);
 
 	// Host-only list. Avoid a world actor search per guard per frame.

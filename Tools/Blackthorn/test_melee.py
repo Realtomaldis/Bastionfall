@@ -38,13 +38,16 @@ int main() {
         }
         assert(std::abs(previous-200.)<1.e-6);
     }
-    // Project the shield and lower blade into a 78-degree, 16:9 view.
+    // Project the shield rim and lower blade into a 78-degree, 16:9 view.
     const double halfWidth=std::tan(39.*3.14159265/180.);
     const double halfHeight=halfWidth*9./16.;
     for(int i=0;i<=100;++i){
         auto shield=ShieldCentre(i*.01);
         assert(shield.Y<0 && -shield.Y+2.<(shield.X-3.)*halfWidth);
-        assert(std::abs(shield.Z)+3.<(shield.X-3.)*halfHeight);
+        // Only the upper rim should be visible at rest. Guard lifts the centre.
+        assert(shield.Z+18.-3.>-(shield.X-3.)*halfHeight);
+        if(i==0) assert(shield.Z+20.<-10. && shield.Z<-shield.X*halfHeight);
+        if(i==100) assert(shield.Z==-5. && shield.Y==-17.);
         auto grip=Blend(Ready,HighGuard,i*.01);
         double pitch=grip.Pitch*3.14159265/180., yaw=grip.Yaw*3.14159265/180.;
         double x=grip.X+12.*std::cos(pitch)*std::cos(yaw);

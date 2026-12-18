@@ -185,21 +185,20 @@ void AVillageHUD::HandleKey(FName Action)
 	}
 	if (OpenSite == EVillageSite::None)
 	{
-		if (Action == TEXT("GuideSite"))
+		if (Action == TEXT("Confirm") && !bMenuInput)
+		{
+			if (auto* Map = Ledger->GetSurvey()) Map->StartWave();
+		}
+		else if (Action == TEXT("GuideSite"))
 		{
 			const uint8 Next = static_cast<uint8>(Destination) + 1;
 			Destination = Next > static_cast<uint8>(EVillageSite::None) ? EVillageSite::Castle : static_cast<EVillageSite>(Next);
 		}
 		return;
 	}
-	if (Ledger->Nearby() != OpenSite)
-	{
-		Open(EVillageSite::None, *Ledger);
-		return;
-	}
 
 	const FVillageRoster& Roster = Ledger->GetRoster();
-	if (!Roster.Defenders.IsValidIndex(Slot) || Ledger->bAwaitingReply || Ledger->bShowRecruit) return;
+	if (!Roster.Defenders.IsValidIndex(Slot) || Ledger->bAwaitingReply) return;
 	const int32 Count = Roster.Defenders.Num();
 	const bool bPrevious = Action == TEXT("TurnLeft") || Action == TEXT("Previous");
 	const bool bNext = Action == TEXT("TurnRight") || Action == TEXT("Next");
@@ -364,32 +363,26 @@ void AVillageHUD::DrawHUD()
 		}
 	}
 	const EVillageSite Nearby = Ledger->Nearby();
-	// Edge-triggered so closing or hiring while inside never immediately reopens.
+	// Track doorway crossings even while shopping so Exit stays closed.
 	EVillageSite Entered = EVillageSite::None;
-	if (Nearby != EVillageSite::None)
+	const EVillageSite DoorSite = Nearby != EVillageSite::None ? Nearby : InsideSite;
+	if (DoorSite != EVillageSite::None)
 	{
-		const FName Site(UVillageLedger::Title(Nearby));
+		const FName Site(UVillageLedger::Title(DoorSite));
 		const FVector* Door = Map->ServicePoints.Find(Site);
 		const FVector* In = Map->DoorInwards.Find(Site);
 		if (Door && In)
 		{
 			const FVector Delta = PlayerOwner->GetPawn()->GetActorLocation() - *Door;
 			if (HollowCycle::Inside(FVector::DotProduct(Delta, *In), Delta.X * In->Y - Delta.Y * In->X,
-				Delta.Z, InsideSite == Nearby)) Entered = Nearby;
+				Delta.Z, InsideSite == DoorSite)) Entered = DoorSite;
 		}
 	}
-	if (Ledger->bShowRecruit)
-	{
-		InsideSite = Entered;
-		Ledger->bShowRecruit = false;
-		OpenSite = EVillageSite::None;
-	}
-	else if (InsideSite != Entered)
-	{
-		InsideSite = Entered;
+	// A recruit crossing the doorway can briefly obscure the service point.
+	// Keep the panel open. ServerOrder still validates range on every purchase.
+	if (OpenSite == EVillageSite::None && Entered != EVillageSite::None && InsideSite != Entered)
 		Open(Entered, *Ledger);
-	}
-	if (OpenSite != Nearby && OpenSite != EVillageSite::None) Open(EVillageSite::None, *Ledger);
+	InsideSite = Entered;
 	SetMenuInput(OpenSite != EVillageSite::None);
 	if (bMenuInput)
 	{
@@ -445,12 +438,12 @@ void AVillageHUD::UpdateScore(const ABlackthornSurvey& Map)
 	}
 	if (!Map.BastionHP && LastHP > 0) Cue(TEXT("Fall"), .8f);
 	LastHP = Map.BastionHP;
-	if (!ShowingTitle() && Map.Wave > AnnouncedWave && Map.Countdown > 0 && Map.BastionHP)
+	if (!ShowingTitle() && Map.Wave > AnnouncedWave && Map.bPreparingWave && Map.BastionHP)
 	{
 		AnnouncedWave = Map.Wave;
 		Cue(TEXT("Alarm"),.62f);
 	}
-	const bool bBattle = !ShowingTitle() && Map.Wave > 0 && Map.Countdown == 0;
+	const bool bBattle = !ShowingTitle() && Map.Wave > 0 && !Map.bPreparingWave;
 	const FName Desired = Map.BastionHP ? FName(bBattle ? TEXT("AshMarch") : TEXT("Lanterns")) : NAME_None;
 	if (Desired == Playing) return;
 	if (IsValid(Score)) Score->FadeOut(.85f, 0.f);

@@ -21,7 +21,7 @@ namespace HollowPresentation
 	struct ShieldPoint { double X, Y, Z; };
 	inline ShieldPoint ShieldCentre(double Guard)
 	{
-		return {52.+5.*Guard, -32.+15.*Guard, -17.+12.*Guard};
+		return {52.+5.*Guard, -36.+19.*Guard, -32.+27.*Guard};
 	}
 
 	inline double Impact(double Age)

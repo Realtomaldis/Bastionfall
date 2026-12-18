@@ -15,8 +15,15 @@ void ABlackthornSurvey::StartEndless()
 	if (!HasAuthority() || !bEndlessReady || Wave) return;
 	Wave = 1;
 	Remaining = Endless::Count(Wave);
-	SpawnDelay = 25.f;
-	Countdown = 25;
+	bPreparingWave = true;
+	ForceNetUpdate();
+}
+
+void ABlackthornSurvey::StartWave()
+{
+	if (!Endless::ReleaseWave(bPreparingWave, HasAuthority(), Wave, BastionHP)) return;
+	SpawnDelay = 0.f;
+	ForceNetUpdate();
 }
 
 void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
@@ -43,16 +50,16 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		for (int32 I=0; I<Endless::Fronts(Wave); ++I) IncomingRoads.Add(SpawnRoads[I]);
 		ForceNetUpdate();
 	}
-	SpawnDelay -= Step;
-	Countdown = Spawned ? 0 : FMath::Max(0, FMath::CeilToInt(SpawnDelay));
+	// Keep formation and recovery updates running throughout preparation.
+	if (!bPreparingWave) SpawnDelay -= Step;
 	// Random draws can select the same road twice. Leave room at its entrance.
-	if (SpawnDelay <= 0 && Spawned < SpawnRoads.Num())
+	if (!bPreparingWave && SpawnDelay <= 0 && Spawned < SpawnRoads.Num())
 	{
 		for (const auto& Entry : Raiders)
 			if (Entry.IsValid() && Entry->Lane == SpawnRoads[Spawned] && Entry->DistanceLeft > 7230.)
 				SpawnDelay = .1f;
 	}
-	if (SpawnDelay <= 0 && Spawned < SpawnRoads.Num() && Raiders.Num() < 32)
+	if (!bPreparingWave && SpawnDelay <= 0 && Spawned < SpawnRoads.Num() && Raiders.Num() < 32)
 	{
 		const int32 Lane = SpawnRoads[Spawned];
 		const int32 Type = Endless::Role(Wave, Spawned);
@@ -909,6 +916,8 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		Remaining = Endless::Count(++Wave);
 		Spawned = 0;
 		SpawnRoads.Reset();
-		SpawnDelay = 20.f;
+		IncomingRoads.Reset();
+		bPreparingWave = true;
+		ForceNetUpdate();
 	}
 }

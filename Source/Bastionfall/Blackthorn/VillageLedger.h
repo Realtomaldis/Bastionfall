@@ -40,7 +40,6 @@ public:
 	void PoseHands(bool bVisible, bool bHeld, float DeltaSeconds);
 	FString Receipt;
 	double MusterUntil = 0.;
-	bool bShowRecruit = false;
 	bool bAwaitingReply = false;
 
 private:

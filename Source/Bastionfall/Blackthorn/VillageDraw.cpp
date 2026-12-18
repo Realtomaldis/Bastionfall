@@ -208,7 +208,7 @@ void AVillageHUD::DrawTitle(const ABlackthornSurvey& Map)
 
 void AVillageHUD::DrawForecast(const ABlackthornSurvey& Map, float Y)
 {
-	if (!Map.Countdown || !Map.BastionHP || Map.IncomingRoads.IsEmpty()) return;
+	if (!Map.bPreparingWave || !Map.BastionHP || Map.IncomingRoads.IsEmpty()) return;
 	const TCHAR* Names[] = {TEXT("North"),TEXT("East"),TEXT("South"),TEXT("West")};
 	const float Width = 480.f / Map.IncomingRoads.Num();
 	const double ForecastYaw = PlayerOwner->PlayerCameraManager ?
@@ -245,7 +245,9 @@ void AVillageHUD::DrawGuide(const ABlackthornSurvey& Map, const UVillageLedger& 
 		}
 		const int32 HP = Roster.Defenders[0].Health;
 		const FString State = !HP ? FString(TEXT("Downed   /   Recovering")) :
-			Map.Countdown ? FString::Printf(TEXT("Prepare   %ds"), Map.Countdown) :
+			Map.bPreparingWave ? (Map.HasAuthority()
+				? FString::Printf(TEXT("[%s] Start wave"), *KeyLabel(Map, TEXT("Confirm")))
+				: FString(TEXT("Waiting for host"))) :
 			FString::Printf(TEXT("%d enemies   /   %d HP"), Map.Remaining, HP);
 		Frame(391,104,658,48,Glass,Brass);
 		DrawForecast(Map,181);
@@ -464,7 +466,7 @@ void AVillageHUD::DrawPanel(const ABlackthornSurvey& Map, const UVillageLedger& 
 	Trim(915, 86, 118, 58, 0, 384, 255, 127, Brass);
 	const bool bClose = Control(TEXT("Interact"), 1044, 93, 104, 44);
 	Frame(1044, 93, 104, 44, bClose ? Chilli : Cloth, bClose ? Milk : Pewter, 8);
-	Label(FString::Printf(TEXT("%s   Close"), *KeyLabel(Map, TEXT("Interact"))), 1096, 115, 23, Milk, 84, true);
+	Label(FString::Printf(TEXT("%s   Exit"), *KeyLabel(Map, TEXT("Interact"))), 1096, 115, 23, Milk, 84, true);
 	Frame(293, 155, 854, 60, Cloth, Pewter);
 
 	if (OpenSite == EVillageSite::Castle)
