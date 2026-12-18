@@ -19,6 +19,18 @@ class SiegeTest(unittest.TestCase):
 #include <bit>
 int main() {
     using namespace Endless;
+    float clock=0;
+    assert(SiegeStep(clock,1.f)==.10f && SiegeStep(clock,.01f)==0.f);
+    for(int fps : {30,60,120}) {
+        clock=0; float elapsed=0;
+        for(int i=0;i<fps*10;i++) elapsed+=SiegeStep(clock,1.f/fps);
+        assert(std::abs(elapsed-10)<.08);
+    }
+    for(int wave : {1,100}) {
+        assert(Enemy(Waxbound,wave).Speed==180);
+        assert(Enemy(Wisp,wave).Speed==160);
+        assert(Enemy(Warden,wave).Speed==102);
+    }
     bool preparing=true;
     assert(!ReleaseWave(preparing,false,1,500) && preparing);
     assert(!ReleaseWave(preparing,true,0,500) && preparing);

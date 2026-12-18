@@ -29,10 +29,8 @@ void ABlackthornSurvey::StartWave()
 void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 {
 	// Resolve combat on the host. A lane runs from its thicket to the facing wall.
-	SiegeClock += DeltaSeconds;
-	if (SiegeClock < .05f) return;
-	const float Step = FMath::Min(.15f, SiegeClock);
-	SiegeClock -= Step;
+	const float Step = Endless::SiegeStep(SiegeClock, DeltaSeconds);
+	if (Step <= 0.f) return;
 	const double Now = GetWorld()->GetTimeSeconds();
 	const FVector Roads[] = {FVector::ForwardVector, FVector::RightVector,
 		-FVector::ForwardVector, -FVector::RightVector};

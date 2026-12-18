@@ -221,6 +221,7 @@ def library(Shape, tint):
         "Stream": current(Shape, tint),
         "Pennant": pennant(Shape, tint),
         "Firewood": firewood(Shape, tint),
+        **{f"MemorialRow{i}": memorial_row(Shape, tint, i) for i in range(4)},
         "FlameTip": flame(Shape, tint),
         "Bell": turned(Shape, tint, True),
         "Lead": lattice(Shape),
@@ -333,3 +334,78 @@ def pennant(Shape, tint):
         )
     s.loft(rows)
     return s
+
+
+MEMORIALS = "ALDEN MIRA ROWAN ELLA OREN MAE IVAN WREN LENA EDWIN ARLO NORA".split()
+
+# Lapidary capitals on a 3 by 5 grid, drawn from the viewer's left.
+LETTERS = {
+    "A": "0401102124 0222", "D": "04001021231404", "E": "20000424 0212",
+    "I": "0020 1014 0424", "L": "000424", "M": "0400122024",
+    "N": "04002420", "O": "10010314232110", "R": "040010211202 1224",
+    "V": "001420", "W": "0004122420",
+}
+
+
+def memorial(Shape, tint, index, name):
+    s = Shape(900 + index)
+    # Vary the arch from a rounded Roman crown to a pointed lancet.
+    rise = (.31, .43, .36)[index % 3]
+    outline = [(-.39, .08), (.39, .08), (.39, 1.)]
+    for j in range(1, 12):
+        a = tau*j/24
+        outline.append((.39*cos(a), 1 + rise*sin(a)**(1, 2.3, .65)[index % 3]))
+    outline.append((-.39, 1.))
+
+    def slab(profile, layers, centre):
+        rows = []
+        for x, scale, hue in layers:
+            rows.append([s.vertex((x, y*scale, centre+(z-centre)*scale),
+                                  tint(hue, s.rng.uniform(.84, 1))) for y, z in profile])
+        s.loft(rows)
+
+    slab(outline, [(-.14,.94,"929597"),(-.11,1,"bcbfbc"),(.10,1,"a3aaa9"),
+                   (.14,.94,"ebe3cf"),(.145,.89,"aaa590"),(.125,.86,"596066"),
+                   (.13,.83,"d1cebf")], .68)
+    # Stepped, chamfered plinth with a darker weather line.
+    base = [(-.42,0),(.42,0),(.46,.05),(.46,.13),(.38,.21),(-.38,.21),(-.46,.13),(-.46,.05)]
+    slab(base, [(-.21,.89,"666e68"),(-.17,1,"93958a"),(.17,1,"adb1a5"),(.21,.89,"777975")], .1)
+
+    def line(y, z, u, v, radius=.009, hue="312b29"):
+        s.stem((.136,y,z),(.136,u,v),radius,radius,hue,6)
+
+    for k, ch in enumerate(name):
+        for path in LETTERS[ch].split():
+            points = [((len(name)-1-2*k)*.057 + (1-int(a))*.035, .79-int(b)*.034)
+                      for a,b in zip(path[::2],path[1::2])]
+            for p,q in zip(points,points[1:]):
+                line(*p,*q)
+    # Brass sunburst with a dark stone boss and leaf-shaped rays.
+    for j in range(8):
+        a = tau*j/8
+        length = .145 if j%2 == 0 else .098
+        s.stem((.144,.045*cos(a),1.02+.045*sin(a)),
+               (.144,length*cos(a),1.02+length*sin(a)),.024,.003,"cfa95c",5)
+    s.stem((.128,0,1.02),(.165,0,1.02),.061,.039,"625044",8)
+    for sign in (-1,1):
+        line(sign*.04,.56,sign*.23,.56,.006,"71624b")
+        for j in range(5):
+            y = sign*(.05+j*.046)
+            z = .32+.006*j*j
+            line(y,z,y+sign*.046,z+.006*(2*j+1),.009,"556342")
+            for side in (-1,1):
+                s.stem((.148,y,z),(.15,y+sign*.041,z+side*.054),
+                       .019,.002,"80915c",5)
+    return s
+
+
+def memorial_row(Shape, tint, row):
+    """Batch three unique inscriptions together, retaining the three walkable gaps."""
+    result = Shape(row)
+    for i in range(3):
+        marker = memorial(Shape, tint, i, MEMORIALS[3*row+i])
+        offset = len(result.points)
+        result.points.extend((x, y+3*(1-i), z) for x, y, z in marker.points)
+        result.colours.extend(marker.colours)
+        result.faces.extend(tuple(v+offset for v in face) for face in marker.faces)
+    return result

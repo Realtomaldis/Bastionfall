@@ -4,12 +4,21 @@
 
 namespace Endless
 {
+	// Keep fractional frames but discard hitch debt so movement cannot burst afterwards.
+	inline float SiegeStep(float& Clock, float Delta)
+	{
+		Clock += Delta;
+		if (Clock < .05f) return 0.f;
+		const float Step = std::min(.10f, Clock);
+		Clock = 0.f;
+		return Step;
+	}
 	enum Kind { Waxbound = 1, Wisp, Warden };
 	struct Stats { int Health, Damage, Reach, Speed; };
 	inline Stats Enemy(int Type, int Wave)
 	{
-		Stats S = Type == Warden ? Stats{130, 22, 185, 128} :
-			Type == Wisp ? Stats{25, 8, 820, 205} : Stats{52, 12, 165, 232};
+		Stats S = Type == Warden ? Stats{130, 22, 185, 102} :
+			Type == Wisp ? Stats{25, 8, 820, 160} : Stats{52, 12, 165, 180};
 		S.Health += (Wave - 1) * S.Health / 7;
 		S.Damage += (Wave - 1) / 2;
 		return S;

@@ -772,12 +772,13 @@ class Hollow:
             self.add("iron", (6.23 + i * 2.5, -30.76, 3.1), (0.035, 0.39, 2.49), mesh="Lead", yaw=90)
         self.porch()
         self.group = "Graveyard"
-        for x in (7, 10, 13, 16):
+        for row, x in enumerate((7, 10, 13, 16)):
+            self.add("chalk", (x, -44, .685), (.42, 6.92, 1.43), mesh=f"MemorialRow{row}")
             for y in (-41, -44, -47):
-                self.add(
-                    "stone", (x, y, 0.64), (0.38, 0.86, 1.37), roll=self.rng.uniform(-17, 17), solid=True
-                )
-                self.add("shale", (x + 1, y, 0.12), (1.92, 0.91, 0.24))
+                # Hidden collision core inside the bevels. Custom meshes are decorative.
+                self.add("stone", (x, y, .56), (.24, .72, 1.14), solid=True)
+                self.add("shale", (x + 1, y, .08), (1.92, .91, .20), mesh="Ashlar")
+                self.add("stone", (x + 1, y, .19), (1.78, .78, .09), mesh="Hewn")
 
     def build(self):
         self.group = "Scale Guide"
