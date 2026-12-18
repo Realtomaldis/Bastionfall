@@ -307,13 +307,13 @@ def current(Shape, tint):
     # along X, so the top edge is traversed from the east bank to the west.
     s = Shape(841)
     rows = []
-    for i in range(161):
-        x = i * 156 / 160
+    for i in range(313):
+        x = i * .5 - 78
         row = [s.vertex((x, y, -0.215), tint("427481")) for y in (-5, 5)]
         for j in range(12, -1, -1):
             y = j * 10 / 12 - 5
-            crest = sin(2.4 * x + y * 0.82) + cos(0.6 * x - 2.51 * y)
-            row.append(s.vertex((x, y, 0.006 * crest), tint("c1e9fa", 0.84 + 0.075 * crest)))
+            crest = sin(.21*x+.68*y) + cos(.41*x-.34*y)
+            row.append(s.vertex((x, y, 0.0007 * crest), tint("c1e9fa", 0.92 + 0.025 * crest)))
         rows.append(row)
     s.loft(rows)
     return s

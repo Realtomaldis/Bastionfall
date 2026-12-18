@@ -3,6 +3,7 @@
 #if WITH_EDITOR
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/StaticMesh.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "MeshDescription.h"
 #include "Misc/PackageName.h"
 #include "StaticMeshAttributes.h"
@@ -74,6 +75,11 @@ UStaticMesh* ABlackthornBatch::BakeShape(const FString& PackagePath, const TArra
 	Mesh->SetLightMapCoordinateIndex(0);
 	Mesh->CreateMeshDescription(0, MoveTemp(Geometry));
 	Mesh->CommitMeshDescription(0);
+	if (PackagePath.Contains(TEXT("/Meshes/SM_Vale")))
+	{
+		Mesh->CreateBodySetup();
+		Mesh->GetBodySetup()->CollisionTraceFlag = CTF_UseComplexAsSimple;
+	}
 	Mesh->Build(false);
 	Mesh->MarkPackageDirty();
 	FAssetRegistryModule::AssetCreated(Mesh);

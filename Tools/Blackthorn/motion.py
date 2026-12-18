@@ -77,8 +77,8 @@ def animate(master, mode, base, rough, glow, node, wire, scalar):
         else:
             if mode == "Water":
                 # Vertex displacement is centimetres. Keep foam visible at the crest.
-                lift = sway(plus(project((0.002, 0.003, 0)), times(time, 0.39)))
-                displace(lift, (0, 0, 0.61))
+                lift = sway(plus(project((.00057, .00061, 0)), times(time, 0.39)))
+                displace(lift, (0, 0, 0.19))
             # Grade the river continuously from shallow green banks to the deep channel.
             # A pair of overlapping ripples breaks up reflected lanterns at the banks.
             banks = sway(plus(project((0.0, 0.001, 0.0)), -2.65))

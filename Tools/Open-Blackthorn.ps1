@@ -3,7 +3,7 @@
 param(
     [string]$EngineRoot = "$env:USERPROFILE\Epic Games\UE_5.9",
     [ValidatePattern('^BlackthornHollow(_[A-Za-z0-9]+)?$')]
-    [string]$Folder = 'BlackthornHollow_Abbey'
+    [string]$Folder = 'BlackthornHollow_Vale'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,7 +28,7 @@ if (Get-Process -Name UnrealEditor -ErrorAction SilentlyContinue) {
 }
 if ((Test-Path -LiteralPath $Destination) -and
     ((Test-Path -LiteralPath $Pending) -or -not (Test-Path -LiteralPath $MapFile -PathType Leaf))) {
-    throw "Incomplete or occupied folder $Destination. Use a fresh name such as -Folder BlackthornHollow_Abbey2. See $Log."
+    throw "Incomplete or occupied folder $Destination. Use a fresh name such as -Folder BlackthornHollow_Vale2. See $Log."
 }
 
 Write-Host 'Building BastionfallEditor Win64 Development...'

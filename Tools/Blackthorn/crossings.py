@@ -2,6 +2,13 @@
 
 from math import atan2, degrees, hypot, sin
 from random import Random
+from landscape import inset, track
+from wild_meshes import shapes
+
+
+def terrain_shell(scene, name):
+    shape = shapes()[name]
+    scene.add("chalk", shape.centre, shape.size, mesh=name, solid=True)
 
 
 def ford(scene):
@@ -9,6 +16,7 @@ def ford(scene):
     rng = Random(932)
     # Shore slabs stop at 24 and 34. Collision follows a shallow wading bed instead
     # of the animated surface. One can climb out on either side without jumping.
+    terrain_shell(scene, "ValeBanks")
     depth, run = 1.04, 2.2
     length = hypot(depth, run)
     scene.add("shale", (0, 29, -depth - 0.55), (156, 10, 1.1), solid=True)
@@ -26,7 +34,7 @@ def ford(scene):
             if abs(x) < 4.32 or abs(x - 27) < 2.42:
                 continue
             d = rng.uniform(-0.18, 1.42)
-            y = 29 + side * (5 - d)
+            y = 29 + side * (5 - d - inset(x, side))
             r = rng.uniform(0.41, 1.28)
             z = -0.04 - depth / run * max(d, 0)
             scene.add(
@@ -41,7 +49,7 @@ def ford(scene):
                 v = rng.uniform(0.03, 0.94)
                 scene.add(
                     "rush",
-                    (x + 0.29, 29 + side * (5 - v), 0.48 * h - depth / run * v - 0.04),
+                    (x + 0.29, 29 + side * (5 - v - inset(x, side)), 0.48 * h - depth / run * v - 0.04),
                     (0.61, 0.48, h),
                     mesh="Reeds",
                     yaw=i * 63,
@@ -54,7 +62,7 @@ def ford(scene):
             x = -70 + j * 5.1 + rock.uniform(-1, 1)
             if abs(x) < 5 or abs(x - 27) < 3:
                 continue
-            y = 29 + side * rock.uniform(2.45, 3.62)
+            y = 29 + side * (rock.uniform(2.45, 3.62) - inset(x, side))
             for i in range(4):
                 u, v = x + rock.uniform(-1, 1), y + rock.uniform(-0.53, 0.53)
                 r = rock.uniform(0.46, 1.4)
@@ -79,7 +87,7 @@ def ford(scene):
             x = i * 1.26 - 71 + rock.uniform(-0.46, 0.46)
             if abs(x) < 4.5 or abs(x - 27) < 2.45:
                 continue
-            y = 29 + side * rock.uniform(4.71, 5.12)
+            y = 29 + side * (rock.uniform(4.71, 5.12) - inset(x, side))
             scene.add(
                 "lichen",
                 (x, y, -0.11),
@@ -96,6 +104,8 @@ def ford(scene):
     # downstream of each brace and in the shallows.
     for i in range(198):
         x, y = rng.uniform(-73, 73), rng.uniform(24.89, 33.11)
+        if abs(y-29) > 4.1-inset(x, 1 if y>29 else -1):
+            continue
         scene.add(
             "foam",
             (x, y, -0.316),
@@ -177,91 +187,31 @@ def rise(scene, height):
     scene.add(
         "rock",
         (-38 - 2.3 * height / length, 0, height * 0.5 - 2.3 * 40 / length),
-        (length, 12, 4.6),
+        (length, 7, 4.6),
         pitch=pitch,
         solid=True,
     )
-    scene.add("earth", (-38, 0, height / 2 + 0.033), (length, 6.2, 0.04), pitch=pitch)
-    scene.add("rock", (-67, 0, height / 2), (18, 13, height), solid=True)
-    scene.add("earth", (-66, 0, height + 0.02), (16, 6.2, 0.04))
+    scene.add("rock", (-67, 0, height / 2), (18, 7, height), solid=True)
+    terrain_shell(scene, "ValeHill")
     for side in (-1, 1):
-        for i in range(22):
-            x = -20.63 - 2.55 * i
-            h = min(height, (-x - 18) * 0.1)
-            scene.add(
-                "shale", (x, side * 6.31, h / 2 - 0.12), (2.95, 1.57, h + 1.52), yaw=5 * sin(x), solid=True
-            )
-            scene.add(
-                "shale",
-                (x, side * 6.25, h * 0.5),
-                (4.61, 3.39, h + rng.uniform(1.72, 3.08)),
-                mesh="Crag",
-                yaw=rng.uniform(-11, 11),
-                roll=side * 8,
-            )
-            scene.add(
-                "lichen",
-                (x + sin(i), side * 7.46, h * 0.16),
-                (3.55, 3.4, h * 1.14 + 1.3),
-                mesh="Boulder",
-                yaw=i * 35,
-            )
-            scene.add(
-                "rock",
-                (x + 0.38, side * rng.uniform(5.12, 5.75), h + 0.079),
-                (rng.uniform(1.92, 2.78), rng.uniform(1.15, 1.96), rng.uniform(0.64, 1.36)),
-                mesh="Boulder",
-                yaw=i * 27,
-            )
-            for _ in range(5):
-                u = x + rng.uniform(-0.9, 1.2)
-                z = min(height, (-u - 18) * 0.1)
-                r = rng.uniform(0.2, 0.84)
-                scene.add(
-                    rng.choice(("shale", "lichen")),
-                    (u, side * rng.uniform(4.13, 5.42), z + 0.11 * r),
-                    (1.39 * r, r, r * 0.72),
-                    mesh="Boulder",
-                    yaw=rng.randrange(180),
-                )
-        for x in (-70, -55, -39, -23):
-            z = min(height, (-x - 18) * 0.1)
-            scene.add("ash", (x, side * 4.35, z + 0.49), (0.43, 0.43, 1.1), solid=True)
-            scene.add("iron", (x, side * 4.35, z + 0.85), (0.455, 0.455, 0.131))
-        for i in range(80):
-            x = -18.46 - i * 0.69
-            z = min(height, (-x - 18) * 0.1)
-            scene.add(
-                "rut",
-                (x, side * 1.12 + 0.12 * sin(x * 0.39), z + 0.057),
-                (0.658, 0.284, 0.039),
-                pitch=pitch if x > -58 else 0,
-            )
-            for j in range(3):
-                scene.add(
-                    "grass" if j else "sedge",
-                    (x + 0.18 * j, side * rng.uniform(3.53, 4.61), z + 0.081),
-                    (0.8, 0.75, rng.uniform(0.29, 0.44)),
-                    mesh="Grass",
-                    yaw=i * 47 + j * 91,
-                )
-            if rng.random() < 0.7:
-                scene.add(
-                    "silt",
-                    (x, side * rng.uniform(2.87, 3.27), z + 0.026),
-                    (0.62, rng.uniform(0.48, 0.91), 0.084),
-                    mesh="Sett",
-                    pitch=pitch if x > -58 else 0,
-                )
-            if rng.random() < 0.51:
-                scene.add(
-                    "cobble",
-                    (x, side * rng.uniform(1.66, 2.15), z + 0.04),
-                    (0.26, 0.34, 0.09),
-                    mesh="Sett",
-                    pitch=pitch if x > -58 else 0,
-                    yaw=rng.randrange(-9, 10),
-                )
+        for i in range(112):
+            x = -18.32 - i*.5
+            z = min(height, (-x-18)*.1)
+            mid = track(x)
+            slope = pitch if x > -58 else 0
+            if rng.random() < .68:
+                scene.add("grass", (x, mid+side*rng.uniform(3.36,3.94), z+.15),
+                          (.82,.73,rng.uniform(.37,.68)), mesh="Grass",yaw=rng.randrange(360))
+            if rng.random() < .13:
+                r = rng.uniform(.39,1.29)
+                scene.add("lichen", (x,mid+side*4.18,z-.16), (1.36*r,r,.89*r),
+                          mesh="Boulder", yaw=rng.randrange(180))
+            for j in range(6):
+                if rng.random() < .14 + .006*i: continue
+                y = mid+side*(.24+.5*j+.035*sin(x+j))
+                scene.add(rng.choice(("rock","grit","cobble")), (x,y,z+.041),
+                          (rng.uniform(.33,.426),rng.uniform(.34,.406),.078),
+                          mesh="Sett", pitch=slope, yaw=rng.uniform(-4,4))
     for i in range(-2, 3):
         scene.add("shale", (-75.2, i * 2.75, 4.03), (4.61, 4.88, 4.8 + sin(i)), mesh="Crag", yaw=i * 28)
     scene.add("rock", (-75.2, 0, 4.67), (1.7, 13.4, 1.6), solid=True)

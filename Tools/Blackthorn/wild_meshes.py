@@ -9,6 +9,7 @@ from math import cos, hypot, sin, tau
 from random import Random
 
 import craft
+import landscape
 
 
 def tint(hex_code, factor=1):
@@ -414,6 +415,8 @@ def shapes():
         name: part.unit_box()
         for name, part in {
             **craft.library(Shape, tint),
+            "ValeBanks": landscape.banks(Shape, tint),
+            "ValeHill": landscape.hillside(Shape, tint, -76, -18),
             "Massif": massif(),
             "Heath": heath(),
             "Rowan": rowan(),

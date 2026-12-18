@@ -186,7 +186,9 @@ def handcart(scene):
         scene.add("timber", (0, side * 0.84, 0.64), (0.22, 0.22, 0.35), mesh="Cylinder", roll=90)
     barrel(scene, -1.62, 0.41)
     for i in range(3):
-        scene.add("reed", (-0.62 + 0.56 * i, 0, 1.19), (0.64, 1.06, 1.21 - 0.14 * i), mesh="Sphere")
+        scene.add("straw", (-.62+.59*i, 0, 1.09), (.57, 1.06, .61), mesh="Sheaf")
+        for y in (-.29, .29):
+            scene.add("bark", (-.62+.59*i, y, 1.09), (.58, .045, .63), mesh="Hewn")
 
 
 def sign(scene, x, y):

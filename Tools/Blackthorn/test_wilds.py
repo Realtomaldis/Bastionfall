@@ -57,7 +57,7 @@ class WildsTest(unittest.TestCase):
         library = shapes()
         parts = [p for p in self.scene.parts if p.mesh in library]
         self.assertEqual(set(library), {p.mesh for p in parts})
-        self.assertFalse(any(p.solid for p in parts))
+        self.assertEqual({p.mesh for p in parts if p.solid}, {"ValeBanks", "ValeHill"})
         # Count actual triangle submissions in the worst case, before frustum culling.
         self.assertLess(sum(len(library[p.mesh].faces) for p in parts), 4_300_000)
         self.assertLess(sum(len(library[p.mesh].faces) for p in parts if detail_range(p) == 0), 850_000)
@@ -109,6 +109,30 @@ class WildsTest(unittest.TestCase):
             self.assertAlmostEqual(ramp.centre[0] + u * cos(a) - v * sin(a), x)
             self.assertAlmostEqual(ramp.centre[2] + u * sin(a) + v * cos(a), z)
             self.assertLess(ramp.centre[2] + u * sin(a) - v * cos(a), 0)
+
+    def test_vale_repairs(self):
+        from landscape import inset
+        offsets = [(inset(x, -1)-inset(x, 1))/2 for x in range(-75, 76)]
+        self.assertLess(min(offsets), -.8)
+        self.assertGreater(max(offsets), .8)
+        for x in (0, 27):
+            self.assertEqual(inset(x, -1), inset(x, 1))
+        tiles = [p for p in self.scene.parts if p.group == "Lanes" and p.mesh == "Sett"]
+        for y in (16, 22, 35, 37):
+            landing = [p.centre[0] for p in tiles if abs(p.centre[1]-y) < .31
+                       and abs(p.centre[0]-27) < .76]
+            self.assertGreaterEqual(len(landing), 3)
+            self.assertAlmostEqual((max(landing)+min(landing))/2, 27)
+        for side in (-1, 1):
+            for depth in (6.34, 7.66):
+                wall = [p for p in self.scene.parts if p.group == "Bastion"
+                        and p.mesh == "Ashlar" and p.centre[1] == depth*side]
+                self.assertGreater(len(wall), 70)
+                for z in {p.centre[2] for p in wall}:
+                    run = sorted((p.centre[0]-p.size[0]/2, p.centre[0]+p.size[0]/2)
+                                 for p in wall if p.centre[2] == z)
+                    for left, right in zip(run, run[1:]):
+                        self.assertAlmostEqual(right[0]-left[1], .024)
 
     def test_house_paths(self):
         """Walk to every doorstep from the north road, crossing the water only on decks."""

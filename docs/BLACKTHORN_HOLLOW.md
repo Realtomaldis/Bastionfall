@@ -22,7 +22,7 @@ The host checks the original target again at contact, 0.32 seconds into a cut. A
 
 ## Environment rebuild
 
-The launcher generates a separate `BlackthornHollow_Abbey` level. Close the editor before launching. Reuse the existing local recruit and enemy loadouts. Keep the earlier maps and their material assets. To revisit an existing Duels level, pass `-Folder BlackthornHollow_Duels`.
+The launcher generates a separate `BlackthornHollow_Vale` level. Close the editor before launching. Reuse the existing local recruit and enemy loadouts. Keep the earlier maps and their material assets. To revisit an existing Duels level, pass `-Folder BlackthornHollow_Duels`.
 
 The [carved details](../Tools/Blackthorn/craft.py) and [landscape meshes](../Tools/Blackthorn/wild_meshes.py) are original geometry generated for Bastionfall. The concept images guided the silhouettes and materials. No image sheets are applied to the scenery.
 
@@ -33,7 +33,7 @@ The [carved details](../Tools/Blackthorn/craft.py) and [landscape meshes](../Too
 
 ## Wilds walk
 
-The Abbey map adds twelve named chapel memorials and has ten additional homes. They are residential exteriors with closed doors. The four shops and the castle still provide services.
+The Vale map adds twelve named chapel memorials and has ten additional homes. They are residential exteriors with closed doors. The four shops and the castle still provide services.
 
 1. On the north approach, look for the weaver’s hanging cloth and the croft’s stack of split logs. Check the exposed roots beside the pasture fence. Follow the wheel tracks to the gate.
 2. Circle the keep to the west. A lane beyond the well leads to the orchard house. Continue past the barracks and chapel to the chandler’s shelves of wax pillars.
@@ -48,7 +48,7 @@ From the north road, the cottage on the right has a thick straw roof with a roll
 
 Plaster, cloth and water have clean colours. Boards, tiles and straw bundles vary slightly from piece to piece. Grass has broad patches, soil has smaller patches and masonry has faint grain. Rain leaves straw mostly matte while slate and wheel tracks catch more light.
 
-The launcher defaults to `Content/BlackthornHollow_Abbey`. If you have a previous version, close the editor, check that you are on `m1/blackthorn-hollow`, run `git pull --ff-only` and continue at step 2. The maps share the same tab name. Check the Content Browser folder. Wilds includes the Living level’s shop doors, materials and clock. Opening the older saved level will show its original scenery. Earlier levels keep their original entrances. For fixed lighting comparisons, turn off **Living Village** on **Blackthorn Survey** and use **Dusk Lighting** before playing.
+The launcher defaults to `Content/BlackthornHollow_Vale`. If you have a previous version, close the editor, check that you are on `m1/blackthorn-hollow`, run `git pull --ff-only` and continue at step 2. The maps share the same tab name. Check the Content Browser folder. Wilds includes the Living level’s shop doors, materials and clock. Opening the older saved level will show its original scenery. Earlier levels keep their original entrances. For fixed lighting comparisons, turn off **Living Village** on **Blackthorn Survey** and use **Dusk Lighting** before playing.
 
 ## Open the level
 
@@ -77,9 +77,9 @@ The launcher defaults to `Content/BlackthornHollow_Abbey`. If you have a previou
 
 ### Repeat or recover
 
-- The launcher reuses an existing level. The normal project startup map remains Third Person. Open the saved map again through the launcher or the Content Browser under `Content/BlackthornHollow_Abbey`. For an existing earlier version, append `-Folder BlackthornHollow_Raiders`, `-Folder BlackthornHollow_Company2`, `-Folder BlackthornHollow_Motion`, `-Folder BlackthornHollow_Harness`, `-Folder BlackthornHollow_Wilds`, `-Folder BlackthornHollow_Living`, `-Folder BlackthornHollow_Patrol`, `-Folder BlackthornHollow_Trades`, `-Folder BlackthornHollow_Thatch`, `-Folder BlackthornHollow_Dusk` or `-Folder BlackthornHollow`. An unused folder always generates the latest version.
-- The generator leaves occupied folders untouched. To test a revised generator or recover from a partial run, append `-Folder BlackthornHollow_Abbey2` to the launcher command. Use an unused suffix. Keep existing work until the new version is reviewed.
-- If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow_Abbey.pending` means the first run did not confirm success. A partially written map may exist.
+- The launcher reuses an existing level. The normal project startup map remains Third Person. Open the saved map again through the launcher or the Content Browser under `Content/BlackthornHollow_Vale`. For an existing earlier version, append `-Folder BlackthornHollow_Raiders`, `-Folder BlackthornHollow_Company2`, `-Folder BlackthornHollow_Motion`, `-Folder BlackthornHollow_Harness`, `-Folder BlackthornHollow_Wilds`, `-Folder BlackthornHollow_Living`, `-Folder BlackthornHollow_Patrol`, `-Folder BlackthornHollow_Trades`, `-Folder BlackthornHollow_Thatch`, `-Folder BlackthornHollow_Dusk` or `-Folder BlackthornHollow`. An unused folder always generates the latest version.
+- The generator leaves occupied folders untouched. To test a revised generator or recover from a partial run, append `-Folder BlackthornHollow_Vale2` to the launcher command. Use an unused suffix. Keep existing work until the new version is reviewed.
+- If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow_Vale.pending` means the first run did not confirm success. A partially written map may exist.
 - The generated map and materials are local Unreal assets. Review them in the editor before adding them to Git. Keep the chosen map and its Materials folder together under Git LFS. Leave alternate drafts, logs and build output out of the commit.
 
 ## Start screen and HUD
@@ -190,7 +190,7 @@ In Endless, recruit both classes and watch a duel from street height and command
 
 ### Endless enemies
 
-With Unreal closed, run the launcher to generate `BlackthornHollow_Abbey`. Older saved levels keep the previous enemies. The generator saves each mesh, skeleton and animation sequence before building the Animation Blueprint and one-dimensional blend space in `Company/<role>`. Check for `BHCompany` entries in the Output Log when each role first appears.
+With Unreal closed, run the launcher to generate `BlackthornHollow_Vale`. Older saved levels keep the previous enemies. The generator saves each mesh, skeleton and animation sequence before building the Animation Blueprint and one-dimensional blend space in `Company/<role>`. Check for `BHCompany` entries in the Output Log when each role first appears.
 
 | First wave | Role | Recognition and motion | Bones | Triangles |
 | --- | --- | --- | --- | --- |

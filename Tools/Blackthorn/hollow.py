@@ -235,10 +235,10 @@ class Hollow:
         self.add("silt", (-23.35, 10.46, -0.019), (10.21, 1.18, 0.07))
         # Footbridge trail passes the rear of the bakehouse and turns towards the far bank.
         self.add("silt", (19.39, 8.0, -0.017), (1.05, 9.0, 0.065))
-        self.add("silt", (22.8425, 13.13, -0.017), (7.955, 1.26, 0.065))
+        self.add("silt", (22.5525, 13.13, -0.017), (7.375, 1.26, 0.065))
         for y, length in ((18.25, 11.5), (35.8, 3.6)):
-            self.add("silt", (27.58, y, -0.017), (1.52, length, 0.065))
-        self.add("silt", (15.06, 36.87, -0.017), (23.52, 1.46, 0.065))
+            self.add("silt", (27, y, -0.017), (1.52, length, 0.065))
+        self.add("silt", (14.77, 36.87, -0.017), (22.94, 1.46, 0.065))
         for i in range(53):
             x = -9.53 + i * 0.365
             for side in (-1, 1):
@@ -341,6 +341,40 @@ class Hollow:
             self.add("oak", (x, y - 0.34 * side, 3.05), (0.17, 1.23, 0.15))
             self.beam("timber", (x, y, 2.4), (x, y - 0.6 * side, 3.05), 0.13)
             self.lantern(x, y - 0.77 * side, 2.57)
+
+    def lane_tiles(self):
+        # Fill the connecting paths after doorsteps and main roads have been laid.
+        rng = Random(109)
+        beds = [p for p in self.parts if p.group == "Lanes" and p.mesh == "Cube"]
+        beds += [p for p in self.parts if p.group == "Roads" and p.centre[0] < -10]
+        occupied = {}
+        def cells(x, y, w, d):
+            for i in range(int((x-w)*2), int((x+w)*2)+1):
+                for j in range(int((y-d)*2), int((y+d)*2)+1):
+                    yield i, j
+        for p in self.parts:
+            if p.mesh == "Sett" or p.group in ("Road shoulders", "Doorsteps"):
+                x, y, _ = p.centre
+                r = hypot(*p.size[:2])/2
+                for key in cells(x,y,r,r):
+                    occupied.setdefault(key, []).append((x,y,r))
+        self.group = "Lanes"
+        for p in beds:
+            x, y, _ = p.centre
+            w, d, _ = p.size
+            nx, ny = max(2,round(w/.44)), max(2,round(d/.39))
+            for i in range(nx):
+                for j in range(ny):
+                    u = x + w*((i+.5)/nx-.5)
+                    v = y + d*((j+.5)/ny-.5)
+                    if 23.46 < v < 34.54 and abs(u-27)<1: continue
+                    a, b = w/nx/2, d/ny/2
+                    if any(abs(u-X)<a+r and abs(v-Y)<b+r for key in cells(u,v,a,b)
+                           for X,Y,r in occupied.get(key, ())):
+                        continue
+                    self.add(rng.choice(("cobble","rock","grit")), (u,v,.026),
+                             (2*a-.048,2*b-.043,rng.uniform(.075,.094)),
+                             mesh="Sett", yaw=rng.uniform(-2,2))
 
     def bridge(self, x, w):
         self.group = "East Bridge" if x == 0 else "Footbridge"
@@ -617,41 +651,40 @@ class Hollow:
         self.add("ash", (0.39, 0, 4.12), (0.41, 2.71, 0.22))
         self.add("brass", (-3.05, 0, 23.72), (0.19, 0.19, 2.6), mesh="Cylinder")
         self.add("standard", (-3.05, 1.82, 24.17), (0.64, 3.55, 1.18), mesh="Pennant", pitch=4, roll=9)
-        for x in (-5, 4):
+        for x in (-2.35, 2.35):
             for s in (-1, 1):
-                self.add("timber", (x, s * 3.87, 0.94), (0.23, 0.23, 1.88))
-                self.lantern(x, s * 3.87, 2.03, 3.6)
+                self.add("timber", (x, s * 4.85, 0.94), (0.23, 0.23, 1.88))
+                self.lantern(x, s * 4.85, 2.03, 3.6)
 
-        # Running bond on the curtain walls, below the merlons.
-        for side in (-1, 1):
-            for k in range(8):
-                n = 11 + k % 2
-                for i in range(n):
-                    self.add(
-                        "stone" if (i + 2 * k) % 5 else "ash",
-                        (-4.8 + (i + 0.5) * 9 / n, side * 7.66, 0.25 + k * 0.49),
-                        (9 / n - 0.016, 0.17, 0.47),
-                    )
         self.ramparts()
 
     def ramparts(self):
         rng = Random(303)
+
+        def bond(fixed, lo, hi, rows, along_y=False, base=0):
+            # Cut the two end stones to fit instead of overlaying a second bond.
+            count = max(2, round((hi-lo)/.86))
+            step = (hi-lo)/count
+            for row in range(rows):
+                joints = [lo] + [lo+(i+.5*(row%2))*step
+                                 for i in range(1-row%2, count)] + [hi]
+                for a, b in zip(joints, joints[1:]):
+                    mid = (a+b)/2
+                    xy = (fixed, mid) if along_y else (mid, fixed)
+                    self.add(rng.choice(("stone","stone","ash","shale")),
+                             (*xy, base+.25+row*.49), (b-a-.024,.16,.466),
+                             yaw=90 if along_y else 0, mesh="Ashlar")
+
         for s in (-1, 1):
-            # Stagger block joints and darken the courses beside the damp ground.
-            for row in range(8):
-                count = 11 + row % 2
-                for i in range(count):
-                    x = -5.48 + (i + 0.5) * 10.72 / count
-                    stone = rng.choice(
-                        ("lichen", "shale", "stone")
-                        if row < 2
-                        else ("ash", "stone", "stone", "stone", "shale")
-                    )
-                    self.add(
-                        stone,
-                        (x, s * 7.64, 0.25 + row * 0.49),
-                        (10.72 / count - 0.035, rng.uniform(0.14, 0.23), 0.46),
-                    )
+            bond(s*7.66, -5.48, 5.24, 8)
+            bond(s*6.34, -4.95, 3.63, 8)
+            lo, hi = sorted((s*1.9, s*5.08))
+            for face in (-6.8, -5.2):
+                bond(face, lo, hi, 8, True)
+            lo, hi = sorted((s*2.04, s*3.85))
+            for face in (4.95, 7.05):
+                bond(face, lo, hi, 12, True)
+            bond(s*2, 4.95, 7.05, 2, base=3.05)
             for x in (-3.14, 0, 3.14):
                 self.add("mortar", (x, 7.80 * s, 1.75), (0.62, 0.49, 3.51))
                 self.add("ash", (x, 7.82 * s, 3.58), (0.8, 0.66, 0.29))
@@ -665,6 +698,8 @@ class Hollow:
             self.add("banner", (-6.87, s * 3.55, 2.67), (0.1, 1.1, 2.56))
             self.add("brass", (-6.96, s * 3.55, 2.94), (0.07, 0.5, 0.5), roll=45)
             self.add("banner", (-7.01, s * 3.55, 2.94), (0.07, 0.3, 0.3), roll=45)
+        for face in (4.945, 7.055):
+            bond(face, -2.04, 2.04, 3, True, 4.91)
         self.add("oak", (-6.97, 0, 4.14), (0.71, 9.27, 0.32))
 
     def porch(self):
@@ -702,11 +737,11 @@ class Hollow:
             self.add("shale", (x, y, z), (d + 0.45, d + 0.45, 0.33), mesh="Cylinder")
         # Stagger visible stone courses and leave recessed mortar joints.
         count = round(2 * pi * radius / 0.88)
-        for k in range(int(h * 0.77 / 0.48)):
+        for k in range(round((h - .68) / .48)):
             for j in range(count):
                 a = (j + (k % 2) / 2) * 2 * pi / count
                 surface = ("stone", "stone", "ash", "stone", "stone", "shale")[(j * 37 + k * 17 + j * k) % 6]
-                r = radius - 0.082
+                r = radius - 0.064
                 self.add(
                     surface,
                     (x + r * cos(a), y + r * sin(a), k * 0.48 + 0.24),
@@ -716,10 +751,10 @@ class Hollow:
         for i in range(12):
             a = i * pi / 6
             u, v = cos(a), sin(a)
-            self.add("mortar", (x + radius * u, y + radius * v, h - 1.92), (0.16, 0.48, 1.56), yaw=i * 30)
+            self.add("mortar", (x + (radius+.048) * u, y + (radius+.048) * v, h - 1.92), (0.16, 0.48, 1.56), yaw=i * 30)
             self.add(
                 "glass",
-                (x + (radius + 0.09) * u, y + (radius + 0.09) * v, h - 1.91),
+                (x + (radius + 0.15) * u, y + (radius + 0.15) * v, h - 1.91),
                 (0.06, 0.21, 1.07),
                 yaw=i * 30,
             )
@@ -793,5 +828,6 @@ class Hollow:
         self.cottage()
         self.chapel()
         village(self)
+        self.lane_tiles()
         plant(self, PLOTS)
         return self
