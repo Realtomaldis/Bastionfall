@@ -11,9 +11,55 @@ namespace HollowTactics
 		return Facing+std::clamp(std::remainder(Desired-Facing,360.),-Limit,Limit);
 	}
 
-	inline bool Crowding(double CurrentSquared, double NextSquared)
+	inline bool Crowding(double CurrentSquared, double NextSquared, double Clearance = 106.)
 	{
-		return NextSquared < 106.*106. && NextSquared < CurrentSquared;
+		return NextSquared < Clearance*Clearance && NextSquared < CurrentSquared;
+	}
+
+	// Rebuilt each siege step. A sword already in motion keeps its place.
+	template<class Unit>
+	struct Pair
+	{
+		Unit* Lead = nullptr;
+		Unit* Wing = nullptr;
+		int Others(Unit* Self) const
+		{
+			return int(Lead && Lead != Self) + int(Wing && Wing != Self);
+		}
+		bool Claim(Unit* Self)
+		{
+			if (Self == Lead || Self == Wing) return true;
+			if (Wing) return false;
+			(Lead ? Wing : Lead) = Self;
+			return true;
+		}
+	};
+
+	// The second fighter takes the open shoulder. Fade the offset near
+	// contact so a stationary opponent never induces continuous circling.
+	inline double Flank(double LeadAcross, double Across, double Distance)
+	{
+		const double Sign = std::abs(LeadAcross) > 35. ? (LeadAcross > 0 ? -1. : 1.) :
+			(Across < 0 ? -1. : 1.);
+		return Sign*125.*std::clamp((Distance-160.)/95.,0.,1.);
+	}
+
+	inline double ClosingStep(double Gap, double Ideal)
+	{
+		return Gap > Ideal+16. ? Gap-Ideal : 0.;
+	}
+
+	// Try shallow corrections first. A blocked fighter can slide along a
+	// wall but cannot reverse course or alternate sides at random.
+	template<class Clear>
+	int Steering(int Preferred, Clear CanStep)
+	{
+		for (int Angle : {0, 32, 62, 86})
+		{
+			if (CanStep(Preferred*Angle)) return Preferred*Angle;
+			if (Angle && CanStep(-Preferred*Angle)) return -Preferred*Angle;
+		}
+		return 180;
 	}
 
 	struct Footwork
@@ -64,7 +110,21 @@ namespace HollowTactics
 	inline int Relief(const Endless::Front (&Lines)[4], int Home, int Previous)
 	{
 		const auto& Own = Lines[Home];
-		if (!Own.Pending && !Own.Living) return Endless::Support(Lines,Home);
+		if (!Own.Pending && !Own.Living)
+		{
+			int Choice = Home;
+			double Peak = 0.;
+			for (int I=0; I<4; ++I)
+			{
+				const auto& F = Lines[I];
+				if (!F.Living || F.Assigned >= 40) continue;
+				const double Danger = std::clamp((2700.-F.Nearest)/300.,0.,6.);
+				const double Need = (F.Living+Danger+(F.Assigned ? 0. : 2.))/(1.+F.Assigned)
+					+ (I==Previous ? .85 : 0.);
+				if (Need > Peak) { Choice = I; Peak = Need; }
+			}
+			return Choice;
+		}
 		if (Own.Assigned < 2 || Own.Living >= Own.Assigned || Own.Nearest < 2100.) return Home;
 		int Best = Home;
 		double Peak = 0.;

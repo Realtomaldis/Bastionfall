@@ -93,6 +93,9 @@ private:
 	double EngageUntil = 0.;
 	double FacingAt = -1.;
 	double NextShift = 0.;
+	// Host-only timing for a second attacker and relief assignments.
+	double NextOpening = 0.;
+	double ReliefUntil = 0.;
 	double BypassUntil = 0.;
 	bool bReportedFight = false;
 	double WithdrawUntil = 0.;

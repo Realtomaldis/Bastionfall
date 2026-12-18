@@ -264,7 +264,7 @@ void AVillageGuard::PlanRoute()
 		for (const auto& Entry : Survey->Raiders)
 			if (Entry.IsValid() && Entry->Life>0)
 				People.push_back(HollowPatrol::XY(Entry->GetActorLocation()));
-	if (Blockages >= 3)
+	if (!bForming && Blockages >= 3)
 	{
 		Blockages = 0;
 		Route = Survey->GetStreets().StepAside(HollowPatrol::XY(Here),People);
@@ -281,9 +281,20 @@ void AVillageGuard::PlanRoute()
 		Speed = 430.f;
 		if (Route.empty())
 		{
-			if (++Blockages >= 2 || Decisions.FRand() < .35f)
-				Route = Survey->GetStreets().StepAside(HollowPatrol::XY(Here),People);
-			Pause(Duty::Wait,Decisions.FRandRange(.14f,.38f),LineYaw);
+			// An occupied post may stay occupied for the whole exchange.
+			// Stage one rank behind it instead of wandering between retries.
+			const FVector Out = FRotator(0,LineYaw,0).Vector();
+			const FVector Across(-Out.Y,Out.X,0.);
+			const double Sign = RosterSlot%2 ? 1. : -1.;
+			for (double Side : {0., Sign*150., -Sign*150.})
+			{
+				const FVector Reserve = LinePost-Out*150.+Across*Side;
+				if (Survey->GetStreets().HeightAt(HollowPatrol::XY(Reserve)) < 0) continue;
+				if (FVector::DistSquared2D(Here,Reserve) < 45.*45.) break;
+				Route = PathTo(Reserve,People);
+				if (!Route.empty()) return;
+			}
+			Pause(Duty::Wait,.42f+.035f*Temper,LineYaw);
 		}
 		return;
 	}
@@ -406,6 +417,7 @@ void AVillageGuard::Patrol(float DeltaSeconds)
 	};
 	auto MakeWay = [&]()
 	{
+		if (bForming) WalkSpeed = 0.f;
 		Route.clear();
 		Destination = INDEX_NONE;
 		++Blockages;

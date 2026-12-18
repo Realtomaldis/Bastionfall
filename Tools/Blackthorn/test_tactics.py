@@ -16,6 +16,19 @@ class TacticsTest(unittest.TestCase):
 #include <cassert>
 using namespace HollowTactics;
 int main(){
+    int fighters[4] = {};
+    Pair<int> duel;
+    assert(duel.Claim(fighters) && duel.Claim(fighters));
+    assert(duel.Others(fighters)==0);
+    assert(duel.Claim(fighters+1) && !duel.Claim(fighters+2));
+    assert(duel.Others(fighters+1)==1 && duel.Others(fighters+2)==2);
+    assert(Flank(90,30,350)==-125 && Flank(-90,30,350)==125);
+    assert(Flank(0,-60,310)<0 && Flank(0,60,310)>0);
+    assert(Flank(70,60,155)==0 && ClosingStep(150,142)==0);
+    assert(ClosingStep(180,142)==38);
+    assert(Steering(1,[](int){return true;})==0);
+    assert(Steering(1,[](int a){return a < -40;})==-62);
+    assert(Steering(-1,[](int){return false;})==180);
     assert(Turn(179,-179,.05)==181);
     assert(Turn(-179,179,.05)==-181);
     assert(Turn(0,180,.05)==12.25);
@@ -24,6 +37,8 @@ int main(){
     assert(Pursuit(true,false)>Pursuit(false,false));
     assert(Pursuit(false,true)>Pursuit(false,false));
     assert(Crowding(115*115,100*100));
+    assert(Crowding(145*145,129*129,131));
+    assert(!Crowding(145*145,129*129,112));
     assert(!Crowding(85*85,95*95));
     assert(!Crowding(115*115,112*112));
     for(double dt : {.016,.033,.05,.08,.12}){
@@ -69,6 +84,11 @@ int main(){
     assert(Relief(f,0,0)==1);
     f[1].Living=0;
     assert(Relief(f,0,1)==0);
+    f[2].Living=3; f[2].Nearest=3800;
+    f[3].Living=1; f[3].Nearest=950;
+    assert(Relief(f,0,2)==3);
+    f[3].Assigned=4;
+    assert(Relief(f,0,2)==2);
     auto idle=Defence(140,true,false,false,false,false,52,0,10);
     assert(Defence(250,true,true,false,false,false,25,0,10)<idle);
     assert(Defence(185,false,false,false,true,false,52,0,10)<idle);
