@@ -9,7 +9,7 @@ from footman_actions import enemy_actions
 class RaiderMotionTests(unittest.TestCase):
     def test_attacks_and_falls(self):
         names = ['idle', 'walk', 'run', 'impact', 'block', 'attack', 'attack__2_', 'slash',
-                 'crouch_block', 'death', 'death__2_', 'slash__2_']
+                 'crouch_block', 'death', 'death__2_', 'slash__2_', 'attack__3_', 'block__2_']
         clips = [f'FM_V2_FK_{i:03}_{label}' for i, label in enumerate(names, 1)]
         fast = enemy_actions('Waxbound', clips)
         heavy = enemy_actions('Warden', clips)

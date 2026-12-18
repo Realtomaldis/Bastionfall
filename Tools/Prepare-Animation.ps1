@@ -78,3 +78,7 @@ if ($Retarget) { Select-String -LiteralPath $Log -SimpleMatch "max limb error" |
 Select-String -LiteralPath $Log -SimpleMatch $Marker
 if ($Archers -or $ApplyFootman -or $Enemies -or $Player -or $RefreshMelee) { Select-String -LiteralPath $Log -SimpleMatch "Company soles" | Select-Object -Last 3 }
 if ($Enemies) { Select-String -LiteralPath $Log -SimpleMatch "Raider stride" | ForEach-Object { Write-Host $_.Line } }
+if ($RefreshMelee) {
+    Select-String -LiteralPath $Log -Pattern '(Footman|Waxbound|Warden) action Strike[0-9]+ uses ' |
+        ForEach-Object { Write-Host $_.Line }
+}

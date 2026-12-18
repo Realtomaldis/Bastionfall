@@ -479,6 +479,7 @@ bool ReviewCompanyMotion(FCompanyAppearance& Kit, const FString& UnitKind)
 {
 	struct FCandidate { FName Key; UAnimSequence* Clip; HollowDuel::Review Motion; };
 	TArray<FCandidate> Candidates;
+	TArray<FCandidate> TroopAttacks;
 	TArray<FName> Labels;
 	Kit.Actions.GetKeys(Labels);
 	Labels.Sort(FNameLexicalLess());
@@ -499,7 +500,12 @@ bool ReviewCompanyMotion(FCompanyAppearance& Kit, const FString& UnitKind)
 				Key == TEXT("Fall") || Key == TEXT("Loose") || Key == TEXT("Aim")) return false;
 			Kit.Actions.Remove(Key);
 		}
-		else if (Attack) Candidates.Add(FCandidate{Key,Clip,Motion});
+		else if (Attack)
+		{
+			Candidates.Add(FCandidate{Key,Clip,Motion});
+			if (UnitKind != TEXT("Player") && Key.ToString().StartsWith(TEXT("Strike")))
+				TroopAttacks.Add(FCandidate{Key,Clip,Motion});
+		}
 		else if (Key == TEXT("Guard") || Key == TEXT("Parry"))
 			Kit.ContactPhase.Add(Key,float(Motion.CoverPhase));
 	}
@@ -515,14 +521,19 @@ bool ReviewCompanyMotion(FCompanyAppearance& Kit, const FString& UnitKind)
 		Kit.ContactPhase.Add(Key,Phase);
 	}
 	if (Candidates.IsEmpty()) return false;
-	// Named takes and numbered variants can be duplicates of the same motion.
-	// Select on direction and compactness, independent of the FBX file order.
+	// Named takes duplicate the numbered pool. Keep the role-specific order
+	// of surviving Attack takes so one low-cost pose cannot win every slot.
+	int32 ActionIndex = 0;
 	for (FName Label : {FName(TEXT("Cut")), FName(TEXT("Reverse")), FName(TEXT("Counter"))})
 	{
 		const bool Reverse = Label != TEXT("Cut");
 		const FCandidate* Best = &Candidates[0];
-		for (const auto& Item : Candidates)
-			if (Item.Motion.Cost(Reverse) < Best->Motion.Cost(Reverse)) Best = &Item;
+		if (!TroopAttacks.IsEmpty())
+			Best = &TroopAttacks[ActionIndex % TroopAttacks.Num()];
+		else
+			for (const auto& Item : Candidates)
+				if (Item.Motion.Cost(Reverse) < Best->Motion.Cost(Reverse)) Best = &Item;
+		++ActionIndex;
 		Kit.Actions.Add(Label,Best->Clip);
 		Kit.ContactPhase.Add(Label,float(Best->Motion.Phase));
 		UE_LOG(LogTemp,Display,TEXT("BHDuel %s %s uses %s peak=%.3f"),*UnitKind,*Label.ToString(),

@@ -84,12 +84,12 @@ def install_units(units, message):
 
 
 if os.environ.get('BH_REFRESH_MELEE') == '1':
-    # Only these three roles use slash clips. Keep the exact active FK run
+    # Refresh active sword and maul kits. Keep the exact active FK run
     # and publish their new markers only after all selected kits have saved.
-    active_roles = {role: WEAPONS.get(role) for role in ('Footman', 'Player', 'Waxbound')
+    active_roles = {role: WEAPONS.get(role) for role in ('Footman', 'Player', 'Waxbound', 'Warden')
                     if (root/f'Saved/{role}Loadout.txt').is_file()}
     if not active_roles:
-        raise RuntimeError('No active slash loadouts found')
+        raise RuntimeError('No active melee loadouts found')
     install_units(active_roles, 'Melee refresh complete: ' + ', '.join(active_roles))
 elif os.environ.get('BH_PLAYER') == '1':
     install_units({'Player': None}, 'Player gameplay ready')

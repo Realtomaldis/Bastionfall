@@ -49,7 +49,8 @@ class FootmanMapping(TestCase):
         self.assertEqual(selected['Counter'], clips[6])
         self.assertEqual(selected['Kneel'], clips[8])
         self.assertEqual(selected['Rebound'], clips[11])
-        self.assertEqual(selected['Strike1'], clips[6])
+        self.assertEqual(selected['Strike0'], clips[6])
+        self.assertNotIn('Strike1', selected)
         self.assertNotIn(clips[10], selected.values())
         with self.assertRaises(ValueError):
             actions(clips[1:])
@@ -65,8 +66,24 @@ class FootmanMapping(TestCase):
         for table in (actions(clips), player_actions(clips), enemy_actions('Waxbound', clips),
                       enemy_actions('Warden', clips)):
             self.assertTrue(set(excluded).isdisjoint(table.values()))
-        self.assertEqual({name for name in actions(clips).values() if 'slash' in name},
+        self.assertEqual({name for name in player_actions(clips).values() if 'slash' in name},
                          {allowed[1], allowed[3], allowed[11]})
+
+    def test_standing_troop_attacks(self):
+        from footman_actions import actions, enemy_actions
+        labels = ['idle', 'walk', 'run', 'impact', 'block', 'attack', 'attack__2_', 'attack__3_',
+                  'attack__4_', 'crouch_idle', 'crouch_block', 'death', 'slash', 'slash__3_', 'slash__5_']
+        clips = [f'FM_V2_FK_{i:03}_{name}' for i, name in enumerate(labels, 1)]
+        kits = [actions(reversed(clips)), enemy_actions('Waxbound', clips), enemy_actions('Warden', clips)]
+        self.assertEqual(len({kit['Cut'] for kit in kits}), 3)
+        for kit in kits:
+            self.assertEqual([kit[key] for key in ('Cut', 'Reverse', 'Counter')],
+                             [kit[f'Strike{i}'] for i in range(3)])
+            self.assertEqual({kit[f'Strike{i}'] for i in range(3)}, set(clips[6:9]))
+            self.assertFalse(any('slash' in name for name in kit.values()))
+            self.assertEqual(kit['Guard'], clips[4])
+        with self.assertRaisesRegex(ValueError, 'Attack'):
+            actions(clips[:6] + clips[9:])
 
     def test_player_pack(self):
         from footman_actions import player_actions

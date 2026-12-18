@@ -20,7 +20,17 @@ def _eligible_groups(names):
     return groups
 
 
-def actions(names):
+def _troop_strikes(groups, role):
+    # Keep the numbered pool unique. The editor checks each take for spins
+    # before mapping its position to the opening cut, return and counter.
+    strikes = groups.get('attack', [])
+    if not strikes:
+        raise ValueError(f'{role} requires Sword and Shield Attack clips other than 006_attack')
+    offset = ('Footman', 'Waxbound', 'Warden').index(role) % len(strikes)
+    return strikes[offset:] + strikes[:offset]
+
+
+def actions(names, *, player=False):
     groups = _eligible_groups(names)
 
     def pick(label, index=0, fallback=None):
@@ -29,12 +39,13 @@ def actions(names):
             raise ValueError(f'Missing Footman {label}. Found {sorted(groups)}')
         return options[index % len(options)]
 
-    strikes = groups.get('slash', []) + groups.get('attack', [])
+    strikes = (groups.get('slash', []) + groups.get('attack', []) if player
+               else _troop_strikes(groups, 'Footman'))
     if not strikes:
         raise ValueError('No eligible attack or slash')
     table = dict(Idle=pick('idle'), Walk=pick('walk'), Run=pick('run'),
                  Cut=strikes[0], Reverse=strikes[1 % len(strikes)],
-                 Counter=pick('attack', fallback='slash'),
+                 Counter=pick('attack', fallback='slash') if player else strikes[2 % len(strikes)],
                  Guard=pick('block'), Parry=pick('block', 1),
                  Rebound=pick('impact', 1), ReboundBack=pick('impact', 2),
                  Stagger=pick('impact'), Kneel=pick('crouch idle', fallback='crouch block idle'),
@@ -46,7 +57,7 @@ def actions(names):
 def player_actions(names):
     """Keep the tested melee selection, including optional air and held guard takes."""
     clips = sorted(names)
-    selected = actions(clips)
+    selected = actions(clips, player=True)
     selected['Hold'] = selected.pop('Salute')
     jumps = [k for k in clips if re.fullmatch(r'FM_V2_FK_\d+_(?:sword_and_shield_)?jump[_0-9]*', k, re.I)]
     if jumps:
@@ -83,7 +94,7 @@ WEAPONS = {'Waxbound': 'Blade', 'Warden': 'Maul', 'Wisp': 'Bow'}
 
 
 def enemy_actions(role, names):
-    """Split melee variants between quick cuts and committed maul attacks."""
+    """Start each melee role on a different standing attack when available."""
     if role not in WEAPONS:
         raise ValueError(role)
     groups = _eligible_groups(names)
@@ -99,14 +110,12 @@ def enemy_actions(role, names):
                     Loose=pick('standing aim recoil'), Stagger=pick('standing react small from headshot'),
                     Fall=pick('standing death backward'))
     heavy = role == 'Warden'
-    strikes = groups.get('attack' if heavy else 'slash', [])
-    if not strikes:
-        raise ValueError(f'No eligible strikes for {role}')
+    strikes = _troop_strikes(groups, role)
     table = dict(Idle=pick('idle', 3 if heavy else 1), Walk=pick('walk', int(heavy)),
-                 Run=pick('run', int(heavy)), Cut=strikes[0], Reverse=strikes[-1],
-                 Guard=pick('block' if heavy else 'crouch block'),
-                 Parry=pick('block' if heavy else 'crouch block', 1),
-                 Counter=strikes[len(strikes)//2], Stagger=pick('impact', 2 if heavy else 1),
+                 Run=pick('run', int(heavy)), Cut=strikes[0], Reverse=strikes[1 % len(strikes)],
+                 Guard=pick('block', int(not heavy)),
+                 Parry=pick('block', int(heavy)),
+                 Counter=strikes[2 % len(strikes)], Stagger=pick('impact', 2 if heavy else 1),
                  Rebound=pick('impact', int(heavy)), ReboundBack=pick('impact', int(heavy)+1),
                  Fall=pick('death', int(heavy)))
     table.update({f'Strike{i}': name for i, name in enumerate(strikes)})
