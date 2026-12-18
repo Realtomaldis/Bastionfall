@@ -16,7 +16,7 @@ namespace HollowCombat
 	}
 	inline double DamageAlpha(double Age)
 	{
-		const double T = std::clamp(Age/.75,0.,1.);
+		const double T = std::clamp(Age/1.2,0.,1.);
 		return (1.-T)*(1.-T);
 	}
 	constexpr double Release = .18;
@@ -52,7 +52,7 @@ namespace HollowCombat
 	inline int Count(Impact Kind, double Distance, int Quality)
 	{
 		if (Quality <= 0 || Distance > 4200.) return 0;
-		if (Kind == Impact::StepDust) return Distance > 1050. ? 0 : Quality == 1 ? 1 : 3;
+		if (Kind == Impact::StepDust) return Distance > 1400. ? 0 : Quality == 1 ? 1 : 3;
 		if (Kind == Impact::GroundDust) return Distance > 1800. ? 0 : Quality == 1 ? 4 : 9;
 		const int Full = Kind == Impact::Parry || Kind == Impact::Masonry || Kind == Impact::Heavy ? 14 :
 			Kind == Impact::Arrow ? 5 : 9;
@@ -60,7 +60,7 @@ namespace HollowCombat
 	}
 	inline int Available(Impact Kind, double Distance, int Quality, int Used)
 	{
-		if (Kind == Impact::StepDust && Used >= Budget(Quality)/3) return 0;
+		if (Kind == Impact::StepDust && Used >= Budget(Quality)*2/3) return 0;
 		return std::max(0,std::min(Count(Kind,Distance,Quality),Budget(Quality)-Used));
 	}
 	inline bool Advance(float& Age, float Duration, float Step)

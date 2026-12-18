@@ -317,6 +317,26 @@ void AVillageHUD::DrawHUD()
 		DrawGuide(*Map, *Ledger, EVillageSite::None);
 		return;
 	}
+	if (!ShowingTitle() && !BlocksRun())
+	{
+		for (const auto& Mark : Map->Marks)
+		{
+			if (!Mark.bHighlight) continue;
+			const double AgeSeconds = Mark.Age;
+			const FVector WorldPoint = Mark.Position+Mark.Velocity*AgeSeconds-
+				FVector(0,0,.5*Mark.Gravity*AgeSeconds*AgeSeconds);
+			FVector2D Pixel, Trail;
+			if (!PlayerOwner->ProjectWorldLocationToScreen(WorldPoint,Pixel,true) ||
+				!PlayerOwner->ProjectWorldLocationToScreen(WorldPoint-Mark.Axis*Mark.Length*.65,Trail,true)) continue;
+			const float Strength = 1.f-Mark.Age/Mark.Duration;
+			const bool bPowder = Mark.Width >= 4.f;
+			const bool bHot = Mark.Colour.R > 1.f;
+			const float Stroke = Unit*(bPowder ? 7.f : bHot ? 2.f : 3.f);
+			const FLinearColor Tint = bPowder ? FLinearColor(.68f,.49f,.29f,.28f*Strength) :
+				bHot ? FLinearColor(1.f,.73f,.26f,Strength) : FLinearColor(.85f,.41f,.12f,Strength);
+			DrawLine(Pixel.X,Pixel.Y,Trail.X,Trail.Y,Tint,Stroke);
+		}
+	}
 	if (PlayerOwner->GetViewTarget() != PlayerOwner->GetPawn())
 	{
 		OpenSite = EVillageSite::None;
@@ -342,12 +362,12 @@ void AVillageHUD::DrawHUD()
 			const double BearingRad = FMath::DegreesToRadians(double(DamageBearing)-PlayerOwner->GetControlRotation().Yaw);
 			const FVector2D Outward(FMath::Sin(BearingRad),-FMath::Cos(BearingRad));
 			const FVector2D Tangent(-Outward.Y,Outward.X);
-			const FVector2D Apex = Middle+Outward*(129.*Unit);
+			const FVector2D Apex = Middle+Outward*(155.*Unit);
 			for (double Sign : {-1.,1.})
 			{
-				const FVector2D Wing = Apex+(Tangent*(Sign*22.)-Outward*11.)*Unit;
-				DrawLine(Apex.X,Apex.Y,Wing.X,Wing.Y,FLinearColor(.10f,.008f,.003f,DamageOpacity),7.f*Unit);
-				DrawLine(Apex.X,Apex.Y,Wing.X,Wing.Y,FLinearColor(1.f,.075f,.025f,DamageOpacity),4.f*Unit);
+				const FVector2D Wing = Apex+(Tangent*(Sign*32.)-Outward*17.)*Unit;
+				DrawLine(Apex.X,Apex.Y,Wing.X,Wing.Y,FLinearColor(.10f,.008f,.003f,DamageOpacity),10.f*Unit);
+				DrawLine(Apex.X,Apex.Y,Wing.X,Wing.Y,FLinearColor(1.f,.075f,.025f,DamageOpacity),6.f*Unit);
 			}
 		}
 		// One closing pair of brackets for the nearest deadline. Keep the aim point clear.

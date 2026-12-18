@@ -217,6 +217,7 @@ private:
 		FVector Position, Velocity, Axis;
 		FLinearColor Colour;
 		float Width, Length, Age, Duration, Gravity;
+		bool bHighlight = false;
 	};
 	TArray<FMark> Marks;
 	FRandomStream FragmentRandom{7319};
@@ -224,6 +225,7 @@ private:
 	TObjectPtr<UInstancedStaticMeshComponent> Fragments;
 	int32 UploadedMarks = 0;
 	friend class AVillageGuard;
+	friend class AVillageHUD;
 	TArray<TWeakObjectPtr<AVillageGuard>> Raiders;
 	TArray<TWeakObjectPtr<AVillageGuard>> FallenRaiders;
 	float SiegeClock = 0.f;

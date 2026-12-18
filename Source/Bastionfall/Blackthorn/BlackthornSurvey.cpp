@@ -600,6 +600,23 @@ void ABlackthornSurvey::Tick(float DeltaSeconds)
 		const auto* Block = Held.Find(TEXT("Guard"));
 		const bool bOnFoot = Wave > 0 && BastionHP > 0 && Viewer->GetViewTarget() == Character.Get()
 			&& VillageUI && !VillageUI->BlocksRun() && Book->GetRoster().Defenders[0].Health > 0;
+		static TAutoConsoleVariable<int32> PreviewFX(TEXT("bf.PreviewCombatFX"),0,
+			TEXT("Set to 1 on foot to preview local combat effects once without changing health."));
+		if (bOnFoot && PreviewFX.GetValueOnGameThread() == 1)
+		{
+			PreviewFX->Set(0,ECVF_SetByConsole);
+			FVector EyePosition;
+			FRotator EyeFacing;
+			Viewer->GetPlayerViewPoint(EyePosition,EyeFacing);
+			const FVector Ahead = EyeFacing.Vector();
+			const FVector CentrePoint = EyePosition+Ahead*260.;
+			const FVector OffsetRight = EyeFacing.RotateVector(FVector(0.,85.,0));
+			Scatter(CentrePoint-OffsetRight,-Ahead,HollowCombat::Impact::Parry);
+			Scatter(CentrePoint+OffsetRight,-Ahead,HollowCombat::Impact::Block);
+			Scatter(CentrePoint-FVector(0,0,72),-Ahead,HollowCombat::Impact::GroundDust);
+			Book->LocalImpact(7,float(EyeFacing.Yaw+90.));
+			UE_LOG(LogTemp,Display,TEXT("BHCombat preview active marks=%d"),Marks.Num());
+		}
 		Book->PoseHands(bOnFoot, Block && Controls->GetBoundActionValue(Block->Get()).Get<bool>(), DeltaSeconds);
 	}
 	Character->SetVillageRun(RunAction && !bOrbit && Viewer->GetViewTarget() == Character.Get()

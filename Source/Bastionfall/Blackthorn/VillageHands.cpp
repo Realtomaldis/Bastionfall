@@ -94,12 +94,17 @@ void UVillageLedger::ClientMelee_Implementation(int32 EventId, uint8 Direction)
 	}
 	else
 	{
-		ImpactTime = Now;
-		ImpactKind = EventId;
-		ImpactBearing = FRotator::DecompressAxisFromByte(Direction);
-		if (auto* UI = Cast<AVillageHUD>(CastChecked<APlayerController>(GetOwner())->GetHUD()))
-			UI->ConfirmContact(EventId,ImpactBearing);
+		LocalImpact(EventId,FRotator::DecompressAxisFromByte(Direction));
 	}
+}
+
+void UVillageLedger::LocalImpact(int32 EventId, float Bearing)
+{
+	ImpactTime = GetWorld()->GetTimeSeconds();
+	ImpactKind = EventId;
+	ImpactBearing = Bearing;
+	if (auto* UI = Cast<AVillageHUD>(CastChecked<APlayerController>(GetOwner())->GetHUD()))
+		UI->ConfirmContact(EventId,ImpactBearing);
 }
 
 void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
@@ -184,8 +189,8 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 	const double Kick = FMath::Clamp(GBlackthornKick.GetValueOnGameThread(),0.f,1.f)*Hit*
 		(ImpactKind == 7 ? 2. : ImpactKind == 6 ? 1.65 : ImpactKind == 5 ? .85 : VisualBeat == 3 ? 1.5 : .85);
 	const double LateralKick = ImpactKind >= 5 ?
-		-.35*Kick*FMath::Sin(FMath::DegreesToRadians(double(ImpactBearing)-Look.Yaw)) : 0.;
-	Eye->SetRelativeLocation(FVector(-.4*Kick,LateralKick,.16*Kick));
+		-1.15*Kick*FMath::Sin(FMath::DegreesToRadians(double(ImpactBearing)-Look.Yaw)) : 0.;
+	Eye->SetRelativeLocation(FVector(-1.35*Kick,LateralKick,.52*Kick));
 	const int32 FootBefore = int32(StridePhase/PI);
 	StridePhase = FMath::Fmod(StridePhase + DeltaSeconds*Speed*6.283185307/HollowPose::CycleLength(HollowPose::RunBlend(Speed)), 12.566370614);
 	if (FootBefore != int32(StridePhase/PI) && Walker->GetCharacterMovement()->IsMovingOnGround())

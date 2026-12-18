@@ -60,6 +60,7 @@ private:
 	UPROPERTY(Transient)
 	FBlackthornSkin ArmRig;
 	double VisualStart = -10.;
+	void LocalImpact(int32 EventId, float Bearing);
 	double ImpactTime = -10.;
 	double PredictedAt = -10.;
 	double LastInputAt = -10.;

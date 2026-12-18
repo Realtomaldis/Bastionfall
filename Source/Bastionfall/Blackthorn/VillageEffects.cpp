@@ -67,6 +67,7 @@ void ABlackthornSurvey::Scatter(FVector Point, FVector Direction, HollowCombat::
 
 	const int32 Quality = HollowCombat::Quality.GetValueOnGameThread();
 	const int32 Count = HollowCombat::Available(Hit,Range,Quality,Marks.Num());
+	if (!Count) return;
 	const bool bStep = Hit == EHit::StepDust;
 	const bool bGround = bStep || Hit == EHit::GroundDust || Hit == EHit::Ash;
 	const bool bClash = Hit == EHit::Parry || Hit == EHit::Counter || Hit == EHit::Armour;
@@ -74,6 +75,19 @@ void ABlackthornSurvey::Scatter(FVector Point, FVector Direction, HollowCombat::
 	const bool bRing = Hit == EHit::Heavy || Hit == EHit::Parry || Hit == EHit::Counter;
 	const bool bMagic = Hit == EHit::Hex;
 	const FVector Side = FVector::CrossProduct(FVector::UpVector,Direction);
+	// The uniform shader is lit. Add a short projected highlight on visible
+	// bursts so metal and wood still read in shadow. Trace once per burst.
+	const int32 FirstMark = Marks.Num();
+	bool bVisibleBurst = false;
+	if (PC && Range < 1500. && (bGround || bClash || Hit == EHit::Block || Hit == EHit::Heavy))
+	{
+		FVector EyeLocation;
+		FRotator EyeRotation;
+		PC->GetPlayerViewPoint(EyeLocation,EyeRotation);
+		FCollisionQueryParams Sight;
+		if (PC->GetPawn()) Sight.AddIgnoredActor(PC->GetPawn());
+		bVisibleBurst = !GetWorld()->LineTraceTestByChannel(EyeLocation,Point,ECC_Visibility,Sight);
+	}
 	for (int32 I=0; I<Count; ++I)
 	{
 		const float Angle = 2.f*PI*(I+FragmentRandom.FRandRange(-.28f,.28f))/Count;
@@ -81,9 +95,9 @@ void ABlackthornSurvey::Scatter(FVector Point, FVector Direction, HollowCombat::
 		{
 			const FVector Radial = Side*FMath::Cos(Angle)+Direction*FMath::Sin(Angle);
 			const FVector Drift = bStep ? (Radial-Direction)*28. : Radial*FragmentRandom.FRandRange(65.f,155.f);
-			const float Size = FragmentRandom.FRandRange(3.f,6.f)*(bStep ? .7f : 1.3f);
+			const float Size = FragmentRandom.FRandRange(4.f,8.f)*(bStep ? 1.f : 1.55f);
 			Marks.Add(FMark{Point,Drift+FVector(0,0,FragmentRandom.FRandRange(28.f,60.f)),Radial,
-				FLinearColor(.38f,.28f,.18f),Size,Size*1.6f,0.f,bStep ? .22f : .38f,135.f});
+				FLinearColor(.38f,.28f,.18f),Size,Size*1.6f,0.f,bStep ? .35f : .48f,135.f});
 			continue;
 		}
 		const FVector Fan = Side*FMath::Cos(Angle)+FVector::UpVector*FMath::Sin(Angle);
@@ -93,16 +107,16 @@ void ABlackthornSurvey::Scatter(FVector Point, FVector Direction, HollowCombat::
 		{
 			const FLinearColor Wood = I%2 ? FLinearColor(.54f,.25f,.08f) : FLinearColor(.88f,.55f,.21f);
 			Marks.Add(FMark{Point,Axis*Speed+FVector(0,0,76),Axis,Wood,
-				static_cast<float>(FragmentRandom.FRandRange(.65f,1.5f)),
-				static_cast<float>(FragmentRandom.FRandRange(4.f,13.f)),0.f,.34f,950.f});
+				static_cast<float>(FragmentRandom.FRandRange(1.1f,2.1f)),
+				static_cast<float>(FragmentRandom.FRandRange(7.f,16.f)),0.f,.34f,950.f});
 			continue;
 		}
 		if (bClash)
 		{
 			const FLinearColor Spark = I%3 ? FLinearColor(4.f,1.45f,.16f) : FLinearColor(5.f,4.f,2.f);
-			Marks.Add(FMark{Point,Axis*Speed+FVector(0,0,42),Axis,Spark,.88f,
+			Marks.Add(FMark{Point,Axis*Speed+FVector(0,0,42),Axis,Spark,1.4f,
 				static_cast<float>(FragmentRandom.FRandRange(5.f,17.f)),0.f,
-				static_cast<float>(FragmentRandom.FRandRange(.09f,.23f)),710.f});
+				static_cast<float>(FragmentRandom.FRandRange(.16f,.31f)),710.f});
 			continue;
 		}
 		const bool bArc = bRing && I%2 == 0;
@@ -114,6 +128,8 @@ void ABlackthornSurvey::Scatter(FVector Point, FVector Direction, HollowCombat::
 			bDust ? 4.f : 1.25f, bArc ? 18.f : bDust ? 6.f : 10.f,0.f,
 			static_cast<float>(FragmentRandom.FRandRange(.13f,bDust ? .39f : .25f)), bMagic ? -190.f : bArc ? 0.f : 920.f});
 	}
+	if (bVisibleBurst)
+		for (int32 Index=FirstMark; Index<Marks.Num(); ++Index) Marks[Index].bHighlight = true;
 }
 
 void ABlackthornSurvey::UpdateMarks(float DeltaSeconds)

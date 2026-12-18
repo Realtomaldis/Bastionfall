@@ -20,9 +20,9 @@ In Windows Play, try a three-hit chain and then guard during the second swing. C
 
 ## Phase 1, Part 3 — combat presentation
 
-Parries, counters and armour hits throw sparks. Blocks shed wood splinters. Nearby strides kick up small dust bursts and heavy hits scatter a wider ring. Footsteps stop adding marks when the shared pool is a third full. A separate random stream keeps fragment quality independent of combat rolls.
+Parries, counters and armour hits throw sparks. Blocks shed wood splinters. Nearby strides kick up small dust bursts and heavy hits scatter a wider ring. Footsteps stop adding marks when the shared pool is two thirds full. A separate random stream keeps fragment quality independent of combat rolls.
 
-The red chevron shows the latest damaging blow for 0.75 seconds, relative to the current view. Blocked chip damage counts. A successful parry does not. A small lateral camera impulse follows the attack direction and respects `bf.ImpactKick`.
+The red chevron shows the latest damaging blow for 1.2 seconds, relative to the current view. Blocked chip damage counts. A successful parry does not. A small lateral camera impulse follows the attack direction and respects `bf.ImpactKick`.
 
 Raiders finish their existing fall and hold the last pose without collision. They fade over the final 1.5 seconds of a 5-second lifetime. The oldest leaves early when a seventeenth body arrives. Defenders still use their downed and recovery rules.
 
@@ -66,3 +66,5 @@ Search the Output Log for `BHDuel`. Each melee role reports the chosen takes and
 1. Start Endless with one Footman. Watch from the side. Both fighters should settle into range before contact. Look for the raised defence and the incoming weapon arriving together, with no sideways dodge during contact.
 2. On a parry, check for one recoil and one counter. The first contact is due at 0.32 seconds and the reply at 0.71 seconds on the same host clock. These are timing targets. Reach depends on model proportions and terrain.
 3. Check a Warden and two-on-one fights. Verify that a second target or a death cannot transfer a pending hit. Repeat with a guest and check that the same action resolves on both machines.
+
+For a local check, face an open street on foot in Endless. Set `bf.CombatFX 2` and then `bf.PreviewCombatFX 1` in the console. Look for sparks on the left, splinters on the right, dust below and a right-hand damage chevron with camera feedback. This preview leaves health and attack timers unchanged.
