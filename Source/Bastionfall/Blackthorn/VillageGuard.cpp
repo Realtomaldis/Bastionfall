@@ -1,4 +1,5 @@
 #include "Blackthorn/VillageGuard.h"
+#include "Blackthorn/CombatPresentation.h"
 #include "Blackthorn/WatchMesh.h"
 #include "Engine/SkeletalMesh.h"
 #include "NavigationSystem.h"
@@ -129,6 +130,7 @@ AVillageGuard* AVillageGuard::Muster(APlayerController* Player, ABlackthornSurve
 		if (Guard)
 		{
 			Guard->Survey = Map;
+			Guard->AddTickPrerequisiteActor(Map);
 			Map->Patrol.RemoveAllSwap([](const TWeakObjectPtr<AVillageGuard>& Other) { return !Other.IsValid(); });
 			Map->Patrol.Add(Guard);
 			Guard->RosterSlot = Slot;
@@ -502,6 +504,7 @@ void AVillageGuard::Tick(float DeltaSeconds)
 			if (HollowPatrol::Ready(*It))
 			{
 				Survey = *It;
+				AddTickPrerequisiteActor(*It);
 				break;
 			}
 		}
@@ -516,14 +519,16 @@ void AVillageGuard::Tick(float DeltaSeconds)
 	{
 		PoseAge += DeltaSeconds;
 		UntilPose -= DeltaSeconds;
-		if (UntilPose <= 0.)
+		// Actor motion is stepped. Compensate on every nearby render frame,
+		// including the approach and recovery on either side of a strike.
+		const double Distance2 = FVector::DistSquared(Survey->ViewLocation(), GetActorLocation());
+		const bool bNear = Distance2 < 2800.*2800.;
+		if (bNear || UntilPose <= 0. || SeenSwing != Swing)
 		{
-			const double Metres = std::sqrt(FVector::DistSquared(Survey->ViewLocation(), GetActorLocation())) * .01;
-			const bool bDuel = SeenSwing != Swing || AttackAge < 1.14f;
-			const double Interval = bDuel && Metres < 28 ? 1./60. : 1. / HollowCycle::PoseRate(Metres);
+			const double Interval = bNear ? 0. : 1. / HollowCycle::PoseRate(std::sqrt(Distance2)*.01);
 			Animate(static_cast<float>(PoseAge));
 			PoseAge = 0.;
-			UntilPose = std::max(0., UntilPose + Interval);
+			UntilPose = bNear ? 0. : std::max(0., UntilPose + Interval);
 		}
 	}
 }
@@ -568,6 +573,7 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 		CompanyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		CompanyMesh->SetCanEverAffectNavigation(false);
 		CompanyMesh->SetBoundsScale(1.55f);
+		CompanyMesh->bEnableUpdateRateOptimizations = false;
 		CompanyMesh->SetSkinnedAssetAndUpdate(Kit->Model.Get(), true);
 		if (EnemyKind)
 		{
@@ -705,7 +711,9 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 	if (bKneel && !bWasKneeling) Play(TEXT("Kneel"), 0.f, 100000);
 	if (!bKneel && !bFlinch)
 	{
-		if ((bWasBraced && !bBraced && CompanySwing == Swing) || (bForming && !bWasForming)) Anim->StopSlotAnimation(.12f,Slot);
+		if ((bWasBraced && !bBraced && CompanySwing == Swing) ||
+			(bForming && !bWasForming && AttackAge > 1.14f))
+			Anim->StopSlotAnimation(.12f,Slot);
 		if (bWasKneeling || (bWasGreeting && !bGreeting && AttackAge > 1.14f))
 			Anim->StopSlotAnimation(.15f, Slot);
 		if (CompanySwing != Swing || CompanyExchange != Exchange || bWasKneeling)
@@ -741,7 +749,7 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 			Play(TEXT("Loose"), AttackAge - float(HollowCombat::Release), 1, .045f);
 		}
 		if (bGreeting && !bWasGreeting && AttackAge > 1.14f) Play(TEXT("Salute"), 0.f);
-		if (bBraced && !bWasBraced && CompanySwing == Swing && AttackAge > .86f) Play(TEXT("Salute"),0.f,100000);
+		if (bBraced && !bWasBraced && CompanySwing == Swing && AttackAge > 1.14f) Play(TEXT("Salute"),0.f,100000);
 		if (!EnemyKind && !bForming && Activity != LastDuty && AttackAge > 1.14f)
 		{
 			if (Job == Duty::Spar) Play(TEXT("Cut"),0.f,3);
@@ -797,7 +805,13 @@ void AVillageGuard::Animate(float DeltaSeconds)
 	// Freeze the last displayed contact point instead of easing the body
 	// back towards the actor during the death montage.
 	if (bFallen) RenderOffset += Correction;
-	else RenderOffset = (RenderOffset+Correction).GetClampedToMaxSize(32.)*FMath::Exp(-27.*DeltaSeconds);
+	else if (Correction.SizeSquared2D() > 150.*150.)
+	{
+		RenderLead = RenderOffset = FVector::ZeroVector;
+		LastPosition = Here;
+	}
+	else HollowPresentation::Follow(RenderLead, RenderOffset, Correction, DeltaSeconds);
+	RenderLead.Z = 0.;
 	RenderOffset.Z = 0.;
 	const FVector Feet = Here+RenderOffset;
 	const double HeightScale = EnemyKind == 3 ? 1.32 : EnemyKind == 2 ? .91 : 1.;

@@ -65,6 +65,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		{
 			Mob->SetActorEnableCollision(false);
 			Mob->Survey = this;
+			Mob->AddTickPrerequisiteActor(this);
 			Mob->RosterSlot = 1 + Spawned % 5;
 			Mob->EnemyKind = Type;
 			Mob->Temper = FMath::RandHelper(5);

@@ -139,6 +139,8 @@ Close Unreal first. The player installer needs the working local Footman loadout
 
 Wait for `Player gameplay ready` before launching. Look for `BHCompany activated /Game/MixamoLocal/Player` and `BHPlayer bound` in the Output Log. To return to the previous player presentation, close the editor and rename `Saved/PlayerLoadout.txt` to `PlayerLoadout.disabled`.
 
+The first-person arms use camera-space sword and shield poses over the player rig. The full-body clips remain visible in command view. After a rebuild, check for `view=camera grips` in the `BHPlayer bound` line. No animation reimport is needed for this change.
+
 #### Play checks
 
 - Before Endless, hire both classes. Watch a patrol through the barracks yard and past the forge. Look for paired drills, conversations, archery practice, prayer, food stops, rain shelter and the watch fire. Practice uses existing combat and idle poses without applying damage.

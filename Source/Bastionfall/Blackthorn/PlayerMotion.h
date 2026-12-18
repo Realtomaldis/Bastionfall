@@ -9,6 +9,8 @@ class USceneComponent;
 struct FPlayerMotion
 {
 	TWeakObjectPtr<USkeletalMeshComponent> Mesh;
+	FTransform SwordGrip = FTransform::Identity;
+	FTransform ShieldGrip = FTransform::Identity;
 	FQuat Align = FQuat::Identity;
 	FName Active;
 	double Stamp = -1.;

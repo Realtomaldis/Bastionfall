@@ -124,6 +124,7 @@ private:
 	bool bHadTip = false;
 	bool bAsh = false;
 	float TravelSpeed = 0.f;
+	FVector RenderLead = FVector::ZeroVector;
 	FVector RenderOffset = FVector::ZeroVector;
 	FVector LastRoot = FVector::ZeroVector;
 	UPROPERTY(Replicated)

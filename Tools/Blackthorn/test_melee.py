@@ -13,9 +13,31 @@ class MeleeTest(unittest.TestCase):
             subprocess.run(["c++", "-std=c++20", "-I", str(include), "-x", "c++", "-", "-o", str(binary)],
                            check=True, text=True, input=r"""
 #include "VillageMelee.h"
+#include "CombatPresentation.h"
 #include <cassert>
 int main() {
     using namespace HollowMelee;
+    using namespace HollowPresentation;
+    assert(Impact(-1.) == 0. && Impact(0.) == 0. && Impact(.19) == 0.);
+    assert(Impact(.04) == 1. && Impact(.001) < .003);
+    // A 20 Hz approach followed by a planted strike. Each render step
+    // must advance smoothly, then settle without reversing or overshoot.
+    for(int fps : {30,60,90,120,144,240}){
+        double root=0., lead=0., offset=0., previous=0.;
+        for(int frame=1;frame<=fps*2;++frame){
+            double next=10.*std::min(20,frame*20/fps);
+            Follow(lead,offset,root-next,1./fps);
+            root=next;
+            double feet=root+offset;
+            assert(feet>=previous-1.e-9 && feet<=root);
+            if(frame>fps/2 && frame<=fps){
+                double speed=(feet-previous)*fps;
+                assert(speed>120. && speed<280.);
+            }
+            previous=feet;
+        }
+        assert(std::abs(previous-200.)<1.e-6);
+    }
     State d;
     double t=0.;
     for(int i=1;i<=3;++i){

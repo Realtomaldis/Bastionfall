@@ -1,4 +1,5 @@
 #include "Blackthorn/PlayerMotion.h"
+#include "Blackthorn/WatchMesh.h"
 #include "Blackthorn/BlackthornSurvey.h"
 #include "Blackthorn/VillageMelee.h"
 #include "Blackthorn/VillageExchange.h"
@@ -40,7 +41,8 @@ bool FPlayerMotion::Update(ABlackthornSurvey& Map, USceneComponent* Parent, cons
 		Align = FRotationMatrix::MakeFromYZ(Shoulder(R)-Shoulder(L),FVector::UpVector).ToQuat().Inverse();
 		auto Make = [&](USkeletalMesh* Asset, USkeletalMeshComponent* Leader)
 		{
-			auto* Part = NewObject<USkeletalMeshComponent>(Parent->GetOwner());
+			USkeletalMeshComponent* Part = bFirstPerson && !Leader ?
+				NewObject<UWatchMesh>(Parent->GetOwner()) : NewObject<USkeletalMeshComponent>(Parent->GetOwner());
 			Part->SetupAttachment(Leader ? Leader : Parent);
 			Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Part->SetCanEverAffectNavigation(false);
@@ -61,13 +63,33 @@ bool FPlayerMotion::Update(ABlackthornSurvey& Map, USceneComponent* Parent, cons
 			bFailed = true;
 			return false;
 		}
+		if (bFirstPerson)
+		{
+			auto* ViewMesh = CastChecked<UWatchMesh>(Mesh.Get());
+			if (!ViewMesh->BindViewArms(Ref,Align))
+			{
+				ViewMesh->DestroyComponent();
+				bFailed = true;
+				return false;
+			}
+			ViewMesh->AddTickPrerequisiteActor(&Map);
+			ViewMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+		}
 		Make(Kit->Sword.Get(),Mesh.Get());
 		Make(Kit->Shield.Get(),Mesh.Get());
-		UE_LOG(LogTemp,Display,TEXT("BHPlayer bound %s"),*Model->GetName());
+		UE_LOG(LogTemp,Display,TEXT("BHPlayer bound %s view=%s"),*Model->GetName(),
+			bFirstPerson ? TEXT("camera grips") : TEXT("world"));
 	}
 	auto* Anim = Cast<UCompanyAnimInstance>(Mesh->GetAnimInstance());
 	if (!Anim) { Hide(); return false; }
 	Mesh->SetRelativeTransform(FTransform(Align)*Placement);
+	if (bFirstPerson)
+	{
+		auto* ViewMesh = CastChecked<UWatchMesh>(Mesh.Get());
+		ViewMesh->SwordGrip = SwordGrip;
+		ViewMesh->ShieldGrip = ShieldGrip;
+		ViewMesh->bViewArms = true;
+	}
 	if (!Mesh->IsVisible()) Mesh->SetVisibility(true,true);
 	const float Goal = Speed < 500. ? float(Speed*.1) : FMath::Min(100.f,50.f+float(Speed-500.)/6.f);
 	Anim->GroundPace = FMath::FInterpTo(Anim->GroundPace,Goal,Delta,14.f);
