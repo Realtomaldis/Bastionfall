@@ -338,9 +338,9 @@ void AVillageHUD::DrawHUD()
 			const FVector2D Out = FVector2D(Local.Y,-Local.X).GetSafeNormal();
 			const FVector2D Across(-Out.Y,Out.X);
 			const FVector2D Centre = Middle+Out*(78.*Unit);
-			const double Left = ThreatEnd-Now;
-			const bool bImminent = Left <= HollowMelee::ParryWindow;
-			const double Gap = Left*68.*Unit;
+			const double SecondsToImpact = ThreatEnd-Now;
+			const bool bImminent = SecondsToImpact <= HollowMelee::ParryWindow;
+			const double Gap = SecondsToImpact*68.*Unit;
 			const FLinearColor Ink = bArcane ? FLinearColor(.21f,.89f,.68f,.92f) : FLinearColor(1.f,.4f,.095f,.92f);
 			// The centre notch lights at the melee timing window. Arrows
 			// retain their distinct colour because they can only be blocked.
