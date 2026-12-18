@@ -34,12 +34,11 @@ def assemble(role, meshes, chosen, clips, dest):
 
 
 
-def install_units(player):
+def install_units(units, message):
     from company_import import import_module
     world = ue.get_editor_subsystem(ue.UnrealEditorSubsystem).get_editor_world()
     ue.SystemLibrary.execute_console_command(world, 'Interchange.FeatureFlags.Import.FBX 0')
     pending = []
-    units = {'Player': None} if player else WEAPONS
     for role, weapon in units.items():
         source = 'Archer' if role == 'Wisp' else 'Footman'
         # Pin the exact FK run the player verified, ignoring newer preview attempts.
@@ -54,14 +53,21 @@ def install_units(player):
         if not assets.does_asset_exist(active):
             raise RuntimeError(f'Missing active {source} kit {active}')
         clips = {p.split('/')[-1].split('.')[0]:p for p in assets.list_assets(base+'/Clips')}
-        chosen = player_actions(clips) if player else enemy_actions(role, clips)
+        if role == 'Footman':
+            chosen = actions(clips)
+        elif role == 'Player':
+            chosen = player_actions(clips)
+        else:
+            chosen = enemy_actions(role, clips)
         skeleton = ue.load_asset(clips[chosen['Idle']]).get_editor_property('skeleton')
         run = 1
-        while assets.does_directory_exist(f'/Game/MixamoLocal/{role}{run}'):
+        prefix = base+'/Gameplay' if role == 'Footman' else f'/Game/MixamoLocal/{role}'
+        while assets.does_directory_exist(prefix+str(run)):
             run += 1
-        dest = f'/Game/MixamoLocal/{role}{run}'
-        if player:
-            import_module(role, dest, None, 'Arms', skeleton)
+        dest = prefix+str(run)
+        if role in ('Player', 'Footman'):
+            if role == 'Player':
+                import_module(role, dest, None, 'Arms', skeleton)
             meshes = [ue.load_asset(base+'/Rig/BH_FootmanV2'+part) for part in ('', 'Sword', 'Shield')]
             if not all(meshes):
                 raise RuntimeError('Missing modular Footman gear')
@@ -74,11 +80,21 @@ def install_units(player):
         pending.append((temp, marker))
     for temp, marker in pending:
         temp.replace(marker)
-    ue.log('Player gameplay ready' if player else 'Enemy gameplay ready. Waxbound, Warden and Wisp')
+    ue.log(message)
 
 
-if os.environ.get('BH_ENEMIES') == '1' or os.environ.get('BH_PLAYER') == '1':
-    install_units(os.environ.get('BH_PLAYER') == '1')
+if os.environ.get('BH_REFRESH_MELEE') == '1':
+    # Only these three roles use slash clips. Keep the exact active FK run
+    # and publish their new markers only after all selected kits have saved.
+    active_roles = {role: WEAPONS.get(role) for role in ('Footman', 'Player', 'Waxbound')
+                    if (root/f'Saved/{role}Loadout.txt').is_file()}
+    if not active_roles:
+        raise RuntimeError('No active slash loadouts found')
+    install_units(active_roles, 'Melee refresh complete: ' + ', '.join(active_roles))
+elif os.environ.get('BH_PLAYER') == '1':
+    install_units({'Player': None}, 'Player gameplay ready')
+elif os.environ.get('BH_ENEMIES') == '1':
+    install_units(WEAPONS, 'Enemy gameplay ready. Waxbound, Warden and Wisp')
 else:
     archer = 'archer_run' in globals()
     role = 'Archer' if archer else 'Footman'

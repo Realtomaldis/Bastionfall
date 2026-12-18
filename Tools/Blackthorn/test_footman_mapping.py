@@ -49,9 +49,24 @@ class FootmanMapping(TestCase):
         self.assertEqual(selected['Counter'], clips[6])
         self.assertEqual(selected['Kneel'], clips[8])
         self.assertEqual(selected['Rebound'], clips[11])
-        self.assertEqual(selected['Strike2'], clips[6])
+        self.assertEqual(selected['Strike1'], clips[6])
+        self.assertNotIn(clips[10], selected.values())
         with self.assertRaises(ValueError):
             actions(clips[1:])
+
+    def test_excluded_slashes(self):
+        from footman_actions import actions, player_actions, enemy_actions
+        labels = ['idle', 'slash', 'walk', 'slash__3_', 'run', 'impact', 'attack', 'block',
+                  'crouch_idle', 'crouch_block', 'death', 'slash__5_', 'block_idle']
+        allowed = [f'FM_V2_FK_{i:03}_{name}' for i, name in enumerate(labels, 1)]
+        excluded = ['FM_V2_FK_045_slash__2_', 'FM_V2_FK_047_slash__4_',
+                    'FM_V2_FK_017_Sword_and_Shield_Slash_02', 'FM_V2_FK_019_slash (4)']
+        clips = allowed + excluded
+        for table in (actions(clips), player_actions(clips), enemy_actions('Waxbound', clips),
+                      enemy_actions('Warden', clips)):
+            self.assertTrue(set(excluded).isdisjoint(table.values()))
+        self.assertEqual({name for name in actions(clips).values() if 'slash' in name},
+                         {allowed[1], allowed[3], allowed[11]})
 
     def test_player_pack(self):
         from footman_actions import player_actions

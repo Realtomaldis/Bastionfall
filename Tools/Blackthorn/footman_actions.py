@@ -2,17 +2,26 @@
 import re
 
 
-def actions(names):
+def _eligible_groups(names):
+    """Filter original take suffixes before grouping or assigning gameplay aliases."""
     groups = {}
     for name in sorted(names):
         match = re.fullmatch(r'FM_V2_FK_(\d+)_(.+)', name, re.I)
         if not match:
             continue
-        label = re.sub('[^a-z]+', ' ', match[2].lower()).strip()
-        label = label.removeprefix('sword and shield ')
+        take = re.sub('[^a-z0-9]+', ' ', match[2].lower()).strip().removeprefix('sword and shield ')
+        # Mixamo's "slash (2)" becomes slash__2_. The FK index is unrelated.
+        if re.fullmatch(r'slash *0*[24]', take):
+            continue
+        label = re.sub('[^a-z]+', ' ', take).strip()
         if int(match[1]) == 6 and label == 'attack':
             continue
         groups.setdefault(label, []).append(name)
+    return groups
+
+
+def actions(names):
+    groups = _eligible_groups(names)
 
     def pick(label, index=0, fallback=None):
         options = groups.get(label) or groups.get(fallback)
@@ -77,15 +86,7 @@ def enemy_actions(role, names):
     """Split melee variants between quick cuts and committed maul attacks."""
     if role not in WEAPONS:
         raise ValueError(role)
-    groups = {}
-    for name in sorted(names):
-        match = re.fullmatch(r'FM_V2_FK_(\d+)_(.+)', name, re.I)
-        if not match:
-            continue
-        key = re.sub('[^a-z]+', ' ', match[2].lower()).strip().removeprefix('sword and shield ')
-        if key == 'attack' and int(match[1]) == 6:
-            continue
-        groups.setdefault(key, []).append(name)
+    groups = _eligible_groups(names)
 
     def pick(key, variant=0):
         if key not in groups:
