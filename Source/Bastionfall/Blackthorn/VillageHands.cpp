@@ -113,7 +113,6 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 	auto* Map = GetSurvey();
 	if (!bVisible || Roster.Defenders.IsEmpty() || !Walker || !Map || Map->TroopShapes.Num()<4 || Map->TroopMaterials.Num()<13)
 	{
-		if (Walker) Walker->HandMotion.Hide();
 		if (bInView && Walker) Walker->GetFollowCamera()->SetRelativeLocation(FVector::ZeroVector);
 		ArmRig.Show(false);
 		bInView = bTrail = false;
@@ -123,7 +122,9 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 		return;
 	}
 	auto* Eye = Walker->GetFollowCamera();
-	const bool bKit = Map->HarnessMaterial && Map->TroopShapes.Num() == HollowPose::ShapeCount;
+	const bool bKit = Map->HarnessMaterial && Map->TroopShapes.Num() == HollowPose::ShapeCount &&
+		Map->TroopShapes[HollowPose::KitBlade] && Map->TroopShapes[HollowPose::KitInlay] &&
+		Map->TroopShapes[HollowPose::KitShield];
 	const auto& Leader = Roster.Defenders[0];
 	int32 Index = 0;
 	// Reuse the same local geometry each frame. Endpoints are in camera space.
@@ -176,6 +177,7 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 	const double Turn = bInView ? FMath::FindDeltaAngleDegrees(LastLook,Look.Yaw) : 0.;
 	TurnLag = FMath::Clamp((TurnLag+float(Turn))*(1.f-Blend),-14.f,14.f);
 	LastLook = Look.Yaw;
+	const bool bFirstView = !bInView;
 	bInView = true;
 	const double Kick = FMath::Clamp(GBlackthornKick.GetValueOnGameThread(),0.f,1.f)*Hit*
 		(ImpactKind == 7 ? 2. : ImpactKind == 6 || VisualBeat == 3 ? 1.4 : .65);
@@ -192,21 +194,8 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 	const FVector Hand(Grip.X-4*Hit-1.6*Forward, Grip.Y+1.2*Pace*FMath::Sin(StridePhase*.5)-2*Strafe-.16*TurnLag,
 		Grip.Z+Bob-2*Hit-3*FMath::Max(0.f,Forward-1.f));
 	const FRotator Wrist(Grip.Pitch+Hit*6,Grip.Yaw-TurnLag*.24,Strafe*3.);
-	// Use the attack clock directly. Full-body hip travel and torso twists
-	// belong to the world mesh and should never sweep the camera rig.
-	Walker->HandMotion.SwordGrip = FTransform(Wrist,Hand);
-	const FVector Face = FVector(1.,-.32*(1.-Guard),.1).GetSafeNormal();
-	Walker->HandMotion.ShieldGrip = FTransform(FRotationMatrix::MakeFromZX(Face,FVector::UpVector).ToQuat(),
-		FVector(50.+6.*Guard-3.*Hit,-39.+19.*Guard-Strafe,-24.+Bob*.55+18.*Guard));
-	const FTransform View(FQuat::Identity,FVector::ZeroVector,FVector(.82));
-	if (Walker->HandMotion.Update(*Map,Eye,View,true,DeltaSeconds,Speed,Time,VisualBeat,VisualStart,
-		VisualLine,bBlock,Walker->GetCharacterMovement()->IsFalling(),false,ImpactKind,ImpactTime))
-	{
-		ArmRig.Show(false);
-		for (UStaticMeshComponent* Part : Hands) if (IsValid(Part)) Part->SetVisibility(false);
-		bTrail = false;
-		return;
-	}
+	// Render both weapons directly on the camera. Animation instance creation
+	// alone cannot guarantee that a follower mesh is in the player's view.
 	const FVector Axis = Wrist.Vector();
 	const FVector Across = FRotationMatrix(Wrist).GetUnitAxis(EAxis::Y);
 	const FVector Hilt = Hand+Axis*8;
@@ -217,7 +206,8 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 		Map->Streak(LastTip,Tip,1.35f,FLinearColor(.76f,.82f,.88f),.075f);
 	LastTip = Tip;
 	bTrail = bSweeping;
-	const FVector Shield(37+5*Guard-5*Hit,-32+13*Guard,-33+Bob+7*Guard);
+	const auto Centre = HollowPresentation::ShieldCentre(Guard);
+	const FVector Shield(Centre.X-3*Hit,Centre.Y-Strafe,Centre.Z+Bob*.55);
 	const bool bRig = ArmRig.Bind(Eye,Map->ArmSkin.Get(),Map->HarnessMaterial.Get(),true);
 	const FVector Elbow = bRig ? Hand-(Hand-FVector(4,36,-34+Guard*28)).GetSafeNormal()*29. :
 		FVector(13,34-11*Guard,-34+Guard*36+Grip.Z*.42);
@@ -281,4 +271,9 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 		Piece(1,6,Shield-Normal,Shield,34,34);
 	}
 	Piece(0,0,Shield-Normal*5,Shield,13,13);
+	for (int32 I = Index; I < Hands.Num(); ++I) Hands[I]->SetVisibility(false);
+	if (bFirstView)
+	{
+		UE_LOG(LogTemp,Display,TEXT("BHPlayer camera sword and shield parts=%d kit=%d"),Index,int32(bKit));
+	}
 }

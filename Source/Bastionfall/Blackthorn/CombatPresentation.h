@@ -16,6 +16,14 @@ namespace HollowPresentation
 		Lead = Lead * Decay;
 	}
 
+	// Camera coordinates in centimetres. Keep the shield inside the lower
+	// left of the view at rest and lift it toward the reticle for guard.
+	struct ShieldPoint { double X, Y, Z; };
+	inline ShieldPoint ShieldCentre(double Guard)
+	{
+		return {52.+5.*Guard, -32.+15.*Guard, -17.+12.*Guard};
+	}
+
 	inline double Impact(double Age)
 	{
 		if (Age <= 0. || Age >= .19) return 0.;

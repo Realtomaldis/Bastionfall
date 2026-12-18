@@ -1,5 +1,4 @@
 #include "Blackthorn/PlayerMotion.h"
-#include "Blackthorn/WatchMesh.h"
 #include "Blackthorn/BlackthornSurvey.h"
 #include "Blackthorn/VillageMelee.h"
 #include "Blackthorn/VillageExchange.h"
@@ -19,14 +18,14 @@ void FPlayerMotion::Hide()
 }
 
 bool FPlayerMotion::Update(ABlackthornSurvey& Map, USceneComponent* Parent, const FTransform& Placement,
-	bool bFirstPerson, float Delta, double Speed, double Now, int32 Beat, double Start,
-	uint8 Line, bool bGuard, bool bAir, bool bDown, int32 Hit, double HitAt)
+	float Delta, double Speed, double Now, int32 Beat, double Start,
+	uint8 Line, bool bGuard, bool bAir, bool bDown)
 {
 	const auto* Kit = Map.Company.Find(TEXT("Player"));
 	if (!Kit || bFailed || !Map.HarnessMaterial) return false;
 	if (!Mesh.IsValid())
 	{
-		auto* Model = bFirstPerson ? Kit->Arms.Get() : Kit->Model.Get();
+		auto* Model = Kit->Model.Get();
 		if (!Model || !Kit->Sword || !Kit->Shield || !Kit->Graph) return false;
 		const auto& Ref = Model->GetRefSkeleton();
 		auto Shoulder = [&](int32 Index)
@@ -41,13 +40,11 @@ bool FPlayerMotion::Update(ABlackthornSurvey& Map, USceneComponent* Parent, cons
 		Align = FRotationMatrix::MakeFromYZ(Shoulder(R)-Shoulder(L),FVector::UpVector).ToQuat().Inverse();
 		auto Make = [&](USkeletalMesh* Asset, USkeletalMeshComponent* Leader)
 		{
-			USkeletalMeshComponent* Part = bFirstPerson && !Leader ?
-				NewObject<UWatchMesh>(Parent->GetOwner()) : NewObject<USkeletalMeshComponent>(Parent->GetOwner());
+			auto* Part = NewObject<USkeletalMeshComponent>(Parent->GetOwner());
 			Part->SetupAttachment(Leader ? Leader : Parent);
 			Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Part->SetCanEverAffectNavigation(false);
-			Part->SetOnlyOwnerSee(bFirstPerson);
-			Part->SetCastShadow(!bFirstPerson);
+			Part->SetCastShadow(true);
 			Part->SetBoundsScale(2.f);
 			Part->SetSkinnedAssetAndUpdate(Asset,true);
 			Part->SetMaterial(0,Map.HarnessMaterial.Get());
@@ -63,33 +60,13 @@ bool FPlayerMotion::Update(ABlackthornSurvey& Map, USceneComponent* Parent, cons
 			bFailed = true;
 			return false;
 		}
-		if (bFirstPerson)
-		{
-			auto* ViewMesh = CastChecked<UWatchMesh>(Mesh.Get());
-			if (!ViewMesh->BindViewArms(Ref,Align))
-			{
-				ViewMesh->DestroyComponent();
-				bFailed = true;
-				return false;
-			}
-			ViewMesh->AddTickPrerequisiteActor(&Map);
-			ViewMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
-		}
 		Make(Kit->Sword.Get(),Mesh.Get());
 		Make(Kit->Shield.Get(),Mesh.Get());
-		UE_LOG(LogTemp,Display,TEXT("BHPlayer bound %s view=%s"),*Model->GetName(),
-			bFirstPerson ? TEXT("camera grips") : TEXT("world"));
+		UE_LOG(LogTemp,Display,TEXT("BHPlayer bound %s"),*Model->GetName());
 	}
 	auto* Anim = Cast<UCompanyAnimInstance>(Mesh->GetAnimInstance());
 	if (!Anim) { Hide(); return false; }
 	Mesh->SetRelativeTransform(FTransform(Align)*Placement);
-	if (bFirstPerson)
-	{
-		auto* ViewMesh = CastChecked<UWatchMesh>(Mesh.Get());
-		ViewMesh->SwordGrip = SwordGrip;
-		ViewMesh->ShieldGrip = ShieldGrip;
-		ViewMesh->bViewArms = true;
-	}
 	if (!Mesh->IsVisible()) Mesh->SetVisibility(true,true);
 	const float Goal = Speed < 500. ? float(Speed*.1) : FMath::Min(100.f,50.f+float(Speed-500.)/6.f);
 	Anim->GroundPace = FMath::FInterpTo(Anim->GroundPace,Goal,Delta,14.f);
@@ -110,12 +87,6 @@ bool FPlayerMotion::Update(ABlackthornSurvey& Map, USceneComponent* Parent, cons
 		}
 		Window = Duration;
 		Cue = Start;
-	}
-	else if (Hit >= 5 && Now-HitAt < .35 && HitAt > Start)
-	{
-		Label = Hit == 7 ? TEXT("Stagger") : Hit == 6 ? TEXT("Parry") : TEXT("Guard");
-		Cue = HitAt;
-		Window = .35;
 	}
 	else if (bGuard) { Label = TEXT("Hold"); bLoop = true; }
 	else if (bAir && Kit->Actions.Contains(TEXT("Jump"))) { Label = TEXT("Jump"); Window = .9; }

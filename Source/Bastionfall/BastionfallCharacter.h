@@ -80,7 +80,6 @@ private:
 	void ServerVillageRun(bool bHeld);
 
 public:
-	FPlayerMotion HandMotion;
 	void SetVillageRun(bool bHeld);
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	void CommitVillageStrike(int32 Beat, double Start, uint8 Line, double Facing);

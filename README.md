@@ -139,7 +139,7 @@ Close Unreal first. The player installer needs the working local Footman loadout
 
 Wait for `Player gameplay ready` before launching. Look for `BHCompany activated /Game/MixamoLocal/Player` and `BHPlayer bound` in the Output Log. To return to the previous player presentation, close the editor and rename `Saved/PlayerLoadout.txt` to `PlayerLoadout.disabled`.
 
-The first-person arms use camera-space sword and shield poses over the player rig. The full-body clips remain visible in command view. After a rebuild, check for `view=camera grips` in the `BHPlayer bound` line. No animation reimport is needed for this change.
+First-person combat uses the camera-mounted weapon kit and articulated arms. The imported player clips and modular equipment remain on the world body in command view. Start Endless and check for `BHPlayer camera sword and shield` in the Output Log. No animation reimport is needed for this change.
 
 #### Play checks
 

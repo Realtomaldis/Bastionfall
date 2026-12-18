@@ -38,6 +38,20 @@ int main() {
         }
         assert(std::abs(previous-200.)<1.e-6);
     }
+    // Project the shield and lower blade into a 78-degree, 16:9 view.
+    const double halfWidth=std::tan(39.*3.14159265/180.);
+    const double halfHeight=halfWidth*9./16.;
+    for(int i=0;i<=100;++i){
+        auto shield=ShieldCentre(i*.01);
+        assert(shield.Y<0 && -shield.Y+2.<(shield.X-3.)*halfWidth);
+        assert(std::abs(shield.Z)+3.<(shield.X-3.)*halfHeight);
+        auto grip=Blend(Ready,HighGuard,i*.01);
+        double pitch=grip.Pitch*3.14159265/180., yaw=grip.Yaw*3.14159265/180.;
+        double x=grip.X+12.*std::cos(pitch)*std::cos(yaw);
+        double y=grip.Y+12.*std::cos(pitch)*std::sin(yaw);
+        double z=grip.Z+12.*std::sin(pitch);
+        assert(y>0 && y<x*halfWidth && std::abs(z)<x*halfHeight);
+    }
     State d;
     double t=0.;
     for(int i=1;i<=3;++i){

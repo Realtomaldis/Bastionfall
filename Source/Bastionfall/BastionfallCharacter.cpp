@@ -206,7 +206,7 @@ void ABastionfallCharacter::PresentVillageBody(ABlackthornSurvey& Map, double Ti
 	const bool bFalling = GetCharacterMovement()->IsFalling();
 	const bool bDown = GetCharacterMovement()->MovementMode == MOVE_None;
 	const FTransform Placement(GetActorQuat().Inverse()*Heading.Quaternion(),FVector(0,0,-GetCapsuleComponent()->GetScaledCapsuleHalfHeight()));
-	if (WorldMotion.Update(Map,GetRootComponent(),Placement,false,Step,Speed,Time,StrikeBeat,StrikeAt,
+	if (WorldMotion.Update(Map,GetRootComponent(),Placement,Step,Speed,Time,StrikeBeat,StrikeAt,
 		StrikeDirection,bRaised,bFalling,bDown))
 	{
 		VillageBody.Show(false);
