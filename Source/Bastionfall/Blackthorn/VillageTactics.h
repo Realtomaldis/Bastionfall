@@ -3,6 +3,45 @@
 
 namespace HollowTactics
 {
+	// Host steering uses seconds and centimetres. Use the shortest arc, even
+	// when the target crosses the -180/180 seam during a turn.
+	inline double Turn(double Facing, double Desired, double Step, double Rate = 245.)
+	{
+		const double Limit = Rate*std::min(Step,.08);
+		return Facing+std::clamp(std::remainder(Desired-Facing,360.),-Limit,Limit);
+	}
+
+	inline bool Crowding(double CurrentSquared, double NextSquared)
+	{
+		return NextSquared < 106.*106. && NextSquared < CurrentSquared;
+	}
+
+	struct Footwork
+	{
+		double Speed = 0., LastStep = -1.;
+		double Advance(double Gap, double TopSpeed, double Now, double Delta)
+		{
+			if (Now-LastStep > .14) Speed = 0.;
+			LastStep = Now;
+			const double Dt = std::min(.08,Delta);
+			const double Desired = std::min(TopSpeed,std::sqrt(2.*520.*std::max(0.,Gap)));
+			Speed += std::clamp(Desired-Speed,-520.*Dt,520.*Dt);
+			return std::min(std::max(0.,Gap),Speed*Dt);
+		}
+	};
+
+	// Acquire outside weapon range. Release only after the opponent has
+	// opened a real gap, so a single step cannot restart a formation march.
+	inline double Pursuit(bool Caster, bool Locked)
+	{
+		return (Caster ? 760. : 435.) + (Locked ? 110. : 0.);
+	}
+
+	inline double Priority(double Rank, bool Locked, int Committed, double Facing)
+	{
+		return Rank - (Locked ? 215. : 0.) + (1.-Facing)*85. + 340.*Committed;
+	}
+
 	// Distances and bonuses in centimetres. Lower scores win. Treat incoming
 	// damage as a reservation, never as a guaranteed kill.
 	inline double Defence(double Distance, bool Bow, bool Caster, bool Breach, bool Rescue,

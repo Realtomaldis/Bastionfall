@@ -87,6 +87,27 @@ namespace HollowPaths
 			return true;
 		}
 
+		// Compact the reverse route once, using the same people as the planner.
+		// A clear floor alone is not enough to cut across an occupied corner.
+		std::vector<Point> Smooth(Point From, std::vector<Point> Path, const std::vector<Point>& People) const
+		{
+			std::vector<Point> Result;
+			while (!Path.empty())
+			{
+				int Skip = std::min(int(Path.size())-1,4);
+				for (; Skip>0; --Skip)
+				{
+					const Point P = Path[Path.size()-1-Skip];
+					if (std::hypot(P.X-From.X,P.Y-From.Y)<=250. && Clear(From,P,People)) break;
+				}
+				From = Path[Path.size()-1-Skip];
+				Result.push_back(From);
+				Path.resize(Path.size()-1-Skip);
+			}
+			std::reverse(Result.begin(),Result.end());
+			return Result;
+		}
+
 		// A short sidestep into the clearest local gap. Validate the entire
 		// segment against both the streets and the same bystander clearance.
 		std::vector<Point> StepAside(Point From, const std::vector<Point>& Occupants) const

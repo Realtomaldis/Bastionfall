@@ -155,6 +155,10 @@ void AVillageGuard::UpdateOutfit(const FVillageDefender& Member)
 const TCHAR* AVillageGuard::Status() const
 {
 	if (bDown) return TEXT("Down until next wave");
+	if (bBraced) return TEXT("Shields raised");
+	if (FocusTarget && GetWorld() && GetWorld()->GetGameState() &&
+		GetWorld()->GetGameState()->GetServerWorldTimeSeconds()-ExchangeStart < .8)
+		return bArcher ? TEXT("Shooting") : TEXT("In melee");
 	using HollowPose::Duty;
 	switch (static_cast<Duty>(Activity))
 	{
@@ -217,7 +221,7 @@ std::vector<HollowPaths::Point> AVillageGuard::PathTo(FVector Goal, const std::v
 			}
 		}
 	}
-	return Streets.Find(XY(Here),XY(Goal),People);
+	return Streets.Smooth(XY(Here),Streets.Find(XY(Here),XY(Goal),People),People);
 }
 
 void AVillageGuard::PlanRoute()
@@ -254,6 +258,10 @@ void AVillageGuard::PlanRoute()
 		}
 	}
 
+	if (bForming)
+		for (const auto& Entry : Survey->Raiders)
+			if (Entry.IsValid() && Entry->Life>0)
+				People.push_back(HollowPatrol::XY(Entry->GetActorLocation()));
 	if (Blockages >= 3)
 	{
 		Blockages = 0;
@@ -369,20 +377,10 @@ void AVillageGuard::Patrol(float DeltaSeconds)
 		if (Route.empty()) return;
 	}
 
-	// Skip only corners whose entire chord is walkable. Collision sweeps still run.
-	for (int Skip = FMath::Min(int32(Route.size())-1,4); Skip>0; --Skip)
-	{
-		const auto P = Route[Route.size()-1-Skip];
-		if (std::hypot(P.X-Here.X,P.Y-Here.Y) <= 250. && Survey->GetStreets().Clear(HollowPatrol::XY(Here),P,{}))
-		{
-			Route.resize(Route.size()-Skip);
-			break;
-		}
-	}
 	const auto Step = Route.back();
 	const FVector Offset = FVector(Step.X, Step.Y, Here.Z) - Here;
-	const FRotator Heading = Offset.Rotation();
-	const FRotator Turn = FMath::RInterpConstantTo(Facing, Heading, DeltaSeconds, bForming ? 480.f : 265.f);
+	const FRotator Heading = Offset.IsNearlyZero() ? Facing : Offset.Rotation();
+	const FRotator Turn = FMath::RInterpConstantTo(Facing, Heading, DeltaSeconds, bForming ? 325.f : 265.f);
 	SetActorRotation(Turn);
 	if (Offset.SizeSquared() > .001 && FMath::Abs((Heading - Turn).GetNormalized().Yaw) > 40.)
 	{
@@ -445,6 +443,17 @@ void AVillageGuard::Patrol(float DeltaSeconds)
 	}
 
 	Activity = static_cast<uint8>(Duty::Walk);
+	if (bForming)
+	{
+		for (const auto& Entry : Survey->Raiders)
+		{
+			if (Entry.IsValid() && Entry->Life > 0 && Approaching(Entry->GetActorLocation()))
+			{
+				MakeWay();
+				return;
+			}
+		}
+	}
 	FHitResult Hit;
 	SetActorLocation(Next, true, &Hit);
 	StuckTime = FVector::Dist2D(Here,GetActorLocation()) < DeltaSeconds*10 && Offset.Size() > 5 ? StuckTime+DeltaSeconds : 0.f;
@@ -498,7 +507,7 @@ void AVillageGuard::Tick(float DeltaSeconds)
 		}
 		if (!Survey.IsValid()) return;
 	}
-	if (HasAuthority() && !EnemyKind && !bDown && GetWorld()->GetTimeSeconds() >= FMath::Max(HoldUntil,AttackAt - .22))
+	if (HasAuthority() && !EnemyKind && !bDown && !ContactAt && GetWorld()->GetTimeSeconds() >= FMath::Max(HoldUntil,EngageUntil))
 	{
 		if (Activity != uint8(HollowPose::Duty::Walk)) WalkSpeed = 0.f;
 		Patrol(DeltaSeconds);
@@ -638,7 +647,7 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 	const bool bKneel = !EnemyKind && (bDown || ((Job == Duty::Pray || Job == Duty::RestFire || Job == Duty::Maintain) && AttackAge > 1.14f));
 	const bool bGreeting = !EnemyKind && (Job == Duty::Muster || Job == Duty::Salute || Job == Duty::Greet);
 	const FName Slot(TEXT("DefaultSlot"));
-	auto Play = [&](FName Label, float Age, int32 Loops = 1, float BlendIn = .085f)
+	auto Play = [&](FName Label, float Age, int32 Loops = 1, float BlendIn = .115f)
 	{
 		float Rate = 1.f;
 		if (EnemyKind && (Kit->Sword || Kit->Bow) && Label == TEXT("Fall"))
@@ -663,14 +672,9 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 			const bool bGuard = Label == TEXT("Guard") || Label == TEXT("Parry");
 			if (bStrike || bGuard || bBounce || Label == TEXT("Stagger"))
 			{
-				const float Window = bStrike ? .80f : bGuard ? .62f : .46f;
-				if (bStrike && !bReply && Kit->StrikeCount > 0)
-				{
-					const int32 Pair = (int32(Swing)/2)*2;
-					const int32 VariantId = (Pair+(Label == TEXT("Reverse") ? 1 : 0)) % Kit->StrikeCount;
-					const FName Variant(*FString::Printf(TEXT("Strike%d"),VariantId));
-					if (Kit->Actions.Contains(Variant)) Label = Variant;
-				}
+				const float Window = bStrike ? (bReply ? .80f : .86f) : bGuard ? .68f : .50f;
+				// Cut and Reverse are the role-specific pair. Other pack takes can
+				// contain pivots and travelling flourishes unsuitable for a packed line.
 				const auto* Take = Kit->Actions.Find(Label);
 				if (Take && *Take) Rate = (*Take)->GetPlayLength() / Window;
 				Age *= Rate;
@@ -678,7 +682,7 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 		}
 		const auto* Found = Kit->Actions.Find(Label);
 		if (Found && *Found && Age < (*Found)->GetPlayLength())
-			Anim->PlaySlotAnimationAsDynamicMontage(Found->Get(), Slot, BlendIn, .14f, Rate, Loops, -1.f, Age);
+			Anim->PlaySlotAnimationAsDynamicMontage(Found->Get(), Slot, BlendIn, .18f, Rate, Loops, -1.f, Age);
 	};
 	if (EnemyKind && Life <= 0)
 	{
@@ -695,13 +699,13 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 	const bool bFreshHit = HitTime > LastReactionTime && HitDirection.SizeSquared() > .5;
 	LastReactionTime = HitTime;
 	const float ReactionAge = float(GetWorld()->GetTimeSeconds() - HitTime);
-	const bool bFlinch = bFreshHit && !bKneel && ReactionAge >= 0.f && ReactionAge < .14f &&
+	const bool bFlinch = bFreshHit && Time-LastFlinch > .62 && !bKneel && ReactionAge >= 0.f && ReactionAge < .14f &&
 		CanFlinch(Action(Exchange), AttackAge) && Kit->Actions.Contains(TEXT("Stagger"));
-	if (bFlinch) Play(TEXT("Stagger"), ReactionAge, 1, .045f);
+	if (bFlinch) { LastFlinch = Time; Play(TEXT("Stagger"), ReactionAge, 1, .08f); }
 	if (bKneel && !bWasKneeling) Play(TEXT("Kneel"), 0.f, 100000);
 	if (!bKneel && !bFlinch)
 	{
-		if ((bWasBraced && !bBraced) || (bForming && !bWasForming)) Anim->StopSlotAnimation(.12f,Slot);
+		if ((bWasBraced && !bBraced && CompanySwing == Swing) || (bForming && !bWasForming)) Anim->StopSlotAnimation(.12f,Slot);
 		if (bWasKneeling || (bWasGreeting && !bGreeting && AttackAge > 1.14f))
 			Anim->StopSlotAnimation(.15f, Slot);
 		if (CompanySwing != Swing || CompanyExchange != Exchange || bWasKneeling)
@@ -737,7 +741,7 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 			Play(TEXT("Loose"), AttackAge - float(HollowCombat::Release), 1, .045f);
 		}
 		if (bGreeting && !bWasGreeting && AttackAge > 1.14f) Play(TEXT("Salute"), 0.f);
-		if (bBraced && !bWasBraced && CompanySwing == Swing) Play(TEXT("Salute"),0.f,100000);
+		if (bBraced && !bWasBraced && CompanySwing == Swing && AttackAge > .86f) Play(TEXT("Salute"),0.f,100000);
 		if (!EnemyKind && !bForming && Activity != LastDuty && AttackAge > 1.14f)
 		{
 			if (Job == Duty::Spar) Play(TEXT("Cut"),0.f,3);
@@ -856,7 +860,12 @@ void AVillageGuard::Animate(float DeltaSeconds)
 				EnemyKind == 3 ? TEXT("Lunge") : TEXT("Sweep"),Here);
 	}
 	const double Yaw = GetActorRotation().Yaw;
-	if (!bFallen) DisplayYaw += FMath::FindDeltaAngleDegrees(DisplayYaw,Yaw)*(1. - FMath::Exp(-19. * DeltaSeconds));
+	if (!bFallen)
+	{
+		const double Arc = FMath::FindDeltaAngleDegrees(DisplayYaw,Yaw);
+		const double GoalYaw = DisplayYaw+Arc*(1.-FMath::Exp(-15.*DeltaSeconds));
+		DisplayYaw = FMath::UnwindDegrees(HollowTactics::Turn(DisplayYaw,GoalYaw,DeltaSeconds,330.));
+	}
 	const FQuat Turn(FVector::UpVector,FMath::DegreesToRadians(DisplayYaw-Yaw));
 	const int32 Wet = FMath::RoundToInt(Survey->KitWetness()*12.f);
 	const bool bRefreshHit = Wet != WetBand || Flash > 0 || Life < SeenLife;
@@ -966,8 +975,8 @@ void AVillageGuard::Animate(float DeltaSeconds)
 	if (Tip.Z > 0.)
 	{
 		const FVector End = Base+Display.RotateVector(FVector(Tip.X,Tip.Y,Tip.Z)*HeightScale);
-		if (bHadTip) Survey->Streak(BladeEnd,End,EnemyKind == 3 ? 2.4f : 1.4f,
-			EnemyKind ? FLinearColor(.89f,.44f,.15f) : FLinearColor(.8f,.85f,.91f),.095f);
+		if (bHadTip && FVector::DistSquared(BladeEnd,End) < 75.*75.) Survey->Streak(BladeEnd,End,EnemyKind == 3 ? 1.6f : .9f,
+			EnemyKind ? FLinearColor(.89f,.44f,.15f) : FLinearColor(.8f,.85f,.91f),.06f);
 		BladeEnd = End;
 	}
 	bHadTip = Tip.Z > 0.;

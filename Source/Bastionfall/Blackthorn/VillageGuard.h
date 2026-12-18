@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Blackthorn/VillagePaths.h"
+#include "Blackthorn/VillageTactics.h"
 #include "Blackthorn/BlackthornSkin.h"
 #include "VillageGuard.generated.h"
 
@@ -86,6 +87,16 @@ private:
 	float Stamina = 100.f;
 	double RetreatUntil = 0.;
 	double ReconsiderAt = 0.;
+	// Separate steering focus from Intended, which is immutable during a hit.
+	TWeakObjectPtr<AActor> Opponent;
+	HollowTactics::Footwork Footwork;
+	double EngageUntil = 0.;
+	double FacingAt = -1.;
+	double NextShift = 0.;
+	double BypassUntil = 0.;
+	bool bReportedFight = false;
+	double WithdrawUntil = 0.;
+	double LastFlinch = -1.;
 	double DodgeAt = 0.;
 	double FeintAt = 0.;
 	int32 HomeRoad = 0;

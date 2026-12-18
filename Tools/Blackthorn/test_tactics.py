@@ -6,6 +6,48 @@ import unittest
 
 
 class TacticsTest(unittest.TestCase):
+    def test_combat_steering(self):
+        include = Path(__file__).resolve().parents[2] / 'Source/Bastionfall/Blackthorn'
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / 'steering'
+            subprocess.run(['c++','-std=c++20','-Wall','-Wextra','-Werror','-Wshadow','-I',str(include),
+                            '-x','c++','-','-o',str(exe)], text=True, check=True, input=r"""
+#include "VillageTactics.h"
+#include <cassert>
+using namespace HollowTactics;
+int main(){
+    assert(Turn(179,-179,.05)==181);
+    assert(Turn(-179,179,.05)==-181);
+    assert(Turn(0,180,.05)==12.25);
+    assert(Priority(151,true,0,1)<Priority(130,false,0,.9));
+    assert(Priority(151,true,1,1)>Priority(130,false,0,.9));
+    assert(Pursuit(true,false)>Pursuit(false,false));
+    assert(Pursuit(false,true)>Pursuit(false,false));
+    assert(Crowding(115*115,100*100));
+    assert(!Crowding(85*85,95*95));
+    assert(!Crowding(115*115,112*112));
+    for(double dt : {.016,.033,.05,.08,.12}){
+        Footwork feet;
+        double yaw=171., gap=415., now=0.;
+        for (int tick=0; tick<700; ++tick){
+            now+=dt;
+            double before=yaw;
+            yaw=Turn(yaw,0.,dt);
+            assert(std::abs(yaw-before)<=245.*std::min(.08,dt)+1.e-6);
+            if(std::abs(yaw)>19.) continue;
+            double step=feet.Advance(gap-145.,195.,now,dt);
+            assert(step>=0 && step<=std::min(.08,dt)*195.+1.e-6);
+            gap-=step;
+            assert(gap>=145.-1.e-6);
+        }
+        assert(std::abs(gap-145.)<1.e-6 && feet.Speed==0.);
+        feet.Speed=195.;
+        assert(feet.Advance(125.,195.,now+1.,.05)<1.31);
+    }
+}
+""")
+            subprocess.run([exe],check=True)
+
     def test_host_decisions(self):
         include = Path(__file__).resolve().parents[2] / 'Source/Bastionfall/Blackthorn'
         with tempfile.TemporaryDirectory() as tmp:
@@ -56,6 +98,16 @@ int main(){
     assert(streets.Clear({0,0},{50,50},{}));
     assert(!streets.Clear({0,0},{50,50},{{100,100}}));
     assert(!streets.Clear({0,0},{500,500},{}));
+    for (int x=-6;x<=6;++x) for(int y=-6;y<=6;++y) streets.Add({x*50.,y*50.},0);
+    HollowPaths::Point from{-250.,0.}, to{250.,0.};
+    std::vector<HollowPaths::Point> people{{0.,0.}};
+    auto path=streets.Smooth(from,streets.Find(from,to,people),people);
+    assert(!path.empty() && path.front().X==to.X && path.front().Y==to.Y);
+    while(!path.empty()){
+        assert(streets.Clear(from,path.back(),people));
+        from=path.back();
+        path.pop_back();
+    }
 }
 """)
             subprocess.run([exe],check=True)

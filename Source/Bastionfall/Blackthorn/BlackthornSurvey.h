@@ -221,6 +221,7 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UInstancedStaticMeshComponent> Fragments;
 	int32 UploadedMarks = 0;
+	friend class AVillageGuard;
 	TArray<TWeakObjectPtr<AVillageGuard>> Raiders;
 	float SiegeClock = 0.f;
 	float SpawnDelay = 0.f;

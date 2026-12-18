@@ -31,6 +31,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		-FVector::ForwardVector, -FVector::RightVector};
 	if (SpawnRoads.IsEmpty())
 	{
+		UE_LOG(LogTemp,Display,TEXT("BHCombat v2 host wave=%d guards=%d map=%s"),Wave,Patrol.Num(),*GetWorld()->GetMapName());
 		for (int32& Last : LastArrival) Last = -1;
 		Endless::Schedule(Wave, [](int Limit) { return FMath::RandHelper(Limit); },
 			[this](int Road) { SpawnRoads.Add(Road); });
@@ -165,7 +166,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		AVillageGuard* Soldier = Entry.Get();
 		if (!Soldier || Soldier->bDown) continue;
 		const int32 Home = Soldier->HomeRoad;
-		const int32 Road = Soldier->ContactAt ? Soldier->Lane : HollowTactics::Relief(Lines,Home,Soldier->Lane);
+		const int32 Road = (Soldier->ContactAt || Soldier->EngageUntil > Now) ? Soldier->Lane : HollowTactics::Relief(Lines,Home,Soldier->Lane);
 		if (Road != Home && (Lines[Home].Pending || Lines[Home].Living)) --Lines[Home].Assigned;
 		if (Road != Home) ++Lines[Road].Assigned;
 		Soldier->Lane = Road;
@@ -218,9 +219,10 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			});
 			Goal = Out*Depth+AcrossRoad*Post.Across;
 		}
-		Soldier->bBraced = !Soldier->bArcher && Pressure < 2650. && Pressure > 1250. &&
+		Soldier->bBraced = Soldier->EngageUntil <= Now && !Soldier->bArcher && Pressure < 2650. && Pressure > 1250. &&
 			Soldier->Stamina > 15.f && FVector::DistSquared2D(Here,Goal) < 75.*75. && Soldier->HoldUntil <= Now;
-		if (Soldier->bForming && Soldier->LinePost.Equals(Goal)) continue;
+		if (Soldier->RetreatUntil > Now && Soldier->DodgeAt <= Now+1.66) Soldier->EngageUntil = 0.;
+		if (Soldier->EngageUntil > Now || (Soldier->bForming && Soldier->LinePost.Equals(Goal))) continue;
 		if (Soldier->bForming && Soldier->ReconsiderAt > Now && Spawned) continue;
 		Soldier->ReconsiderAt = Now + .32 + .035*Soldier->Temper;
 		if (Soldier->bForming && Soldier->ContactAt) continue;
@@ -251,14 +253,40 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		MulticastContact(FVector_NetQuantize(Point-Direction*18.),FVector_NetQuantizeNormal(Direction),
 			uint8(Kind),Recipient);
 	};
-	auto PoseUnit = [Now](AVillageGuard* Unit, FVector Target, Action Act, double Recovery)
+	auto Face = [&](AVillageGuard* Unit, FVector Aim)
+	{
+		const FVector To = (Aim-Unit->GetActorLocation()).GetSafeNormal2D();
+		if (To.IsNearlyZero()) return true;
+		if (Unit->FacingAt != Now)
+		{
+			const double Yaw = HollowTactics::Turn(Unit->GetActorRotation().Yaw,To.Rotation().Yaw,Step);
+			Unit->SetActorRotation(FRotator(0,Yaw,0));
+			Unit->FacingAt = Now;
+		}
+		return FVector::DotProduct(Unit->GetActorForwardVector(),To) >= .94;
+	};
+	auto Engage = [&](AVillageGuard* Unit, AActor* Other, double Until)
+	{
+		if (Unit->Opponent.Get()!=Other || Unit->EngageUntil <= Now)
+		{
+			Unit->Route.clear();
+			Unit->PauseLeft = Unit->WalkSpeed = 0.f;
+			Unit->Footwork = {};
+		}
+		Unit->Opponent = Other;
+		Unit->EngageUntil = FMath::Max(Unit->EngageUntil,Until);
+		Unit->Activity = uint8(HollowPose::Duty::Wait);
+		Unit->TravelSpeed = 0.f;
+	};
+	auto PoseUnit = [Now,&Face](AVillageGuard* Unit, FVector Target, Action Act, double Recovery)
 	{
 		const FVector Approach = Target-Unit->GetActorLocation();
 		Unit->StrikeLine = Line(FVector::DotProduct(Approach.GetSafeNormal2D(),Unit->GetActorRightVector()),
 			Approach.GetSafeNormal().Z,Approach.Size());
 		Unit->Impact = Target;
 		Unit->FocusTarget = Act == Shot || Act == Cut || Act == ReturnCut ? Unit->Intended.Get() : nullptr;
-		Unit->SetActorRotation(FRotator(0,(Target-Unit->GetActorLocation()).Rotation().Yaw,0));
+		Face(Unit,Target);
+		Unit->Footwork = {};
 		Unit->TravelSpeed = 0.f;
 		Unit->Activity = uint8(HollowPose::Duty::Wait);
 		Unit->AttackAt = Now + Recovery;
@@ -269,10 +297,12 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		Unit->ForceNetUpdate();
 	};
 	// Short combat steps never teleport through props, troops or the lane edge.
-	auto Manoeuvre = [&](AVillageGuard* Unit, FVector Delta, FVector Aim)
+	auto Manoeuvre = [&](AVillageGuard* Unit, FVector Delta, FVector Aim, double Speed)
 	{
 		const FVector Here = Unit->GetActorLocation();
-		FVector Next = Here+Delta.GetSafeNormal2D()*FMath::Min(Delta.Size2D(),Step*310.);
+		if (!Face(Unit,Aim)) return true;
+		const double Travel = Unit->Footwork.Advance(Delta.Size2D(),Speed,Now,Step);
+		FVector Next = Here+Delta.GetSafeNormal2D()*Travel;
 		const FVector Road = Roads[Unit->Lane];
 		const double Depth = FVector::DotProduct(Next,Road);
 		if (Depth < (Unit->Lane == 0 ? 300. : 800.) || Depth > 2600. ||
@@ -285,9 +315,9 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			if (Other.IsValid() && Other.Get()!=Unit && Other->Life>0 && FVector::DistSquared2D(Other->GetActorLocation(),Next)<112.*112. &&
 				FVector::DistSquared2D(Other->GetActorLocation(),Next)<FVector::DistSquared2D(Other->GetActorLocation(),Here)) return false;
 		Next.Z = 106.+(Unit->EnemyKind ? Endless::Height(Unit->Lane,Depth) : Endless::Height(2,-Next.X));
-		if (Unit->EnemyKind) Unit->DistanceLeft = Depth;
-		else { Unit->Route.clear(); Unit->PauseLeft = 0.f; }
-		Unit->SetActorLocationAndRotation(Next,(Aim-Next).GetSafeNormal2D().Rotation(),true);
+		Unit->SetActorLocation(Next,true);
+		if (Unit->EnemyKind) Unit->DistanceLeft = FVector::DotProduct(Unit->GetActorLocation(),Road);
+		if (Unit->GetActorLocation().Equals(Here,.01)) { Unit->Footwork = {}; return false; }
 		Unit->Activity = uint8(HollowPose::Duty::Walk);
 		return true;
 	};
@@ -296,13 +326,13 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		const bool Fire = Unit->bArcher;
 		const bool Heavy = Unit->EnemyKind == Endless::Warden;
 		const float Cost = HollowTactics::Cost(Fire,Heavy);
-		if (Unit->HoldUntil > Now || Unit->Stamina < Cost) return;
-		const FVector Approach = (Aim-Unit->GetActorLocation()).GetSafeNormal2D();
-		const FVector Tangent(-Approach.Y,Approach.X,0);
+		if (Unit->HoldUntil > Now) return;
+		Engage(Unit,Intended,Now+.38);
+		if (!Face(Unit,Aim) || Unit->Stamina < Cost) return;
 		if (Intended != this && Commitments.FindRef(Intended) >= (Fire ? 2 : 1))
 		{
-			if (!Fire) Manoeuvre(Unit,Tangent*(Unit->Temper%2 ? 28. : -28.),Aim);
-			Unit->AttackAt = Now+.16+.025*Unit->Temper;
+			// Wait for a real opening instead of orbiting the occupied target.
+			Unit->AttackAt = Now+.18+.035*Unit->Temper;
 			return;
 		}
 		if (Heavy && Now > Unit->FeintAt)
@@ -320,8 +350,6 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			Unit->HoldUntil = Now+.4;
 			return;
 		}
-		if (!Fire && Intended != this && FVector::Dist2D(Unit->GetActorLocation(),Aim)>146.)
-			Manoeuvre(Unit,Approach*18.,Aim);
 		Unit->Stamina -= Cost;
 		Unit->bBraced = false;
 		++Commitments.FindOrAdd(Intended);
@@ -330,13 +358,23 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		const double Period = HollowTactics::Interval(Unit->EnemyKind != 0,Fire,Heavy,Unit->Temper);
 		const double Side = FVector::DotProduct((Aim-Unit->GetActorLocation()).GetSafeNormal2D(),Unit->GetActorRightVector());
 		const bool bReturn = FMath::Abs(Side) > .24 ? Side < 0 : Unit->Swing%2 != 0;
+		Unit->EngageUntil = Now+Period+.2;
+		if (!Unit->EnemyKind && !Unit->bReportedFight)
+		{
+			Unit->bReportedFight = true;
+			UE_LOG(LogTemp,Display,TEXT("BHCombat v2 engaged %s -> %s distance=%.0f cm"),
+				*Unit->GetName(),*Intended->GetName(),FVector::Dist2D(Unit->GetActorLocation(),Aim));
+		}
 		PoseUnit(Unit,Aim,Fire ? Shot : (bReturn ? ReturnCut : Cut),Period);
 		if (!Rival || Fire || Rival->ContactAt || Rival->HoldUntil > Now || Rival->DefenceAt > Now) return;
 		const FVector Incoming = (Unit->GetActorLocation()-Aim).GetSafeNormal2D();
 		const double Facing = FVector::DotProduct(Incoming,Rival->GetActorForwardVector());
-		if (Rival->ExposedUntil > Now || Rival->Stamina < 12.f) return;
+		if (Facing < .25 || Rival->ExposedUntil > Now || Rival->Stamina < 12.f) return;
+		if (Rival->EngageUntil > Now && Rival->Opponent.IsValid() && Rival->Opponent.Get()!=Unit &&
+			FVector::DistSquared2D(Rival->Opponent->GetActorLocation(),Aim)<210.*210.) return;
 		if (Heavy && Facing > .3 && Rival->DodgeAt <= Now && FMath::RandHelper(4) == 0)
 		{
+			Engage(Rival,Unit,Now+.52);
 			Rival->DodgeAt = Now+2.;
 			Rival->RetreatUntil = Now+.34;
 			Rival->Stamina -= 12.f;
@@ -350,6 +388,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		if (Reaction == Rest) return;
 		Rival->Stamina -= Reaction == Parry ? 12.f : 8.f;
 		Rival->bBraced = false;
+		Engage(Rival,Unit,Now+1.06);
 		Rival->ChallengedBy = Unit;
 		Rival->DefenceAt = Now + 1.36 + .09*Rival->Temper;
 		PoseUnit(Rival,Unit->GetActorLocation(),Reaction,.81);
@@ -393,6 +432,8 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		if (Ally.Guard)
 		{
 			Ally.Guard->ContactAt = 0.;
+			Ally.Guard->EngageUntil = 0.;
+			Ally.Guard->Opponent.Reset();
 			Ally.Guard->ChallengedBy.Reset();
 			Ally.Guard->Exchange = Rest;
 			Ally.Guard->bDown = bOut;
@@ -404,6 +445,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			else Leader->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 		}
 	};
+	TMap<AVillageGuard*,int32> Pursuers;
 	for (Fighter& Ally : Allies)
 	{
 		auto& Member = *Ally.Stats;
@@ -415,12 +457,47 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			SetDown(Ally,false);
 		}
 		if (Ally.Guard && Ally.Guard->bDown) SetDown(Ally,false);
+		if (Ally.Guard && !Ally.Guard->bArcher && !Ally.Guard->ContactAt && Ally.Guard->EngageUntil > Now &&
+			Ally.Guard->HoldUntil <= Now && Ally.Guard->AttackAt > Now)
+		{
+			const auto* Rival = Cast<AVillageGuard>(Ally.Guard->Opponent.Get());
+			if (Rival && Rival->Life > 0 && FVector::DistSquared2D(Ally.Body->GetActorLocation(),Rival->GetActorLocation()) < 260.*260.)
+				Face(Ally.Guard,Rival->GetActorLocation());
+		}
 		if (Ally.Guard && Ally.Guard->DodgeAt > Now+1.66 && Ally.Guard->Intended.IsValid())
 		{
 			const FVector Opponent = Ally.Guard->Intended->GetActorLocation();
 			const FVector Back = (Ally.Body->GetActorLocation()-Opponent).GetSafeNormal2D();
-			Manoeuvre(Ally.Guard,Back*18.+FVector(-Back.Y,Back.X,0)*(Ally.Guard->Temper%2 ? 24. : -24.),Opponent);
+			Manoeuvre(Ally.Guard,Back*18.+FVector(-Back.Y,Back.X,0)*(Ally.Guard->Temper%2 ? 24. : -24.),Opponent,205.);
 			continue;
+		}
+		if (Ally.Guard && Ally.Guard->bArcher && !Ally.Guard->ContactAt &&
+			Ally.Guard->HoldUntil<=Now && Ally.Guard->RetreatUntil<=Now && Ally.Threats &&
+			(Ally.Guard->NextShift<=Now || Ally.Guard->WithdrawUntil>Now))
+		{
+			// Make space once, facing the threat. Don't chase a shifting
+			// formation post or change opponents halfway through a backstep.
+			auto* Bow = Ally.Guard;
+			const bool MovingBack = Bow->WithdrawUntil>Now;
+			AVillageGuard* Danger = nullptr;
+			double NearDistance = MovingBack ? 335. : 255.;
+			for (const auto& Entry : Raiders)
+			{
+				auto* Enemy = Entry.Get();
+				if (!Enemy || Enemy->Life<=0 || (MovingBack && Enemy!=Bow->Opponent.Get())) continue;
+				const double D = FVector::Dist2D(Bow->GetActorLocation(),Enemy->GetActorLocation());
+				if (D<NearDistance && Visible(Bow,Enemy)) { Danger = Enemy; NearDistance = D; }
+			}
+			if (Danger)
+			{
+				if (!MovingBack) { Bow->WithdrawUntil = Now+.54; Bow->NextShift = Now+2.8; }
+				const FVector Aim = Danger->GetActorLocation();
+				Engage(Bow,Danger,Bow->WithdrawUntil);
+				const FVector Away = (Bow->GetActorLocation()-Aim).GetSafeNormal2D();
+				if (Manoeuvre(Bow,Away*(335.-NearDistance),Aim,120.)) continue;
+				Bow->WithdrawUntil = 0.;
+			}
+			else Bow->WithdrawUntil = 0.;
 		}
 		auto& Duel = Ally.Ledger->Duel;
 		if (!Ally.Guard)
@@ -440,13 +517,25 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		double Best = 1.e9;
 		const double Limit = !Ally.Guard ? Move.Reach : Member.ClassId && (!Landing || Ally.Guard->Exchange == Shot) ? 1250 : Reach+1;
 		AVillageGuard* Victim = nullptr;
+		AVillageGuard* Pursuit = nullptr;
+		double ChaseScore = 1.e9;
 		for (auto& Entry : Raiders)
 		{
 			auto* Mob = Entry.Get();
 			if (!Mob || Mob->Life <= 0 || Mob->DistanceLeft > 7070) continue;
 			if (Landing && Ally.Guard->Intended.Get()!=Mob) continue;
 			const double D = FVector::Dist(Ally.Body->GetActorLocation(), Mob->GetActorLocation());
-			if (D > Limit) continue;
+			const bool Locked = Ally.Guard && Ally.Guard->EngageUntil > Now && Ally.Guard->Opponent.Get()==Mob;
+			if (D > Limit)
+			{
+				if (!Ally.Guard || Landing || Ally.Guard->bArcher || Ally.Guard->Lane!=Mob->Lane ||
+					Ally.Guard->BypassUntil>Now || Ally.Guard->RetreatUntil>Now || D>HollowTactics::Pursuit(Mob->bArcher,Locked) ||
+					Mob->DistanceLeft>2550. || Pursuers.FindRef(Mob)>=2) continue;
+				const double Score = D + 200.*Pursuers.FindRef(Mob) - (Locked ? 220. : 0.) -
+					(Mob->bArcher ? 125. : 0.);
+				if (Score<ChaseScore && Visible(Ally.Body,Mob)) { ChaseScore = Score; Pursuit = Mob; }
+				continue;
+			}
 			const FVector ToMob = (Mob->GetActorLocation()-Ally.Body->GetActorLocation()).GetSafeNormal2D();
 			if (!Ally.Guard && !HollowCombat::InArc(D,FVector::DotProduct(Facing,ToMob),Move.Reach,Move.Cosine)) continue;
 			if (Landing && Ally.Guard->Exchange != Shot &&
@@ -460,7 +549,9 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 						FVector::DistSquared2D(Mob->GetActorLocation(),FriendUnit.Body->GetActorLocation()) < 320.*320.)
 					{ Rescue = true; break; }
 				Rank = HollowTactics::Defence(D,Ally.Guard->bArcher,Mob->bArcher,Mob->DistanceLeft<1150.,
-					Rescue,Ally.Guard->Intended.Get()==Mob,Mob->Life,IncomingDamage.FindRef(Mob),Member.Power());
+					Rescue,Locked,Mob->Life,IncomingDamage.FindRef(Mob),Member.Power());
+				Rank = HollowTactics::Priority(Rank,Locked,Commitments.FindRef(Mob),
+					FVector::DotProduct(Ally.Body->GetActorForwardVector(),ToMob));
 			}
 			if (Rank < Best && Visible(Ally.Body,Mob)) { Best = Rank; Victim = Mob; }
 		}
@@ -468,12 +559,26 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		{
 			if (!Ally.Guard) Duel.Miss(Now);
 			else if (Landing) Ally.Guard->ExposedUntil = Now+.55;
+			else if (Pursuit && Now>=Ally.Guard->HoldUntil)
+			{
+				const FVector Aim = Pursuit->GetActorLocation();
+				const FVector Gap = Aim-Ally.Body->GetActorLocation();
+				Engage(Ally.Guard,Pursuit,Now+.25);
+				if (Manoeuvre(Ally.Guard,Gap.GetSafeNormal2D()*(Gap.Size2D()-146.),Aim,195.))
+					++Pursuers.FindOrAdd(Pursuit);
+				else
+				{
+					// Give the street planner a chance to get around the obstruction.
+					Ally.Guard->EngageUntil = 0.;
+					Ally.Guard->BypassUntil = Now+.75;
+				}
+			}
 			continue;
 		}
 		if (Ally.Guard)
 		{
 			if (Landing) Victim->Life -= Resolve(Ally.Guard,Victim,Member.Power());
-			else if (Ally.Guard->RetreatUntil <= Now || Ally.Guard->bArcher)
+			else if (Ally.Guard->RetreatUntil <= Now)
 			{
 				Begin(Ally.Guard,Victim,Victim->GetActorLocation(),Victim);
 				if (Ally.Guard->ContactAt) IncomingDamage.FindOrAdd(Victim) += Member.Power();
@@ -547,9 +652,12 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			if (Mob->ContactAt && !WallStrike && Mob->Exchange != Shot &&
 				FVector::DotProduct(Mob->GetActorForwardVector(),Ally.Body->GetActorLocation()-Mob->GetActorLocation()) < 0.) continue;
 			if (D > Limit + 175.) continue;
-			const double Rank = HollowTactics::Assault(Mob->EnemyKind,D,Ally.Guard && Ally.Guard->bArcher,
+			const bool Locked = Mob->EngageUntil > Now && Mob->Opponent.Get()==Ally.Body;
+			double Rank = HollowTactics::Assault(Mob->EnemyKind,D,Ally.Guard && Ally.Guard->bArcher,
 				Ally.Stats->Health*3 < Ally.Stats->MaxHealth(),Ally.Nearby,Commitments.FindRef(Ally.Body),
-				Mob->Intended.Get()==Ally.Body);
+				Locked);
+			const FVector Towards = (Position-Mob->GetActorLocation()).GetSafeNormal2D();
+			Rank = HollowTactics::Priority(Rank,Locked,0,FVector::DotProduct(Mob->GetActorForwardVector(),Towards));
 			if (D < Closest) { Closest = D; Screen = &Ally; }
 			if (D <= Limit && Rank < Best && Visible(Mob,Ally.Body)) { Best = Rank; Target = &Ally; }
 		}
@@ -566,18 +674,49 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			const FVector To = (Aim-Mob->GetActorLocation()).GetSafeNormal2D();
 			const FVector Side(-To.Y,To.X,0);
 			const double Sign = Mob->Temper%2 ? 1. : -1.;
-			if (Mob->bArcher && Closest < 335. && Now < Mob->AttackAt &&
-				Manoeuvre(Mob,-To*22.+Side*Sign*8.,Aim)) continue;
+			if (Mob->bArcher && Now < Mob->AttackAt && (!Target || Target==Screen))
+			{
+				// One short withdrawal per volley, then plant before drawing again.
+				if (Closest < 270. && Mob->Opponent.Get()==Screen->Body && Now >= Mob->NextShift)
+				{
+					Mob->WithdrawUntil = Now+.55;
+					Mob->NextShift = Now+2.4;
+				}
+				if (Now < Mob->WithdrawUntil && Mob->Opponent.Get()==Screen->Body && Closest < 360. &&
+					Manoeuvre(Mob,-To*(360.-Closest),Aim,118.)) continue;
+			}
 			if (!Target && Mob->bArcher && Closest <= Limit && Now >= Mob->ReconsiderAt)
 			{
-				Mob->ReconsiderAt = Now+.65;
-				Mob->RetreatUntil = Now+.42;
+				Mob->ReconsiderAt = Now+1.5;
+				Mob->RetreatUntil = Now+.52;
 			}
-			if (!Target && Mob->bArcher && Now < Mob->RetreatUntil && Manoeuvre(Mob,Side*Sign*20.,Aim)) continue;
-			if (!Target && !Mob->bArcher && Closest < 340. && Visible(Mob,Screen->Body) &&
-				Manoeuvre(Mob,To*22.+Side*Sign*(Closest>240. ? 10. : 0.),Aim)) continue;
-			if (Target && !Mob->bArcher && Now < Mob->AttackAt && Closest < 165. &&
-				Manoeuvre(Mob,Side*Sign*13.-To*(Closest<115. ? 10. : 0.),Aim)) continue;
+			if (!Target && Mob->bArcher && Now < Mob->RetreatUntil && Manoeuvre(Mob,Side*Sign*20.,Aim,115.)) continue;
+			if (!Target && !Mob->bArcher && Closest < 340. && Mob->DistanceLeft > 950. &&
+				Now >= Mob->BypassUntil && Visible(Mob,Screen->Body))
+			{
+				const double Approach = Closest-(Limit-24.);
+				if (Manoeuvre(Mob,To*Approach,Aim,FMath::Min(180.,double(Stats.Speed))))
+				{
+					Mob->StuckTime = 0.f;
+					continue;
+				}
+				Mob->StuckTime += Step;
+				if (Mob->StuckTime > .8f)
+				{
+					Mob->BypassUntil = Now+.85;
+					Mob->StuckTime = 0.f;
+				}
+				// Do not revert to marching through a defender if another fighter blocks the way.
+				if (Now >= Mob->NextShift)
+				{
+					Mob->NextShift = Now+1.35;
+					Mob->WithdrawUntil = Now+.48;
+				}
+				if (Now < Mob->WithdrawUntil && Manoeuvre(Mob,Side*Sign*20.,Aim,110.)) continue;
+				Mob->Activity = uint8(HollowPose::Duty::Wait);
+				Mob->TravelSpeed = 0.f;
+				continue;
+			}
 		}
 		if (!Target && !Mob->ContactAt && Intercept > 0.)
 		{
@@ -596,14 +735,23 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			const FVector AcrossRoad(-Direction.Y,Direction.X,0);
 			const double Side = FVector::DotProduct(Mob->GetActorLocation(),AcrossRoad);
 			Mob->SetActorLocationAndRotation(Direction*Mob->DistanceLeft+AcrossRoad*Side+
-				FVector(0,0,106+Endless::Height(Mob->Lane,Mob->DistanceLeft)),Direction.Rotation());
+				FVector(0,0,106+Endless::Height(Mob->Lane,Mob->DistanceLeft)),
+				FMath::RInterpConstantTo(Mob->GetActorRotation(),Direction.Rotation(),Step,245.f));
 			continue;
 		}
 		if (Mob->ContactAt || Target || AtWall)
 		{
 			if (!Mob->ContactAt)
 			{
-				if (Now < Mob->AttackAt) continue;
+				if (Now < Mob->AttackAt)
+				{
+					if (Target && Now>=Mob->HoldUntil)
+					{
+						Mob->Activity = uint8(HollowPose::Duty::Wait);
+						if (Mob->Opponent.Get()==Target->Body) Face(Mob,Target->Body->GetActorLocation());
+					}
+					continue;
+				}
 				Begin(Mob,Target ? Target->Body : static_cast<AActor*>(this),
 					Target ? Target->Body->GetActorLocation() : Direction*Wall + FVector(0,0,110),
 					Target ? Target->Guard : nullptr);
@@ -702,7 +850,19 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 					Travel = FMath::Min(Travel,FMath::Max(0.,Gap-std::sqrt(Spacing*Spacing-Across*Across)));
 			}
 			const double NextDepth = Depth-Travel;
-			const FVector Next = Direction*NextDepth+CrossRoad*Side+FVector(0,0,106+Endless::Height(Mob->Lane,NextDepth));
+			FVector Next = Direction*NextDepth+CrossRoad*Side+FVector(0,0,106+Endless::Height(Mob->Lane,NextDepth));
+			// Enemy capsules do not block pawns. Check the advance itself as
+			// well as short combat steps, especially while bypassing a blocker.
+			for (const Fighter& Ally : Allies)
+			{
+				if (!Ally.Stats->Health) continue;
+				const FVector Person = Ally.Body->GetActorLocation();
+				if (HollowTactics::Crowding(FVector::DistSquared2D(Here,Person),FVector::DistSquared2D(Next,Person)))
+				{
+					Next = Here;
+					break;
+				}
+			}
 			if (Next.Equals(Here,.05))
 			{
 				Mob->TravelSpeed = 0.f;
@@ -731,7 +891,8 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 				Ally.Guard->Intended.Reset();
 				Ally.Guard->ChallengedBy.Reset();
 				Ally.Guard->FocusTarget = nullptr;
-				Ally.Guard->RetreatUntil = 0.;
+				Ally.Guard->EngageUntil = Ally.Guard->RetreatUntil = 0.;
+				Ally.Guard->Opponent.Reset();
 				Ally.Guard->bBraced = false;
 				Ally.Guard->Stamina = 100.f;
 			}
