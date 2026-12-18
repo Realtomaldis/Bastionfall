@@ -8,7 +8,7 @@ namespace HollowCombat
 {
 	enum class Impact : unsigned char { Cut, Armour, Block, Parry, Heavy, Counter, Arrow, Hex, Masonry, Ash, StepDust, GroundDust };
 	constexpr int BodyLimit = 16;
-	constexpr float BodySeconds = 30.f;
+	constexpr float BodySeconds = 5.f;
 	inline float BodyOpacity(float Age)
 	{
 		const float T = std::clamp((BodySeconds-Age)/1.5f,0.f,1.f);

@@ -24,7 +24,7 @@ Parries, counters and armour hits throw sparks. Blocks shed wood splinters. Near
 
 The red chevron shows the latest damaging blow for 0.75 seconds, relative to the current view. Blocked chip damage counts. A successful parry does not. A small lateral camera impulse follows the attack direction and respects `bf.ImpactKick`.
 
-Raiders finish their existing fall and hold the last pose without collision. They fade over the final 1.5 seconds of a 30-second lifetime. The oldest leaves early when a seventeenth body arrives. Defenders still use their downed and recovery rules.
+Raiders finish their existing fall and hold the last pose without collision. They fade over the final 1.5 seconds of a 5-second lifetime. The oldest leaves early when a seventeenth body arrives. Defenders still use their downed and recovery rules.
 
 In Windows Play, compare parry and block contacts in first person and from above. Turn after a side hit and check the chevron follows the original bearing. Check the hill and bridge for floating dust or bodies. Verify that the next wave starts while bodies remain, including on a guest joining after a fall.
 

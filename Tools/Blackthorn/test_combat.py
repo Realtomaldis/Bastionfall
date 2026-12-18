@@ -48,6 +48,8 @@ int main()
     assert(Flight(.10)==0 && Flight(Arrival)==1);
     assert(Arc(.5,false)>Arc(.5,true) && Arc(1,false)==0.);
     assert(Spacing(true,true)>Spacing(false,true) && Spacing(false,true)>Spacing(false,false));
+    assert(BodySeconds==5.f && BodyOpacity(3.5f)==1.f && BodyOpacity(5.f)==0.f);
+    assert(BodyOpacity(4.f)>BodyOpacity(4.5f) && BodyOpacity(4.5f)>0.f);
     assert(BodyLimit>0 && BodyOpacity(1.55f)==1.f && BodyOpacity(BodySeconds)==0.f);
     assert(BodyOpacity(BodySeconds-.75f)==.5f);
     assert(DamageAlpha(0)==1 && DamageAlpha(.375)==.25 && DamageAlpha(.75)==0);

@@ -1,4 +1,5 @@
 #include "Blackthorn/BlackthornSurvey.h"
+#include "HAL/IConsoleManager.h"
 
 #include "BastionfallCharacter.h"
 #include "Misc/FileHelper.h"
@@ -177,6 +178,14 @@ bool ReviewCompanyMotion(FCompanyAppearance& Kit, const FString& UnitKind);
 void ABlackthornSurvey::BeginPlay()
 {
 	Super::BeginPlay();
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		const auto* CombatQuality = IConsoleManager::Get().FindConsoleVariable(TEXT("bf.CombatFX"));
+		UE_LOG(LogTemp, Display, TEXT("BHCombat Part3 FX=%d mesh=%d uniform=%d raiderMaterial=%d bodySeconds=%.1f"),
+			CombatQuality ? CombatQuality->GetInt() : -1,
+			int32(TroopShapes.IsValidIndex(2) && TroopShapes[2] != nullptr),
+			int32(UniformMaterial != nullptr), int32(RaiderMaterial != nullptr), HollowCombat::BodySeconds);
+	}
 	// Override the grade on already-generated maps as well as fresh ones.
 	if (auto* Exposure = FindComponentByClass<UPostProcessComponent>())
 	{
