@@ -45,7 +45,7 @@ void UVillageLedger::RequestCut()
 	const double End = VisualStart + HollowMelee::Spec(VisualBeat).Duration;
 	if (!GetOwner()->HasAuthority() && Time >= End && PredictedAt < 0.)
 	{
-		VisualBeat = VisualBeat < 3 && Time < End+.34 ? VisualBeat+1 : 1;
+		VisualBeat = VisualBeat < 3 && Time < End+HollowMelee::ChainGrace ? VisualBeat+1 : 1;
 		VisualLine = AttackDirection();
 		VisualStart = PredictedAt = Time;
 	}
@@ -158,11 +158,11 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 	const double Age = Time-VisualStart;
 	const double SinceHit = Time-ImpactTime;
 	// A short wrist catch resolves back onto the original clock. No global slow motion.
-	const double Catch = ImpactKind == 4 && SinceHit < .08 ? .022*FMath::Sin(PI*SinceHit/.08) : 0.;
+	const double Catch = ImpactKind == 4 && SinceHit < .11 ? .032*FMath::Sin(PI*SinceHit/.11) : 0.;
 	const auto Pose = HollowMelee::Sample(VisualBeat,Age-Catch,HollowExchange::Flank(VisualLine),
 		HollowExchange::Elevation(VisualLine));
-	const bool bReady = Age >= HollowMelee::Spec(VisualBeat).Duration;
-	GuardBlend = FMath::FInterpConstantTo(GuardBlend,bBlock && bReady ? 1.f : 0.f,DeltaSeconds,7.f);
+	const bool bReady = Age >= HollowMelee::GuardReady(VisualBeat);
+	GuardBlend = FMath::FInterpConstantTo(GuardBlend,bBlock && bReady ? 1.f : 0.f,DeltaSeconds,10.f);
 	const double Guard = HollowMelee::Ease(GuardBlend);
 	const double Hit = HollowPresentation::Impact(SinceHit);
 	const double Speed = Walker->GetVelocity().Size2D();
@@ -180,7 +180,7 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 	const bool bFirstView = !bInView;
 	bInView = true;
 	const double Kick = FMath::Clamp(GBlackthornKick.GetValueOnGameThread(),0.f,1.f)*Hit*
-		(ImpactKind == 7 ? 2. : ImpactKind == 6 || VisualBeat == 3 ? 1.4 : .65);
+		(ImpactKind == 7 ? 2. : ImpactKind == 6 ? 1.65 : ImpactKind == 5 ? .85 : VisualBeat == 3 ? 1.5 : .85);
 	Eye->SetRelativeLocation(FVector(-.4*Kick,0,.16*Kick));
 	const int32 FootBefore = int32(StridePhase/PI);
 	StridePhase = FMath::Fmod(StridePhase + DeltaSeconds*Speed*6.283185307/HollowPose::CycleLength(HollowPose::RunBlend(Speed)), 12.566370614);

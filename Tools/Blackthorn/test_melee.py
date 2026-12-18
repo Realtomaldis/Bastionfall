@@ -55,6 +55,40 @@ int main() {
         double z=grip.Z+12.*std::sin(pitch);
         assert(y>0 && y<x*halfWidth && std::abs(z)<x*halfHeight);
     }
+    for (int beat : {1,2,3}) {
+        auto m=Spec(beat);
+        assert(BladeContact(m,180,m.Cosine-.03));
+        assert(!BladeContact(m,180,m.Cosine-.15));
+        assert(!BladeContact(m,m.Reach+1,1) && !BladeContact(m,20,-1));
+        assert(Footing(beat,0,false)==1 && Footing(beat,m.Duration,false)==1);
+        assert(Footing(beat,m.Contact,false)<.8 && Footing(beat,m.Duration,true)==.68);
+        for (int phase=0; phase<100; ++phase) {
+            State strike;
+            strike.Beat=beat-1;
+            strike.Start=-Spec(beat-1).Duration-.1;
+            assert(strike.Press(0.) && strike.Beat==beat);
+            int hits=0;
+            for(double now=phase*.001; now<1.; now+=.1) hits+=strike.Contact(now);
+            assert(hits==1);
+        }
+    }
+    assert(AimRank(170,1)<AimRank(145,.5));
+    State recovery;
+    assert(recovery.Press(0.) && !recovery.Press(.09) && recovery.Buffered);
+    assert(recovery.Contact(.22));
+    recovery.Block(true,.3);
+    assert(!recovery.Buffered && recovery.Defend(.33,1,false)==0);
+    assert(recovery.Defend(.36,1,false)==2 && recovery.Defend(.37,1,false)==1);
+    recovery.Block(false,.4);
+    recovery.Block(true,.41);
+    assert(recovery.Defend(.42,1,false)==1);
+    State held;
+    assert(held.Press(0.));
+    held.Block(true,.1);
+    assert(held.Contact(.21) && held.Defend(.36,1,false)==1);
+    State chain;
+    assert(chain.Press(0.) && chain.Contact(.22));
+    assert(chain.Press(.91) && chain.Beat==2);
     State d;
     double t=0.;
     for(int i=1;i<=3;++i){

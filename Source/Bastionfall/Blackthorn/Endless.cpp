@@ -606,10 +606,11 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 				continue;
 			}
 			const FVector ToMob = (Mob->GetActorLocation()-Ally.Body->GetActorLocation()).GetSafeNormal2D();
-			if (!Ally.Guard && !HollowCombat::InArc(D,FVector::DotProduct(Facing,ToMob),Move.Reach,Move.Cosine)) continue;
+			const double Alignment = FVector::DotProduct(Facing,ToMob);
+			if (!Ally.Guard && !HollowMelee::BladeContact(Move,D,Alignment)) continue;
 			if (Landing && Ally.Guard->Exchange != Shot &&
 				FVector::DotProduct(Ally.Guard->GetActorForwardVector(),ToMob) < 0.) continue;
-			double Rank = D;
+			double Rank = Ally.Guard ? D : HollowMelee::AimRank(D,Alignment);
 			if (Ally.Guard && !Landing)
 			{
 				bool Rescue = false;

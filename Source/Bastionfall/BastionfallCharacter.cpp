@@ -4,6 +4,8 @@
 #include "BastionfallCharacter.h"
 #include "Blackthorn/BlackthornSurvey.h"
 #include "Blackthorn/VillageMelee.h"
+#include "Blackthorn/VillageLedger.h"
+#include "Engine/World.h"
 #include "Engine/SkeletalMesh.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Materials/MaterialInterface.h"
@@ -111,7 +113,17 @@ void ABastionfallCharacter::DoMove(float Right, float Forward)
 		// get right vector 
 		const FVector RightDirection = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
 
-		// add movement 
+		if (const auto* Book = GetController()->FindComponentByClass<UVillageLedger>())
+		{
+			const double Scale = Book->MovementScale(GetWorld()->GetTimeSeconds());
+			if (Scale < 1.)
+			{
+				const float Weight = float(Scale)/FMath::Max(1.f,FMath::Sqrt(Forward*Forward+Right*Right));
+				Forward *= Weight;
+				Right *= Weight;
+			}
+		}
+		// add movement
 		AddMovementInput(ForwardDirection, Forward);
 		AddMovementInput(RightDirection, Right);
 	}

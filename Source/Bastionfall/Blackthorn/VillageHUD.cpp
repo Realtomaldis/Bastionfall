@@ -253,7 +253,7 @@ void AVillageHUD::HandleKey(FName Action)
 void AVillageHUD::Threat(FVector Origin, double Remaining, bool bSpell)
 {
 	const double Time = GetWorld()->GetTimeSeconds();
-	if (ThreatEnd > Time && ThreatEnd < Time+Remaining-.03) return;
+	if (ThreatEnd > Time && ThreatEnd < Time+Remaining-.005) return;
 	ThreatEnd = Time+Remaining;
 	bArcane = bSpell;
 	ThreatOrigin = Origin;
@@ -338,8 +338,18 @@ void AVillageHUD::DrawHUD()
 			const FVector2D Out = FVector2D(Local.Y,-Local.X).GetSafeNormal();
 			const FVector2D Across(-Out.Y,Out.X);
 			const FVector2D Centre = Middle+Out*(78.*Unit);
-			const double Gap = (ThreatEnd-Now)*68.*Unit;
+			const double Left = ThreatEnd-Now;
+			const bool bImminent = Left <= HollowMelee::ParryWindow;
+			const double Gap = Left*68.*Unit;
 			const FLinearColor Ink = bArcane ? FLinearColor(.21f,.89f,.68f,.92f) : FLinearColor(1.f,.4f,.095f,.92f);
+			// The centre notch lights at the melee timing window. Arrows
+			// retain their distinct colour because they can only be blocked.
+			if (bImminent)
+			{
+				const FVector2D Tip = Centre+Out*(13.*Unit);
+				const FLinearColor Signal = bArcane ? Ink : FLinearColor(1.f,.84f,.41f,1.f);
+				DrawLine(Centre.X,Centre.Y,Tip.X,Tip.Y,Signal,3.5f*Unit);
+			}
 			for (double Sign : {-1.,1.})
 			{
 				const FVector2D A = Centre+Across*(Sign*Gap);
@@ -347,9 +357,9 @@ void AVillageHUD::DrawHUD()
 				DrawLine(A.X,A.Y,B.X,B.Y,Ink,2.5f*Unit);
 			}
 		}
-		if (Now-ConfirmAt < .16 && Confirmation != 7)
+		if (Now-ConfirmAt < .22 && Confirmation != 7)
 		{
-			const float Alpha = 1.f-float((Now-ConfirmAt)/.16);
+			const float Alpha = 1.f-float((Now-ConfirmAt)/.22);
 			const FLinearColor Ink = Confirmation == 6 ? FLinearColor(1.f,.65f,.14f,Alpha) :
 				Confirmation == 5 ? FLinearColor(.35f,.7f,1.f,Alpha) : FLinearColor(.96f,.9f,.78f,Alpha);
 			for (double X : {-1.,1.})

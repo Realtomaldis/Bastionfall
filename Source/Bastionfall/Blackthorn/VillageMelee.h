@@ -15,20 +15,44 @@ namespace HollowMelee
 		}
 	}
 
+	constexpr double ChainGrace = .42;
+	constexpr double ParryWindow = .20;
+	inline double GuardReady(int Beat)
+	{
+		return Spec(Beat).Contact + (Beat == 3 ? .16 : .14);
+	}
+
+	// Give the edge of a torso a small angular allowance, capped at close range.
+	// Keep the original reach and reject bodies behind the player.
+	inline bool BladeContact(Move Attack, double Distance, double Dot)
+	{
+		if (Distance > Attack.Reach || Dot <= 0.) return false;
+		const double Rim = std::min(.12, 18./std::max(1.,Distance));
+		return Dot >= Attack.Cosine*std::sqrt(1.-Rim*Rim) -
+			Rim*std::sqrt(1.-Attack.Cosine*Attack.Cosine);
+	}
+	inline double AimRank(double Distance, double Dot)
+	{
+		return Distance + 115.*(1.-Dot);
+	}
+
 	struct State
 	{
 		double Start = -10, Raised = -10, NextParry = 0;
 		int Beat = 0;
-		bool Pending = false, Buffered = false, Guard = false, Perfect = false;
+		bool Pending = false, Buffered = false, Guard = false, Perfect = false, Sampled = false;
 
 		bool Busy(double Now) const { return Beat && Now < Start + Spec(Beat).Duration; }
 		void Block(bool Held, double Now)
 		{
-			if (Held && !Guard && !Busy(Now))
+			if (Held && !Guard)
 			{
-				Raised = Now;
-				Perfect = Now >= NextParry;
-				NextParry = Now + .72;
+				const double ReadyAt = Start + GuardReady(Beat);
+				Raised = std::max(Now,ReadyAt);
+				// An early hold becomes an ordinary block. Only a deliberate
+				// press near recovery can earn a timed parry.
+				Perfect = Now >= NextParry && Raised-Now <= .085;
+				if (Perfect) NextParry = Raised + .72;
 			}
 			// Guard cancels a queued follow-up, never an already committed hit.
 			if (Held) Buffered = false;
@@ -39,11 +63,12 @@ namespace HollowMelee
 			if (Guard) return false;
 			if (Busy(Now) || Pending)
 			{
-				if (Beat < 3 && Now >= Start + .11) Buffered = true;
+				if (Beat < 3 && Now >= Start + .08) Buffered = true;
 				return false;
 			}
-			Beat = Beat < 3 && Now < Start + Spec(Beat).Duration + .34 ? Beat+1 : 1;
+			Beat = Beat < 3 && Now < Start + Spec(Beat).Duration + ChainGrace ? Beat+1 : 1;
 			Start = Now;
+			Sampled = false;
 			Buffered = false;
 			Pending = true;
 			return true;
@@ -61,12 +86,15 @@ namespace HollowMelee
 		{
 			if (!Pending || Now < Start + Spec(Beat).Contact) return false;
 			Pending = false;
-			return Now <= ActiveEnd();
+			// A 100 ms siege step can straddle the entire thrust window.
+			const bool LateFirst = !Sampled && Now <= Start + Spec(Beat).Contact + .105;
+			Sampled = true;
+			return Now <= ActiveEnd() || LateFirst;
 		}
 		int Defend(double Now, double Facing, bool Ranged)
 		{
-			if (!Guard || Busy(Now) || Facing < .36) return 0;
-			if (!Ranged && Perfect && Now-Raised <= .20)
+			if (!Guard || Now < Raised || Facing < .36) return 0;
+			if (!Ranged && Perfect && Now-Raised <= ParryWindow)
 			{
 				Perfect = false;
 				return 2;
@@ -78,6 +106,15 @@ namespace HollowMelee
 	{
 		X = std::clamp(X,0.,1.);
 		return X*X*(3.-2.*X);
+	}
+	// Scale local movement input before CharacterMovement packages the move.
+	inline double Footing(int Beat, double Age, bool Shield)
+	{
+		if (Age < 0. || Age >= Spec(Beat).Duration) return Shield ? .68 : 1.;
+		const double Contact = Spec(Beat).Contact;
+		const double Plant = Ease(Age/Contact)*(1.-Ease((Age-Contact)/.23));
+		const double Scale = 1.-(Beat == 3 ? .32 : .23)*Plant;
+		return Shield ? std::min(Scale,.68) : Scale;
 	}
 	// Camera-local wrist (cm) and blade angles (degrees). Interpolate the
 	// orientation separately so the blade keeps its length through a reversal.

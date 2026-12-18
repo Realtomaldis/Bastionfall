@@ -35,6 +35,10 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerCut();
 	void RequestCut();
+	double MovementScale(double Now) const
+	{
+		return HollowMelee::Footing(VisualBeat,Now-VisualStart,bRequestedGuard);
+	}
 	UFUNCTION(Server, Reliable)
 	void ServerGuard(bool bHeld);
 	void PoseHands(bool bVisible, bool bHeld, float DeltaSeconds);
