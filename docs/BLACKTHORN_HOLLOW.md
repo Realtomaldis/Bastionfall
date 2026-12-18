@@ -4,6 +4,21 @@
 
 The walk starts on the north road facing the Bastion. Look for a tall central spire between two gate towers, a lamp beside a timber cottage on the right and a clearing on the left. This pass tests scale, sightlines, camera movement and light in the rain. The Reform level includes both the Company recruits and the three skeletal enemies in Endless. Placement and Binding remain future work.
 
+## Residents
+
+[Open-Blackthorn.ps1](../Tools/Open-Blackthorn.ps1) imports new or updated [resident FBXs](../Art/Blackthorn/Residents) into the local `/Game/BlackthornResidents` folder. This works with an existing Vale map. In Play, look for `BHResidents placed 16 of 16` in the Output Log. The residents have individual idle motions and fixed locations. They have no collision, combat orders or siege behaviour.
+
+| Who | Where to look |
+| --- | --- |
+| Priest, blacksmith, merchant and armorer | Chapel, forge, food shop and barracks, respectively. Approach each entrance to open the doors. |
+| Three labourers | Woodcutters, cart and cooper |
+| Six villagers | Well, bakehouse, scribe, potter, spinner and weavers |
+| Three farmers | Croft, orchard and market |
+
+For the Windows check, enter each shop on foot. Check feet against the rug, door clearance, the shop menu and weapon visibility. Use Tab to check street silhouettes from above. Start a wave, hire a guard, then stop and restart Play to check that the resident count stays at 16.
+
+The 12 meshes are original Bastionfall work based on the supplied character sheets. The innkeeper inspired one villager variant. The armorer is an original design for the barracks. No external mesh or texture dependencies are required. Artists can rebuild the exports with Blender 4.3 from the repository root using `blender -b --factory-startup --python-exit-code 1 -P Tools/Blackthorn/residents.py`. This also reopens each FBX and checks its bind pose, weights, vertex colours and arm deformation.
+
 ## Endless
 
 See the [combat pass and Windows checklist](ENDLESS_COMBAT.md) for timing, feedback and performance controls.

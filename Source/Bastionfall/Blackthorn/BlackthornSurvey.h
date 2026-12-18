@@ -7,6 +7,7 @@
 #include "Blackthorn/VillageCombat.h"
 #include "Engine/NetSerialization.h"
 #include "Blackthorn/CompanyAnimInstance.h"
+#include "Blackthorn/BlackthornSkin.h"
 #include "BlackthornSurvey.generated.h"
 
 class ABastionfallCharacter;
@@ -208,6 +209,13 @@ public:
 	void Scatter(FVector Point, FVector Direction, HollowCombat::Impact Hit);
 	void Streak(FVector A, FVector B, float Width, FLinearColor Colour, float Seconds);
 private:
+	// Local civilian presentation only. These never enter the defender roster.
+	UPROPERTY(Transient)
+	TArray<FBlackthornSkin> Residents;
+	TArray<FTransform> ResidentStands;
+	void PlaceResidents();
+	void PoseResidents(double Seconds);
+
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastContact(FVector_NetQuantize Point, FVector_NetQuantizeNormal Direction,
 		uint8 Kind, AVillageGuard* Recipient);

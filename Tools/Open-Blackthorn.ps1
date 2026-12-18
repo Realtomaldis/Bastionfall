@@ -54,6 +54,30 @@ if (Get-MissingSounds) {
     }
 }
 
+# Residents are independent of the level bake, including on existing Vale saves.
+$Residents = @(Get-ChildItem -LiteralPath (Join-Path $Root 'Art\Blackthorn\Residents') -Filter 'BH_*.fbx')
+if ($Residents.Count -ne 12) { throw 'Expected 12 Blackthorn resident FBX files. Check your checkout.' }
+function Get-PendingResidents {
+    foreach ($Source in $Residents) {
+        $Package = Join-Path $Root ("Content\BlackthornResidents\" + $Source.BaseName + ".uasset")
+        if (-not (Test-Path -LiteralPath $Package) -or
+            (Get-Item -LiteralPath $Package).LastWriteTimeUtc -lt $Source.LastWriteTimeUtc) {
+            $Source
+        }
+    }
+}
+if (Get-PendingResidents) {
+    Write-Host 'Importing Blackthorn residents...'
+    $Importer = Join-Path $PSScriptRoot 'Blackthorn\import_residents.py'
+    $Options = '"{0}" -EnablePlugins=PythonScriptPlugin,EditorScriptingUtilities -unattended -nosplash -nosound -ExecutePythonScript="{1}"' -f $Project, $Importer
+    $ImportProcess = Start-Process -FilePath $Editor -ArgumentList $Options -PassThru
+    $null = $ImportProcess.Handle
+    $ImportProcess.WaitForExit()
+    if ($ImportProcess.ExitCode -ne 0 -or (Get-PendingResidents)) {
+        throw "Resident import failed. See $Log for LogPython errors."
+    }
+}
+
 if (-not (Test-Path -LiteralPath $MapFile -PathType Leaf)) {
     Write-Host "Creating $Map. Wait for the automated editor to finish."
     New-Item -ItemType Directory -Path (Split-Path -Parent $Pending) -Force | Out-Null

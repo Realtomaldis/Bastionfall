@@ -279,6 +279,7 @@ void ABlackthornSurvey::BeginPlay()
 	if (GetNetMode() == NM_DedicatedServer) return;
 	if (bLivingVillage)
 	{
+		PlaceResidents();
 		for (TActorIterator<APointLight> It(GetWorld()); It; ++It)
 		{
 			if (It->ActorHasTag(TEXT("HollowLamp")))
@@ -577,6 +578,7 @@ void ABlackthornSurvey::Tick(float DeltaSeconds)
 	}
 	if (!Doors.IsEmpty()) UpdateDoors(DeltaSeconds);
 	if (bLivingVillage) UpdateVillage(DeltaSeconds);
+	if (!Residents.IsEmpty()) PoseResidents(Clock());
 	if (!Viewer.IsValid() || !Character.IsValid())
 	{
 		return;

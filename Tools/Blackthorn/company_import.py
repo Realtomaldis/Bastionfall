@@ -8,6 +8,11 @@ tools = ue.AssetToolsHelpers.get_asset_tools()
 
 def import_module(role, dest, material, suffix, skeleton=None):
     name = f'BH_{role}V2' + suffix
+    return import_skeletal(root/'Art'/'Blackthorn'/(name+'.fbx'), dest+'/Rig', material, skeleton)
+
+
+def import_skeletal(source, folder, material=None, skeleton=None, replace=False):
+    name = source.stem
     options = ue.FbxImportUI()
     for key, value in dict(automated_import_should_detect_type=False,
                            mesh_type_to_import=ue.FBXImportType.FBXIT_SKELETAL_MESH,
@@ -19,8 +24,8 @@ def import_module(role, dest, material, suffix, skeleton=None):
     options.get_editor_property('skeletal_mesh_import_data').set_editor_property(
         'vertex_color_import_option', ue.VertexColorImportOption.REPLACE)
     task = ue.AssetImportTask()
-    for key, value in dict(filename=str(root/'Art'/'Blackthorn'/(name+'.fbx')),
-                           destination_path=dest+'/Rig', automated=True, save=True, options=options).items():
+    for key, value in dict(filename=str(source), replace_existing=replace,
+                           destination_path=folder, automated=True, save=True, options=options).items():
         task.set_editor_property(key, value)
     tools.import_asset_tasks([task])
     mesh, = [obj for obj in task.get_objects() if isinstance(obj, ue.SkeletalMesh)]
