@@ -267,7 +267,6 @@ void ABlackthornSurvey::BeginPlay()
 		}
 	}
 
-	if (bLivingVillage) BuildWatchFire();
 	if (GetNetMode() == NM_DedicatedServer) return;
 	if (bLivingVillage)
 	{

@@ -9,7 +9,7 @@ param(
     [switch]$Enemies,
     [switch]$Player,
     [ValidatePattern('^BlackthornHollow_[A-Za-z0-9]+$')]
-    [string]$Level = 'BlackthornHollow_Reform',
+    [string]$Level = 'BlackthornHollow_Hamlet',
     [ValidateRange(0, 99999)]
     [int]$Batch = 0
 )

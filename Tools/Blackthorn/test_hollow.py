@@ -47,6 +47,8 @@ class LayoutTest(unittest.TestCase):
             self.assertIn(position, bulbs)
 
     def test_rebuilt_landmarks(self):
+        self.assertEqual(sum(p.mesh == "Firewood" for p in self.stage.parts), 70)
+        self.assertFalse(any(p.group == "Clearings" for p in self.stage.parts))
         parts = self.stage.parts
         self.assertFalse(any(p.mesh == "Cone" for p in parts))
         self.assertEqual(sum(p.mesh == "Spire" for p in parts), 5)

@@ -112,7 +112,7 @@ class WildsTest(unittest.TestCase):
 
     def test_house_paths(self):
         """Walk to every doorstep from the north road, crossing the water only on decks."""
-        self.assertEqual(len(HOMES), 6)
+        self.assertEqual(len(HOMES), 10)
         blocked = set()
         for p in self.scene.parts:
             x, y, z = p.centre

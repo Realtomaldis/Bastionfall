@@ -485,8 +485,7 @@ void AVillageGuard::Patrol(float DeltaSeconds)
 			const auto& Stop = HollowPatrol::Stops[Destination];
 			Duty Action = Stop.Action == Duty::Shelter && !Survey->IsRaining() ? Duty::Watch : Stop.Action;
 			if (Destination == 1 || Destination == 15) Action = bArcher ? Duty::Practice : Duty::Stretch;
-			if (Destination == 11) Action = Survey->IsRaining() || Survey->MinuteOfDay() >= 1200 ?
-				Duty::RestFire : bArcher ? Duty::Maintain : Duty::Sharpen;
+			if (Destination == 11) Action = bArcher ? Duty::Maintain : Duty::Sharpen;
 			if (Destination == 17) Action = Duty::Maintain;
 			Pause(Action, Decisions.FRandRange(5.f, 9.f), Action == Duty::RestFire ? 180. : Stop.Yaw);
 		}

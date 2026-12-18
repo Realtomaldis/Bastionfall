@@ -179,13 +179,48 @@ def garland(Shape, tint):
     return s
 
 
+def firewood(Shape, tint):
+    """Tapered bark with fluting and concentric cut heartwood on both ends."""
+    s = Shape(405)
+    rings = []
+    for radius, z, colour in (
+        (0.23, -0.5, "975332"),
+        (0.35, -0.499, "da924f"),
+        (0.39, -0.498, "a56132"),
+        (0.44, -0.497, "efb872"),
+        (0.49, -0.49, "69432c"),
+        (0.5, -0.19, "744227"),
+        (0.48, 0.24, "63341f"),
+        (0.46, 0.49, "754026"),
+        (0.42, 0.497, "efbc78"),
+        (0.36, 0.498, "ae632e"),
+        (0.32, 0.499, "dda060"),
+        (0.21, 0.5, "a46132"),
+    ):
+        row = []
+        for i in range(14):
+            a = tau * i / 14
+            r = radius * (1 + 0.045 * sin(3 * a) + 0.035 * (-1) ** i)
+            row.append(
+                s.vertex(
+                    (r * cos(a) + 0.025 * z, r * sin(a), z + 0.009 * cos(a)),
+                    tint(colour, 0.77 + 0.2 * sin(5 * a)),
+                )
+            )
+        rings.append(row)
+    s.loft(rings)
+    return s
+
+
 def library(Shape, tint):
+
     return {
         **{key: dressed(Shape, tint, key) for key in ("Shingle", "Sheaf", "Ashlar", "Hewn")},
         "Spire": spire(Shape, tint),
         "LanternCap": turned(Shape, tint, False),
         "Stream": current(Shape, tint),
         "Pennant": pennant(Shape, tint),
+        "Firewood": firewood(Shape, tint),
         "FlameTip": flame(Shape, tint),
         "Bell": turned(Shape, tint, True),
         "Lead": lattice(Shape),

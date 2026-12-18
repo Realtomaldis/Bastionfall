@@ -112,7 +112,7 @@ def make_master(path, graph, mode):
         wire(tone, toned, "B")
         base = toned
 
-    if mode in {"Crown", "Grass", "Water", "Standard"} or graph in {"Masonry", "Pieces"}:
+    if mode in {"Crown", "Grass", "Water", "Standard"} or graph in {"Masonry", "Pieces", "Clean"}:
         # Leaf, bark and rock tones are authored in the reusable meshes.
         painted = node(ue.MaterialExpressionMultiply, -720, -720)
         wire(base, painted, "A")

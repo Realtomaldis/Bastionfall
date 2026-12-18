@@ -276,7 +276,6 @@ private:
 	void ZoomOut();
 	void PositionCamera();
 	void ApplyLighting();
-	void BuildWatchFire();
 	void BlendWeather();
 	void UpdateWeather(float DeltaSeconds);
 

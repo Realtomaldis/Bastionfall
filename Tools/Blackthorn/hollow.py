@@ -76,7 +76,7 @@ SURFACES = {
 }
 
 # Buildable clearings (centre, half-lengths). No landmarks or trees within.
-PLOTS = ((25, 8, 5, 4), (9, -23, 4, 4), (-8, 17, 4, 4), (-14, -10, 4, 4))
+PLOTS = ((48, 16, 4, 4), (12, -57, 4, 4), (-14, 53, 4, 4), (-45, -18, 4, 4))
 START = (47, 0, 1.15)
 NORTH = (42, 0, 1.68)
 OVERVIEW = (70.154, 0, 150.45)
@@ -153,13 +153,6 @@ class Hollow:
         self.bridge(0, 6.8)
         self.bridge(27, 2.6)
         rise(self, RISE)
-        self.group = "Clearings"
-        for x, y, a, b in PLOTS:
-            self.add("moss", (x, y, 0.012), (2 * a, 2 * b, 0.02))
-            for i in (-a, a):
-                for j in (-b, b):
-                    self.add("chalk", (x + i, y + j, 0.075), (0.28, 0.28, 0.18), yaw=9)
-
     def paving(self):
         # Keep the exposed faces in separate courses. At low camera angles even a
         # few overlapping coplanar centimetres can sparkle as the camera moves.
@@ -535,10 +528,10 @@ class Hollow:
         for row in range(4):
             for i in range(8 - row):
                 self.add(
-                    "oak" if i % 2 else "timber",
+                    "chalk",
                     (21 + (0.23 * i) + row * 0.11, -5.48, 0.14 + 0.207 * row),
                     (0.225, 0.225, self.rng.uniform(0.68, 0.99)),
-                    mesh="Cylinder",
+                    mesh="Firewood", pitch=i*41+row*27,
                     roll=90,
                 )
 

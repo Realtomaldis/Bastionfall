@@ -376,6 +376,10 @@ def sacred_sites(scene):
 # Local doors face -Y. Residents live outside the four future building plots.
 # x, y, yaw, length, width, upper storey, thatch, approach length
 HOMES = {
+    "Cooper": (25, 8.65, 0, 5.8, 4.5, False, True, 1.9),
+    "Scribe": (9, -23, 0, 5.25, 4.5, True, False, 1.9),
+    "Potter": (-8, 17, 90, 5.3, 4.5, False, False, 1.9),
+    "Spinner": (-14.8, -10, 180, 5.2, 4.4, False, True, 1.9),
     "Weavers": (36.8, -10, 180, 7.8, 5.82, True, False, 2.7),
     "Croft": (36.5, 10.5, 0, 6.8, 5.6, False, True, 3.2),
     "Chandler": (-10, -50.4, 90, 6.4, 5.7, False, False, 2.8),
@@ -427,20 +431,8 @@ def residences(scene):
                     for j in range(7 - i):
                         v = (j - (6 - i) * 0.5) * 0.318
                         depth = 0.69 + 0.082 * sin(i * 5 + j)
-                        scene.add(
-                            "bark",
-                            (a + 0.59, v, 0.161 + i * 0.284),
-                            (0.31, 0.31, depth),
-                            mesh="Cylinder",
-                            pitch=90,
-                        )
-                        scene.add(
-                            "oak",
-                            (a + 0.59 + depth / 2, v, 0.161 + i * 0.284),
-                            (0.26, 0.26, 0.024),
-                            mesh="Cylinder",
-                            pitch=90,
-                        )
+                        scene.add("chalk", (a + 0.59, v, 0.161 + i * 0.284),
+                                  (0.31, 0.31, depth), mesh="Firewood", pitch=90)
             elif name == "Fishers":
                 # Oars and cork floats drying against the gable.
                 for side in (-1, 1):

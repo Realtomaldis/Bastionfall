@@ -17,7 +17,7 @@ role = 'Archer' if archer else 'Footman'
 assets = ue.get_editor_subsystem(ue.EditorAssetSubsystem)
 tools = ue.AssetToolsHelpers.get_asset_tools()
 local = '/Game/MixamoLocal'
-folder = os.environ.get('BH_FOOTMAN_LEVEL', 'BlackthornHollow_Reform')
+folder = os.environ.get('BH_FOOTMAN_LEVEL', 'BlackthornHollow_Hamlet')
 
 
 
