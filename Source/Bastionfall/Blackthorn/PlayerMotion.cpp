@@ -79,6 +79,8 @@ bool FPlayerMotion::Update(ABlackthornSurvey& Map, USceneComponent* Parent, cons
 	{
 		const int32 Side = HollowExchange::Flank(Line);
 		Label = Beat == 3 ? TEXT("Counter") : (Side ? Side < 0 : Beat == 2) ? TEXT("Reverse") : TEXT("Cut");
+		if (Label == TEXT("Cut") && HollowExchange::Elevation(Line) && Kit->Actions.Contains(TEXT("StrikeAlternate")))
+			Label = TEXT("StrikeAlternate");
 		Window = Duration;
 		Cue = Start;
 	}

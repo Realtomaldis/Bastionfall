@@ -11,12 +11,14 @@ class RaiderMotionTests(unittest.TestCase):
         names = ['idle', 'walk', 'run', 'impact', 'block', 'attack', 'attack__2_', 'slash',
                  'crouch_block', 'death', 'death__2_', 'slash__2_', 'attack__3_', 'block__2_']
         clips = [f'FM_V2_FK_{i:03}_{label}' for i, label in enumerate(names, 1)]
+        clips.extend(['FM_V2_FK_035_slash__2_', 'FM_V2_FK_036_slash__3_',
+                      'FM_V2_FK_039_slash', 'FM_V2_FK_005_attack__4_'])
         fast = enemy_actions('Waxbound', clips)
         heavy = enemy_actions('Warden', clips)
         for table in (fast, heavy):
             self.assertNotIn(clips[5], table.values())
         self.assertNotEqual(fast['Fall'], heavy['Fall'])
-        self.assertNotEqual(fast['Cut'], heavy['Cut'])
+        self.assertEqual(fast['Cut'], heavy['Cut'])
         self.assertNotEqual(fast['Guard'], heavy['Guard'])
         with self.assertRaises(ValueError):
             enemy_actions('Warden', clips[:6])

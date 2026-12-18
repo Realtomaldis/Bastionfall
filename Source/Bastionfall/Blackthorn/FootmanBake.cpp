@@ -479,7 +479,7 @@ bool ReviewCompanyMotion(FCompanyAppearance& Kit, const FString& UnitKind)
 {
 	struct FCandidate { FName Key; UAnimSequence* Clip; HollowDuel::Review Motion; };
 	TArray<FCandidate> Candidates;
-	TArray<FCandidate> TroopAttacks;
+	const bool bPinned = Kit.Actions.Contains(TEXT("StrikeAlternate"));
 	TArray<FName> Labels;
 	Kit.Actions.GetKeys(Labels);
 	Labels.Sort(FNameLexicalLess());
@@ -489,6 +489,15 @@ bool ReviewCompanyMotion(FCompanyAppearance& Kit, const FString& UnitKind)
 		const auto Motion = FootmanBake::InspectTake(Clip, UnitKind == TEXT("Warden"),Kit.Shield != nullptr);
 		const bool Attack = Key == TEXT("Cut") || Key == TEXT("Reverse") || Key == TEXT("Counter") ||
 			Key.ToString().StartsWith(TEXT("Strike"));
+		// Explicit selections keep their identity even if the automatic
+		// ranking would reject them. Use the existing fixed window when
+		// there is no reliable contact phase to measure.
+		if (Attack && bPinned)
+		{
+			if (Motion.Strike()) Kit.ContactPhase.Add(Key,float(Motion.Phase));
+			UE_LOG(LogTemp,Display,TEXT("BHDuel %s pinned %s peak=%.3f"),*UnitKind,*Key.ToString(),Motion.Phase);
+			continue;
+		}
 		const bool Accepted = Attack ? Motion.Strike() : Motion.Safe(Key == TEXT("Fall"));
 		if (!Accepted)
 		{
@@ -500,12 +509,7 @@ bool ReviewCompanyMotion(FCompanyAppearance& Kit, const FString& UnitKind)
 				Key == TEXT("Fall") || Key == TEXT("Loose") || Key == TEXT("Aim")) return false;
 			Kit.Actions.Remove(Key);
 		}
-		else if (Attack)
-		{
-			Candidates.Add(FCandidate{Key,Clip,Motion});
-			if (UnitKind != TEXT("Player") && Key.ToString().StartsWith(TEXT("Strike")))
-				TroopAttacks.Add(FCandidate{Key,Clip,Motion});
-		}
+		else if (Attack) Candidates.Add(FCandidate{Key,Clip,Motion});
 		else if (Key == TEXT("Guard") || Key == TEXT("Parry"))
 			Kit.ContactPhase.Add(Key,float(Motion.CoverPhase));
 	}
@@ -520,20 +524,16 @@ bool ReviewCompanyMotion(FCompanyAppearance& Kit, const FString& UnitKind)
 		Kit.Actions.Add(Key,Replacement);
 		Kit.ContactPhase.Add(Key,Phase);
 	}
+	if (bPinned) return true;
 	if (Candidates.IsEmpty()) return false;
-	// Named takes duplicate the numbered pool. Keep the role-specific order
-	// of surviving Attack takes so one low-cost pose cannot win every slot.
-	int32 ActionIndex = 0;
+	// Named takes and numbered variants can be duplicates of the same motion.
+	// Select on direction and compactness, independent of the FBX file order.
 	for (FName Label : {FName(TEXT("Cut")), FName(TEXT("Reverse")), FName(TEXT("Counter"))})
 	{
 		const bool Reverse = Label != TEXT("Cut");
 		const FCandidate* Best = &Candidates[0];
-		if (!TroopAttacks.IsEmpty())
-			Best = &TroopAttacks[ActionIndex % TroopAttacks.Num()];
-		else
-			for (const auto& Item : Candidates)
-				if (Item.Motion.Cost(Reverse) < Best->Motion.Cost(Reverse)) Best = &Item;
-		++ActionIndex;
+		for (const auto& Item : Candidates)
+			if (Item.Motion.Cost(Reverse) < Best->Motion.Cost(Reverse)) Best = &Item;
 		Kit.Actions.Add(Label,Best->Clip);
 		Kit.ContactPhase.Add(Label,float(Best->Motion.Phase));
 		UE_LOG(LogTemp,Display,TEXT("BHDuel %s %s uses %s peak=%.3f"),*UnitKind,*Label.ToString(),

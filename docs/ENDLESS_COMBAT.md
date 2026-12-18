@@ -41,7 +41,7 @@ The current encounter has a damageable keep. It has no firing towers, explosion 
 
 ## Checking close combat in Play
 
-The editor reads the installed modular clips at session start. It measures pelvis and shoulder turns across the full take, torso inversion, the blade or maul tip crossing the centre line, and the raised guard. Turns over 105 degrees at the hips or 142 degrees at the shoulders are excluded. Falls may go horizontal. The selection is local to the session and leaves source animations untouched.
+The editor reads the installed modular clips at session start. It measures pelvis and shoulder turns across the full take, torso inversion, the blade or maul tip crossing the centre line, and the raised guard. The automatic review excludes turns over 105 degrees at the hips or 142 degrees at the shoulders. The four explicitly selected melee attacks bypass automatic replacement and retain their measured contact timing when available. Falls may go horizontal. The selection is local to the session and leaves source animations untouched.
 
 Search the Output Log for `BHDuel`. Each melee role reports the chosen takes and contact fractions. Exclusions list motion measurements. If essential clips or all attacks fail review, the role retains its map defaults. Original map clips already use authored contact frames.
 

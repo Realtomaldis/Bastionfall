@@ -680,7 +680,7 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 			const bool bReply = Label == TEXT("Counter");
 			const bool bBounce = Label == TEXT("Rebound") || Label == TEXT("ReboundBack");
 			if (bReply || bBounce) Age = FMath::Max(0.f, Age - float(Contact));
-			const bool bStrike = Label == TEXT("Cut") || Label == TEXT("Reverse") || bReply;
+			const bool bStrike = Label == TEXT("Cut") || Label == TEXT("Reverse") || Label == TEXT("StrikeAlternate") || bReply;
 			const bool bGuard = Label == TEXT("Guard") || Label == TEXT("Parry");
 			if (bStrike || bGuard || bBounce || Label == TEXT("Stagger"))
 			{
@@ -732,7 +732,10 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 		{
 			switch (Action(Exchange))
 			{
-			case Cut: Play(TEXT("Cut"), AttackAge); break;
+			case Cut:
+				Play((Swing & 2) && Kit->Actions.Contains(TEXT("StrikeAlternate")) ?
+					TEXT("StrikeAlternate") : TEXT("Cut"), AttackAge);
+				break;
 			case ReturnCut: Play(TEXT("Reverse"), AttackAge); break;
 			case Block:
 				if (bModularBow) Play(EnemyKind ? TEXT("Aim") : TEXT("Kneel"), AttackAge);
