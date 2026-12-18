@@ -93,14 +93,16 @@ void ABlackthornSurvey::Scatter(FVector Point, FVector Direction, HollowCombat::
 		{
 			const FLinearColor Wood = I%2 ? FLinearColor(.54f,.25f,.08f) : FLinearColor(.88f,.55f,.21f);
 			Marks.Add(FMark{Point,Axis*Speed+FVector(0,0,76),Axis,Wood,
-				FragmentRandom.FRandRange(.65f,1.5f),FragmentRandom.FRandRange(4.f,13.f),0.f,.34f,950.f});
+				static_cast<float>(FragmentRandom.FRandRange(.65f,1.5f)),
+				static_cast<float>(FragmentRandom.FRandRange(4.f,13.f)),0.f,.34f,950.f});
 			continue;
 		}
 		if (bClash)
 		{
 			const FLinearColor Spark = I%3 ? FLinearColor(4.f,1.45f,.16f) : FLinearColor(5.f,4.f,2.f);
 			Marks.Add(FMark{Point,Axis*Speed+FVector(0,0,42),Axis,Spark,.88f,
-				FragmentRandom.FRandRange(5.f,17.f),0.f,FragmentRandom.FRandRange(.09f,.23f),710.f});
+				static_cast<float>(FragmentRandom.FRandRange(5.f,17.f)),0.f,
+				static_cast<float>(FragmentRandom.FRandRange(.09f,.23f)),710.f});
 			continue;
 		}
 		const bool bArc = bRing && I%2 == 0;
@@ -110,7 +112,7 @@ void ABlackthornSurvey::Scatter(FVector Point, FVector Direction, HollowCombat::
 		Marks.Add(FMark{Point,Axis*Speed + FVector(0,0,bDust ? 88. : 0.),
 			bArc ? Side*-FMath::Sin(Angle)+FVector::UpVector*FMath::Cos(Angle) : Axis, Ink,
 			bDust ? 4.f : 1.25f, bArc ? 18.f : bDust ? 6.f : 10.f,0.f,
-			FragmentRandom.FRandRange(.13f,bDust ? .39f : .25f), bMagic ? -190.f : bArc ? 0.f : 920.f});
+			static_cast<float>(FragmentRandom.FRandRange(.13f,bDust ? .39f : .25f)), bMagic ? -190.f : bArc ? 0.f : 920.f});
 	}
 }
 
