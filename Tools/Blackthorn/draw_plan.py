@@ -5,13 +5,15 @@ from entrances import PORTALS
 
 def detail_range(part):
     """Metres. Zero preserves the silhouette at all command zooms."""
+    if part.mesh == "Lead":
+        return 48
     if part.solid or part.leaf or part.group in {"Scale Guide", "Clearings", "Roads", "Threshold"}:
         return 0
     if (
         part.mesh == "Sett"
         or part.surface == "rut"
         or part.group in {"Forest floor", "Ford"}
-        and part.mesh == "Boulder"
+        and part.mesh in {"Boulder", "Crag"}
     ):
         return 86
     if part.surface in {"fire", "amber", "glass", "flame", "ember", "flag", "banner", "awning"}:

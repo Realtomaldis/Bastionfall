@@ -5,6 +5,7 @@ from dataclasses import replace
 from math import cos, pi, radians, sin
 from random import Random
 
+from craft import dress_house
 from entrances import PORTALS, entrances, hall
 
 
@@ -52,6 +53,7 @@ def house(scene, length, width, tall=False, thatch=False, shop=False):
         scene.add(wall, (0, 0, h / 2), (length, width, h), solid=True)
         scene.add("mortar", (0, 0, 0.29), (length + 0.16, width + 0.19, 0.58))
     scene.gable(0, 0, h - 0.13, length + 1.18, width + 1.23, peak + 0.53, thatch=thatch)
+    dress_house(scene, a, b, h, peak, tall)
     gable_height = peak + 0.38
     for i in range(15):
         scene.add(
@@ -326,7 +328,7 @@ def forge(scene):
             "ember" if i % 2 else "flame",
             (u + i * 0.17, v - 0.12, 1.03),
             (0.26, 0.38, 0.37 + 0.29 * cos(i * 4)),
-            mesh="Cone",
+            mesh="FlameTip",
             pitch=7 * i,
         )
     scene.lights.append(((u, v - 0.12, 1.03), 5.2))
@@ -338,7 +340,7 @@ def forge(scene):
         scene.add("iron", (-1.51, -4.05, z), (0.822, 0.822, 0.071), mesh="Cylinder")
     for z, w, d, h in ((0.718, 0.67, 0.5, 0.143), (0.89, 0.37, 0.33, 0.22), (1.071, 0.856, 0.391, 0.168)):
         scene.add("iron", (-1.51, -4.05, z), (w, d, h))
-    scene.add("iron", (-0.909, -4.05, 1.055), (0.222, 0.367, 0.482), mesh="Cone", pitch=90)
+    scene.add("iron", (-0.909, -4.05, 1.055), (0.222, 0.367, 0.482), mesh="LanternCap", pitch=90)
     barrel(scene, -2.71, -3.52, 0.9)
     scene.add("deep", (-2.71, -3.52, 0.916), (0.631, 0.631, 0.055), mesh="Cylinder")
 

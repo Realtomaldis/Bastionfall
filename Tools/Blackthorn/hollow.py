@@ -6,10 +6,10 @@ from dataclasses import dataclass
 from math import atan2, cos, degrees, hypot, pi, sin
 from random import Random
 
+from crossings import bridge_fittings, ford, rise
 from entrances import hall
 from village import site, village
 from woodland import plant
-from crossings import bridge_fittings, ford, rise
 
 # sRGB, dry roughness. Metalwork, roofs and soil get different wet responses.
 SURFACES = {
@@ -109,6 +109,15 @@ class Hollow:
         self.group = "Ground"
 
     def add(self, surface, centre, size, *, mesh="Cube", roll=0, pitch=0, yaw=0, solid=False):
+        if mesh == "Cube" and not solid and self.group != "Scale Guide":
+            if surface == "rut" or self.group == "Road shoulders":
+                mesh = "Ashlar"
+            elif surface in {"straw", "oat", "wheat"}:
+                mesh = "Sheaf"
+            elif surface in {"stone", "ash", "shale"}:
+                mesh = "Ashlar"
+            elif surface in {"oak", "timber", "bark", "russet"}:
+                mesh = "Hewn"
         self.parts.append(Part(self.group, mesh, surface, centre, size, (roll, pitch, yaw), solid))
 
     def beam(self, surface, start, end, width, depth=None):
@@ -130,7 +139,7 @@ class Hollow:
         for i in (-0.12, 0.12):
             for j in (-0.12, 0.12):
                 self.add("iron", (x + i, y + j, z), (0.028, 0.028, 0.46))
-        self.add("brass", (x, y, z + 0.33), (0.32, 0.32, 0.19), mesh="Cone")
+        self.add("brass", (x, y, z + 0.33), (0.32, 0.32, 0.19), mesh="LanternCap")
         self.lights.append(((x, y, z), radius))
 
     def terrain(self):
@@ -174,7 +183,7 @@ class Hollow:
                 count = 3 + (i % 2)
                 step = (hi - lo) / count
                 for j in range(count):
-                    if x > 14 and rng.random() < 0.48 + 0.25 * cos(x * 0.54):
+                    if x > 14 and rng.random() < 0.14 + 0.12 * cos(x * 0.54):
                         continue
                     y = lo + step * (j + 0.5)
                     # The lowest exposed face stands over 3 cm above the roadbed.
@@ -269,7 +278,7 @@ class Hollow:
                 if direction > 0 and 23.34 < y < 34.76:
                     continue
                 for x in (-2.52, -1.79, -0.43, 0.19, 0.67, 1.87, 2.41):
-                    if rng.random() < 0.66:
+                    if rng.random() < 0.34:
                         continue
                     self.add(
                         rng.choice(("cobble", "rock", "grit")),
@@ -450,7 +459,7 @@ class Hollow:
             # Split the roof into overlapping courses with staggered vertical seams.
             for i in range(10):
                 f = (i + 0.5) / 10
-                count = round(length / 1.09) + i % 2
+                count = round(length / 0.69) + i % 2
                 for j in range(count):
                     tile = x - length / 2 + length * (j + 0.5) / count
                     finish = "slate" if (i * 3 + j * 5) % 7 < 3 else "roof"
@@ -459,6 +468,7 @@ class Hollow:
                         (tile, y + s * width * f / 2, eave + height * (1 - f) + 0.155),
                         (length / count - 0.015, run / 10 + 0.023, 0.095),
                         roll=s * (slope + 7),
+                        mesh="Shingle",
                     )
             for side in (-1, 1):
                 self.add(
@@ -491,6 +501,9 @@ class Hollow:
         self.add("timber", (24.045, -9, 3.04), (0.19, 0.19, 6.08))
         self.add("bark", (24.12, -9, 1.84), (0.16, 1.95, 1.72))
         self.add("glass", (24.22, -9, 1.84), (0.08, 1.64, 1.45))
+        self.add("iron", (24.267, -9, 1.84), (0.018, 1.64, 1.45), mesh="Lead")
+        self.add("grass", (24.46, -9, 0.93), (0.45, 1.89, 0.71), mesh="Ivy")
+        self.add("oak", (24.31, -9, 1.05), (0.59, 1.91, 0.18))
         for j in range(-2, 3):
             self.add("oak", (24.29, -9 + 0.34 * j, 1.84), (0.12, 0.055, 1.46))
         for z in (1.43, 1.96, 2.45):
@@ -610,12 +623,22 @@ class Hollow:
             self.add("ash", (0.38, s * 1.19, 2), (0.4, 0.27, 4.1))
         self.add("ash", (0.39, 0, 4.12), (0.41, 2.71, 0.22))
         self.add("brass", (-3.05, 0, 23.72), (0.19, 0.19, 2.6), mesh="Cylinder")
-        self.add("standard", (-3.05, 1.82, 24.17), (0.06, 3.55, 1.18), pitch=4, roll=9)
+        self.add("standard", (-3.05, 1.82, 24.17), (0.64, 3.55, 1.18), mesh="Pennant", pitch=4, roll=9)
         for x in (-5, 4):
             for s in (-1, 1):
                 self.add("timber", (x, s * 3.87, 0.94), (0.23, 0.23, 1.88))
                 self.lantern(x, s * 3.87, 2.03, 3.6)
 
+        # Running bond on the curtain walls, below the merlons.
+        for side in (-1, 1):
+            for k in range(8):
+                n = 11 + k % 2
+                for i in range(n):
+                    self.add(
+                        "stone" if (i + 2 * k) % 5 else "ash",
+                        (-4.8 + (i + 0.5) * 9 / n, side * 7.66, 0.25 + k * 0.49),
+                        (9 / n - 0.016, 0.17, 0.47),
+                    )
         self.ramparts()
 
     def ramparts(self):
@@ -711,12 +734,22 @@ class Hollow:
                 self.add(
                     "ash", (x + radius * u, y + radius * v, h * 0.36), (0.52, 0.53, h * 0.72), yaw=i * 30
                 )
-        self.add("roof", (x, y, h + top / 2), (d + 1.6, d + 1.6, top), mesh="Cone")
-        for k in range(1, 8):
-            f = k / 8
-            size = (d + 1.6) * (1 - f) + 0.1
-            self.add("slate" if k % 2 else "roof", (x, y, h + top * f), (size, size, 0.14), mesh="Cylinder")
-        self.add("slate", (x, y, h + 0.43), (d + 1.9, d + 1.9, 0.96), mesh="Cone")
+        self.add("slate", (x, y, h + top / 2), (d + 1.9, d + 1.9, top), mesh="Spire")
+        for i in range(24):
+            a = (i + 0.5) * pi / 12
+            u, v = cos(a), sin(a)
+            self.beam(
+                "oak",
+                (x + radius * u, y + radius * v, h - 0.94),
+                (x + (radius + 0.68) * u, y + (radius + 0.68) * v, h + 0.05),
+                0.19,
+            )
+            self.add(
+                "ash",
+                (x + (radius + 0.16) * u, y + (radius + 0.16) * v, h - 0.48),
+                (0.54, 0.25, 0.46),
+                yaw=degrees(a),
+            )
         self.add("brass", (x, y, h + top), (0.36, 0.36, 0.52), mesh="Sphere")
 
     def chapel(self):
@@ -740,7 +773,10 @@ class Hollow:
         for y in (-37, -34.66):
             self.add("ash", (14, y, 11.14), (2, 0.59, 2.55))
         self.add("shale", (14, -35.83, 12.61), (2.21, 3.43, 0.49))
-        self.add("brass", (14, -35.83, 11.65), (1.12, 1.12, 1.5), mesh="Cone")
+        self.add("brass", (14, -35.83, 11.65), (1.12, 1.12, 1.5), mesh="Bell")
+        self.gable(14, -35.83, 12.78, 2.96, 4.05, 1.55)
+        for i in range(4):
+            self.add("iron", (6.23 + i * 2.5, -30.76, 3.1), (0.035, 0.39, 2.49), mesh="Lead", yaw=90)
         self.porch()
         self.group = "Graveyard"
         for x in (7, 10, 13, 16):

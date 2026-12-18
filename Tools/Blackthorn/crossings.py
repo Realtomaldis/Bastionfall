@@ -12,7 +12,7 @@ def ford(scene):
     depth, run = 1.04, 2.2
     length = hypot(depth, run)
     scene.add("shale", (0, 29, -depth - 0.55), (156, 10, 1.1), solid=True)
-    scene.add("river", (0, 29, -0.45), (156, 10, 0.22))
+    scene.add("river", (0, 29, -0.45), (156, 10, 0.22), mesh="Stream")
     for side in (-1, 1):
         scene.add(
             "silt",
@@ -47,6 +47,51 @@ def ford(scene):
                     yaw=i * 63,
                 )
 
+    # Break straight bank reflections with water-worn outcrops and paired wakes.
+    rock = Random(195)
+    for side in (-1, 1):
+        for j in range(28):
+            x = -70 + j * 5.1 + rock.uniform(-1, 1)
+            if abs(x) < 5 or abs(x - 27) < 3:
+                continue
+            y = 29 + side * rock.uniform(2.45, 3.62)
+            for i in range(4):
+                u, v = x + rock.uniform(-1, 1), y + rock.uniform(-0.53, 0.53)
+                r = rock.uniform(0.46, 1.4)
+                scene.add(
+                    "lichen" if i == 0 else "shale",
+                    (u, v, -0.54),
+                    (r, 0.88 * r, 0.91 * r),
+                    mesh="Crag",
+                    yaw=i * 47,
+                )
+                if r > 0.7:
+                    for sign in (-1, 1):
+                        scene.add(
+                            "foam",
+                            (u - 0.36 * r, v + sign * 0.38 * r, -0.315),
+                            (0.93 * r, 0.085, 0.024),
+                            mesh="Ripple",
+                            yaw=sign * 19,
+                        )
+
+        for i in range(114):
+            x = i * 1.26 - 71 + rock.uniform(-0.46, 0.46)
+            if abs(x) < 4.5 or abs(x - 27) < 2.45:
+                continue
+            y = 29 + side * rock.uniform(4.71, 5.12)
+            scene.add(
+                "lichen",
+                (x, y, -0.11),
+                (rock.uniform(1, 2.6), rock.uniform(0.65, 1.3), 0.42),
+                mesh="Boulder",
+                yaw=rock.randrange(-20, 21),
+            )
+            if i % 3:
+                scene.add("grass", (x + 0.18, y, 0.17), (1.7, 1.16, 0.65), mesh="Grass", yaw=i * 53)
+            else:
+                scene.add("fern", (x, y, 0.19), (1.19, 0.98, 0.57), mesh="Bracken", yaw=i * 51)
+
     # The tips sink beneath the surface as the current loops. Shorter eddies form
     # downstream of each brace and in the shallows.
     for i in range(198):
@@ -73,6 +118,38 @@ def ford(scene):
 def bridge_fittings(scene, x, w):
     for side in (-1, 1):
         u = x + side * (w / 2 - 0.09)
+        # An arched cap rises above the unchanged walkable span.
+        outer = u + side * 0.14
+
+        def cap(t, outer=outer):
+            return (outer, 24 + t, 1.04 + 0.45 * (1 - ((t - 5) / 5) ** 2))
+
+        for j in range(10):
+            scene.beam("oak", cap(j), cap(j + 1), 0.16)
+            scene.beam("timber", (outer, 24 + j, 0.85), cap(j + 0.5), 0.084)
+        for v in (26, 32):
+            face = outer + side * 0.14
+            scene.add("banner", (face, v, 0.715), (0.08, 0.74, 1.12))
+            scene.add("banner", (face, v, 0.17), (0.059, 0.52, 0.52), roll=45)
+            scene.add("brass", (face + side * 0.062, v, 0.76), (0.06, 0.35, 0.35), roll=45)
+            scene.add("banner", (face + side * 0.103, v, 0.76), (0.035, 0.23, 0.23), roll=45)
+            scene.add("oak", (face, v, 1.27), (0.15, 1.07, 0.13))
+        for end in (24, 34):
+            for row in range(4):
+                for j in (-1, 1):
+                    scene.add(
+                        "stone",
+                        (u + side * 0.13, end + j * 0.31, -0.66 + row * 0.27),
+                        (0.77 - row * 0.06, 0.6, 0.265),
+                        mesh="Ashlar",
+                    )
+            scene.add(
+                "grass",
+                (u + side * 0.46, end, -0.02),
+                (0.35, 1.01, 0.57),
+                mesh="Ivy",
+                yaw=180 if side < 0 else 0,
+            )
         for i in range(6):
             y = 24 + i * 2
             scene.add("oak", (u, y, 1.21), (0.31, 0.33, 0.089))

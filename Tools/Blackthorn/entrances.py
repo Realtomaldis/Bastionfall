@@ -67,7 +67,7 @@ def hall(scene, length, width, height, wall):
         if scene.group == "West Chapel":
             scene.add("brass", (x, 2.984, 2.113), (0.2, 0.08, 0.2), pitch=45)
             scene.add("canvas", (x, 2.72, 1.697), (0.065, 0.064, 0.205))
-            scene.add("votive", (x, 2.72, 1.845), (0.051, 0.051, 0.104), mesh="Cone")
+            scene.add("votive", (x, 2.72, 1.845), (0.051, 0.051, 0.104), mesh="FlameTip")
         elif scene.group == "Barracks":
             scene.add("crimson", (x, 2.74, 1.71), (0.32, 0.31, 0.22), mesh="Cylinder")
             scene.add("steel", (x, 2.74, 1.83), (0.32, 0.31, 0.31), mesh="Sphere")

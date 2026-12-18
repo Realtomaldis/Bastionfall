@@ -46,6 +46,19 @@ class LayoutTest(unittest.TestCase):
             self.assertGreater(radius, 0)
             self.assertIn(position, bulbs)
 
+    def test_rebuilt_landmarks(self):
+        parts = self.stage.parts
+        self.assertFalse(any(p.mesh == "Cone" for p in parts))
+        self.assertEqual(sum(p.mesh == "Spire" for p in parts), 5)
+        self.assertEqual(sum(p.mesh == "Stream" for p in parts), 1)
+        self.assertEqual(sum(p.mesh == "Pennant" for p in parts), 1)
+        for group in HOMES:
+            meshes = {p.mesh for p in parts if p.group == group}
+            roof = "Sheaf" if group in THATCHED_HOMES else "Shingle"
+            self.assertTrue({roof, "Lead", "Ivy", "Hewn", "Ashlar"} <= meshes, group)
+        for group in ("East Bridge", "Footbridge"):
+            self.assertTrue(any(p.mesh == "Ashlar" and p.group == group for p in parts))
+
     def test_surface_finishes(self):
         self.assertCountEqual([s for surfaces in FAMILIES.values() for s in surfaces], SURFACES.keys())
         self.assertEqual(set(FAMILIES), set(FINISHES))
@@ -290,7 +303,11 @@ class LayoutTest(unittest.TestCase):
         }
         planes = {}
         for part, extents in self.bounds:
-            if part.group not in groups or part.mesh != "Cube" or any(a % 90 for a in part.rotation):
+            if (
+                part.group not in groups
+                or part.mesh not in {"Cube", "Hewn", "Ashlar"}
+                or any(a % 90 for a in part.rotation)
+            ):
                 continue
             for axis in (0, 1):
                 for side in (-1, 1):

@@ -5,8 +5,10 @@ The root of a tree need not be at the centre of its crown.
 """
 
 from functools import lru_cache
-from math import cos, sin, hypot, tau
+from math import cos, hypot, sin, tau
 from random import Random
+
+import craft
 
 
 def tint(hex_code, factor=1):
@@ -89,7 +91,11 @@ def stone(seed, paving=False):
         for x, y in outline:
             slope = 0.018 if paving else 0.14
             p = (x * scale + slope * z, y * scale + slope * sin(z * 7), z + slope * rand(-0.78, 0.78))
-            row.append(shape.vertex(p, tint("fffaf1", light * rand(0.86, 1.06))))
+            row.append(
+                shape.vertex(
+                    p, tint("fffaf1" if paving or z < 0.7 or x < 0 else "b7c385", light * rand(0.86, 1.06))
+                )
+            )
         rows.append(row)
     shape.loft(rows)
     return shape
@@ -122,7 +128,7 @@ def meadow(kind):
             # A folded triangular cross section keeps the blade visible from either side.
             reach, height, width = rng.uniform(0.14, 0.63), rng.uniform(0.44, 1.27), rng.uniform(0.039, 0.068)
             rows = []
-            for t in (0, 0.57):
+            for t in (0, 0.57) if i % 2 else (0,):
                 m = radial(p, a, reach * t * 0.45, height * t)
                 rows.append(
                     [
@@ -130,10 +136,13 @@ def meadow(kind):
                         for turn, scale, light in ((0, 0.31, 0.88), (tau / 4, 1, 0.77), (-tau / 4, 1, 1.09))
                     ]
                 )
-            lo, hi = rows
+            lo, hi = rows[0], rows[-1]
             tip = shape.vertex(radial(p, a + 0.06, reach, height), tint(hue, 1.34))
             shape.faces.append((lo[2], lo[1], lo[0]))
             for j in range(3):
+                if len(rows) == 1:
+                    shape.faces.append((lo[j - 1], lo[j], tip))
+                    continue
                 shape.faces.extend(
                     ((lo[j - 1], lo[j], hi[j]), (lo[j - 1], hi[j], hi[j - 1]), (hi[j - 1], hi[j], tip))
                 )
@@ -167,8 +176,8 @@ def spruce(seed, far=False):
     s = Shape(seed)
     rng = s.rng
     fir = seed == 184
-    s.stem((0, 0, -0.22), (0, 0, 3.6), 0.37, 0.23, sides=9)
-    s.stem((0, 0, 3.42), (0, 0, 9.93), 0.25, 0.042, sides=7)
+    s.stem((0, 0, -0.22), (0, 0, 3.6), 0.37, 0.23, sides=5 if far else 9)
+    s.stem((0, 0, 3.42), (0, 0, 9.93), 0.25, 0.042, sides=4 if far else 7)
     if not far:
         for i in range(8):
             a = i * tau / 8
@@ -176,28 +185,37 @@ def spruce(seed, far=False):
             s.stem((0, 0, rng.uniform(0.34, 0.85)), end, 0.23, 0.048)
         for i in range(9):
             s.stem((0, 0, 2.3 + i * 0.24), radial((0, 0, 0), i * 2.4, 1.45, 1.86 + i * 0.24), 0.082, 0.03)
-    for j in range(6 if far else 9):
-        f = j / (5 if far else 8)
+    for j in range(4 if far else 9):
+        f = j / (3 if far else 8)
         z = (2.9 if fir else 3.54) + (6.2 if fir else 5.56) * f
-        n = (6 if far else 9) - int(3 * f)
+        n = (5 if far else 9) - int(3 * f)
         for i in range(n):
             a = tau * i / n + j * 1.94 + rng.uniform(-0.14, 0.14)
             radius = (0.36 + (1 - f) * (1.75 if fir else 2.35)) * rng.uniform(0.8, 1.14)
-            foot = (0, 0, z + rng.uniform(-0.24, 0.2))
+            foot = (0, 0, z + rng.uniform(-0.49, 0.35))
+            # Fill the distant crown with overlapping sprays all the way to the leader.
+            if far:
+                radius += 0.72 * f
+                foot = (0, 0, 3.9 + 4.54 * f + 0.11 * sin(i * 2.3))
             hue = rng.choice(("426655", "506d56", "345842") if fir else ("345d54", "335049", "426259"))
             tone = (0.66 + 0.57 * f) * rng.uniform(0.81, 1.14)
 
             def tip(turn, width, up, brightness):
                 return s.vertex(radial(foot, a + turn, radius * width, up), tint(hue, brightness * tone))
 
-            peak = tip(0, 0.025, 1.05 + 0.29 * (1 - f), 1.5)
-            keel = tip(0, 0.04, -0.33, 0.31)
+            peak = tip(0, 0.025, 1.86 if far else 0.61 + 0.49 * f, 1.5)
+            keel = tip(0, 0.04, -0.81 if far else -0.33, 0.31)
             # Small broken sprays along the outer edges let light through the tiers.
             if not far and j < 7:
                 for side in (-1, 1):
-                    direction = a + side * 0.27
+                    direction = a + side * (0.23 + 0.095 * sin(j + i))
                     anchor = radial(foot, direction, radius * 0.57, -0.12 * radius)
-                    end = radial(foot, direction, radius * 1.05, -0.44 * radius)
+                    end = radial(
+                        foot,
+                        direction,
+                        radius * (1.09 + 0.13 * sin(i + side * j)),
+                        -(0.41 + 0.14 * cos(i * j + side)) * radius,
+                    )
                     upper = s.vertex(radial(anchor, direction, 0, radius * 0.18), tint(hue, tone * 1.24))
                     lower = s.vertex(radial(anchor, direction, 0, -radius * 0.18), tint(hue, tone * 0.41))
                     ring = [
@@ -339,7 +357,7 @@ def heath():
             row.append(s.vertex(pos, tint(col, s.rng.uniform(0.81, 1.21))))
         rows.append(row)
     s.loft(rows)
-    for i in range(47):
+    for i in range(27):
         a = i * 2.4
         p = radial((0, 0, -0.04), a, s.rng.random() ** 0.5 * 0.87, 0)
         ring = [s.vertex(radial(p, a + tau * j / 3, 0.033, 0), tint("485435")) for j in range(3)]
@@ -362,8 +380,13 @@ def massif():
         for i in range(17):
             a = i * tau / 17
             r = scale * (1 + 0.23 * cos(7 * a) + 0.19 * sin(5 * a))
-            crest = 0.16 * sin(a * 3) + 0.08 * cos(a * 4)
-            row.append(s.vertex((r * cos(a) + z * 0.26, r * sin(a), z + max(0, z) * crest), tint("e2efff")))
+            crest = 0.23 * sin(a * 3) + 0.11 * cos(a * 4)
+            row.append(
+                s.vertex(
+                    (r * cos(a) + z * 0.26, r * sin(a), z + max(0, z) * crest),
+                    tint("e2efff" if z > 0.37 else "8596a4", 0.76 + 0.22 * cos(7 * a)),
+                )
+            )
         rows.append(row)
     s.loft(rows)
     return s
@@ -390,6 +413,7 @@ def shapes():
     return {
         name: part.unit_box()
         for name, part in {
+            **craft.library(Shape, tint),
             "Massif": massif(),
             "Heath": heath(),
             "Rowan": rowan(),
