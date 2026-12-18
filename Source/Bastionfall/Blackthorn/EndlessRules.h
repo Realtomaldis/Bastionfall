@@ -71,10 +71,27 @@ namespace Endless
 		return Best;
 	}
 
+	constexpr int BowReach = 1250;
+
+	inline bool ExposedCaster(const Front& F)
+	{
+		// Include a shooter standing just beyond the last walkable formation row.
+		return F.Caster <= 2600 + Enemy(Wisp,1).Reach && F.Nearest >= F.Caster-185.;
+	}
+
 	inline int FrontDepth(const Front& F)
 	{
-		if (F.Caster > 2700. || F.Nearest < F.Caster-185.) return 1700;
+		if (!ExposedCaster(F)) return 1700;
 		return std::clamp(int(std::round((F.Caster-100.)/50.))*50,1700,2600);
+	}
+
+	inline int BowPost(const Front& F, int Home)
+	{
+		if (F.Nearest < Home+340.) return std::max(950,Home-150);
+		if (!ExposedCaster(F)) return Home;
+		// Leave room for lateral separation and a short fallback by the shooter.
+		const int SupportDepth = int(std::ceil((F.Caster-BowReach+200.)/50.))*50;
+		return std::max(Home,std::min(FrontDepth(F)-300,SupportDepth));
 	}
 
 	inline int Role(int Wave, int Index)

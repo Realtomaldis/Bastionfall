@@ -52,7 +52,16 @@ int main() {
     assert(Support(lines,1)==1);
     lines[2].Caster=lines[2].Nearest=2510;
     assert(FrontDepth(lines[2])==2400);
+    for (int depth : {2510,2701,3000,3420}) {
+        lines[2].Caster=lines[2].Nearest=depth;
+        int bow=BowPost(lines[2],1100);
+        assert(bow<=FrontDepth(lines[2])-300);
+        assert(std::hypot(depth-bow,345.)<BowReach);
+    }
+    lines[2].Nearest=1300;
+    assert(BowPost(lines[2],1100)==950);
     lines[2].Nearest=1600;
+    assert(BowPost(lines[2],1100)==1100);
     assert(FrontDepth(lines[2])==1700);
     for (int w=1; w<=500; ++w) {
         assert(Count(w)>Count(w-1));

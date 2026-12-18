@@ -230,7 +230,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 				if (Along > 800. && Along < 2200. && Post.Across == 0)
 					Depth = FMath::RoundToInt((Along+150.)/50.)*50;
 			}
-			if (Soldier->bArcher && Pressure < Post.Depth+340.) Depth = FMath::Max(950,Post.Depth-150);
+			if (Soldier->bArcher) Depth = Endless::BowPost(Line,Post.Depth);
 			if (!Soldier->bArcher && Pressure < 1450.)
 				Depth = FMath::Clamp(FMath::RoundToInt(Pressure/100.)*100+100,950,1600);
 			if (Soldier->RetreatUntil > Now) Depth = 950;
@@ -582,7 +582,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		const auto Move = HollowMelee::Spec(Duel.Beat);
 		const FVector Facing = CastChecked<APlayerController>(Ally.Ledger->GetOwner())->GetControlRotation().Vector().GetSafeNormal2D();
 		double Best = 1.e9;
-		const double Limit = !Ally.Guard ? Move.Reach : Member.ClassId && (!Landing || Ally.Guard->Exchange == Shot) ? 1250 : Reach+1;
+		const double Limit = !Ally.Guard ? Move.Reach : Member.ClassId && (!Landing || Ally.Guard->Exchange == Shot) ? Endless::BowReach : Reach+1;
 		AVillageGuard* Victim = nullptr;
 		AVillageGuard* Pursuit = nullptr;
 		double ChaseScore = 1.e9;

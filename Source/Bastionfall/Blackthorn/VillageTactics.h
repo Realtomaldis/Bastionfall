@@ -81,7 +81,7 @@ namespace HollowTactics
 	// opened a real gap, so a single step cannot restart a formation march.
 	inline double Pursuit(bool Caster, bool Locked)
 	{
-		return (Caster ? 760. : 435.) + (Locked ? 110. : 0.);
+		return (Caster ? Endless::Enemy(Endless::Wisp,1).Reach + 40. : 435.) + (Locked ? 110. : 0.);
 	}
 
 	inline double Priority(double Rank, bool Locked, int Committed, double Facing)

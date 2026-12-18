@@ -34,6 +34,7 @@ int main(){
     assert(Turn(0,180,.05)==12.25);
     assert(Priority(151,true,0,1)<Priority(130,false,0,.9));
     assert(Priority(151,true,1,1)>Priority(130,false,0,.9));
+    assert(Pursuit(true,false)>Endless::Enemy(Endless::Wisp,2).Reach);
     assert(Pursuit(true,false)>Pursuit(false,false));
     assert(Pursuit(false,true)>Pursuit(false,false));
     assert(Crowding(115*115,100*100));
