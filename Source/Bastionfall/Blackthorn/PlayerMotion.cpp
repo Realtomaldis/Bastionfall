@@ -79,12 +79,6 @@ bool FPlayerMotion::Update(ABlackthornSurvey& Map, USceneComponent* Parent, cons
 	{
 		const int32 Side = HollowExchange::Flank(Line);
 		Label = Beat == 3 ? TEXT("Counter") : (Side ? Side < 0 : Beat == 2) ? TEXT("Reverse") : TEXT("Cut");
-		const int32 Elevation = HollowExchange::Elevation(Line);
-		if (Beat != 3 && Elevation && Kit->StrikeCount > 2)
-		{
-			const int32 Index = (Elevation > 0 ? 2 : 4) + (Label == TEXT("Reverse") ? 1 : 0);
-			Label = FName(*FString::Printf(TEXT("Strike%d"),Index % Kit->StrikeCount));
-		}
 		Window = Duration;
 		Cue = Start;
 	}
@@ -97,6 +91,12 @@ bool FPlayerMotion::Update(ABlackthornSurvey& Map, USceneComponent* Parent, cons
 	const auto* Clip = Kit->Actions.Find(Label);
 	if (Clip && *Clip)
 	{
+		if (const float* Phase = Kit->ContactPhase.Find(Label))
+		{
+			Anim->PlayTimedAction(Clip->Get(),*Phase,float(Now-Cue),float(HollowMelee::Spec(Beat).Contact),
+				float(Window),.075f);
+			return true;
+		}
 		const float Rate = Window ? float((*Clip)->GetPlayLength()/Window) : 1.f;
 		const float Age = Label == TEXT("Jump") || bLoop ? 0.f : float(FMath::Max(0.,Now-Cue)*Rate);
 		Anim->PlaySlotAnimationAsDynamicMontage(Clip->Get(),Slot,.06f,.09f,Rate,bLoop ? 100000 : 1,-1.f,Age);

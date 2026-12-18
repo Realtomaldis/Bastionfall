@@ -229,7 +229,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		}
 		Soldier->bBraced = Soldier->EngageUntil <= Now && !Soldier->bArcher && Pressure < 2650. && Pressure > 1250. &&
 			Soldier->Stamina > 15.f && FVector::DistSquared2D(Here,Goal) < 75.*75. && Soldier->HoldUntil <= Now;
-		if (Soldier->RetreatUntil > Now && Soldier->DodgeAt <= Now+1.66) Soldier->EngageUntil = 0.;
+		if (Soldier->RetreatUntil > Now && Soldier->HoldUntil <= Now) Soldier->EngageUntil = 0.;
 		if (Soldier->EngageUntil > Now || (Soldier->bForming && Soldier->LinePost.Equals(Goal))) continue;
 		if (Soldier->bForming && Soldier->ReconsiderAt > Now && Spawned) continue;
 		Soldier->ReconsiderAt = Now + .32 + .035*Soldier->Temper;
@@ -337,13 +337,21 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		if (Unit->HoldUntil > Now) return;
 		Engage(Unit,Intended,Now+.38);
 		if (!Face(Unit,Aim) || Unit->Stamina < Cost) return;
+		if (!Fire && Rival)
+		{
+			// Never start a second wind-up through a blow already on its way.
+			if (Rival->ContactAt && Rival->Intended.Get()==Unit && Rival->Exchange != Shot) return;
+			const FVector Gap = Aim-Unit->GetActorLocation();
+			const double Extra = Gap.Size2D()-Measure(Heavy);
+			if (Extra > 4. && Manoeuvre(Unit,Gap.GetSafeNormal2D()*Extra,Aim,145.)) return;
+		}
 		if (Intended != this && Commitments.FindRef(Intended) >= (Fire ? 2 : 1))
 		{
 			// Wait for a real opening instead of orbiting the occupied target.
 			Unit->AttackAt = Now+.18+.035*Unit->Temper;
 			return;
 		}
-		if (Heavy && Now > Unit->FeintAt)
+		if (Heavy && !Rival && Now > Unit->FeintAt)
 		{
 			// Telegraph the maul before committing to a target. A sidestep can still escape.
 			Unit->FeintAt = Now+1.4;
@@ -351,7 +359,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			Unit->HoldUntil = Now+.38;
 			return;
 		}
-		if (Unit->EnemyKind == Endless::Waxbound && Now > Unit->FeintAt && FMath::RandHelper(8)==0)
+		if (!Rival && Unit->EnemyKind == Endless::Waxbound && Now > Unit->FeintAt && FMath::RandHelper(8)==0)
 		{
 			Unit->FeintAt = Now+5.;
 			PoseUnit(Unit,Aim,Block,.4);
@@ -374,29 +382,26 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 				*Unit->GetName(),*Intended->GetName(),FVector::Dist2D(Unit->GetActorLocation(),Aim));
 		}
 		PoseUnit(Unit,Aim,Fire ? Shot : (bReturn ? ReturnCut : Cut),Period);
-		if (!Rival || Fire || Rival->ContactAt || Rival->HoldUntil > Now || Rival->DefenceAt > Now) return;
+		if (!Rival || Fire || Rival->ContactAt || Rival->HoldUntil > Now) return;
 		const FVector Incoming = (Unit->GetActorLocation()-Aim).GetSafeNormal2D();
 		const double Facing = FVector::DotProduct(Incoming,Rival->GetActorForwardVector());
-		if (Facing < .25 || Rival->ExposedUntil > Now || Rival->Stamina < 12.f) return;
+		if (Facing < .5) return;
 		if (Rival->EngageUntil > Now && Rival->Opponent.IsValid() && Rival->Opponent.Get()!=Unit &&
 			FVector::DistSquared2D(Rival->Opponent->GetActorLocation(),Aim)<210.*210.) return;
-		if (Heavy && Facing > .3 && Rival->DodgeAt <= Now && FMath::RandHelper(4) == 0)
-		{
-			Engage(Rival,Unit,Now+.52);
-			Rival->DodgeAt = Now+2.;
-			Rival->RetreatUntil = Now+.34;
-			Rival->Stamina -= 12.f;
-			Rival->Intended = Unit;
-			Rival->HoldUntil = Now+.34;
-			Rival->AttackAt = Now+.38;
-			return;
-		}
+		// A missed defence still has a receiving beat. Keep both fighters
+		// planted through impact rather than starting a mirrored attack.
+		Engage(Rival,Unit,Now+1.06);
+		Rival->HoldUntil = Now+ReceiveUntil;
+		Rival->AttackAt = FMath::Max(Rival->AttackAt,Rival->HoldUntil);
+		Face(Rival,Unit->GetActorLocation());
+		if (!CanAnswer(Facing,Rival->DefenceAt > Now,Rival->ExposedUntil > Now) || Rival->Stamina < 12.f) return;
 		const int32 Roll = FMath::RandHelper(100) + 3*(Rival->Temper-2) - (Rival->bBraced ? 22 : 0);
-		const Action Reaction = Response(Roll,Rival->EnemyKind==3,Rival->bArcher,Facing);
+		Action Reaction = Response(Roll,Rival->EnemyKind==3,Rival->bArcher,Facing);
+		// A bow has no sword riposte. Use a short brace instead.
+		if (Rival->bArcher && Reaction == Parry) Reaction = Block;
 		if (Reaction == Rest) return;
 		Rival->Stamina -= Reaction == Parry ? 12.f : 8.f;
 		Rival->bBraced = false;
-		Engage(Rival,Unit,Now+1.06);
 		Rival->ChallengedBy = Unit;
 		Rival->DefenceAt = Now + 1.36 + .09*Rival->Temper;
 		PoseUnit(Rival,Unit->GetActorLocation(),Reaction,.81);
@@ -471,13 +476,6 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			const auto* Rival = Cast<AVillageGuard>(Ally.Guard->Opponent.Get());
 			if (Rival && Rival->Life > 0 && FVector::DistSquared2D(Ally.Body->GetActorLocation(),Rival->GetActorLocation()) < 260.*260.)
 				Face(Ally.Guard,Rival->GetActorLocation());
-		}
-		if (Ally.Guard && Ally.Guard->DodgeAt > Now+1.66 && Ally.Guard->Intended.IsValid())
-		{
-			const FVector Opponent = Ally.Guard->Intended->GetActorLocation();
-			const FVector Back = (Ally.Body->GetActorLocation()-Opponent).GetSafeNormal2D();
-			Manoeuvre(Ally.Guard,Back*18.+FVector(-Back.Y,Back.X,0)*(Ally.Guard->Temper%2 ? 24. : -24.),Opponent,205.);
-			continue;
 		}
 		if (Ally.Guard && Ally.Guard->bArcher && !Ally.Guard->ContactAt &&
 			Ally.Guard->HoldUntil<=Now && Ally.Guard->RetreatUntil<=Now && Ally.Threats &&
@@ -561,6 +559,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 				Rank = HollowTactics::Priority(Rank,Locked,Commitments.FindRef(Mob),
 					FVector::DotProduct(Ally.Body->GetActorForwardVector(),ToMob));
 			}
+			if (Locked && !Ally.Guard->bArcher && !Landing) Rank = -1.e6;
 			if (Rank < Best && Visible(Ally.Body,Mob)) { Best = Rank; Victim = Mob; }
 		}
 		if (!Victim)
@@ -666,6 +665,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 				Locked);
 			const FVector Towards = (Position-Mob->GetActorLocation()).GetSafeNormal2D();
 			Rank = HollowTactics::Priority(Rank,Locked,0,FVector::DotProduct(Mob->GetActorForwardVector(),Towards));
+			if (Locked && !Mob->bArcher && !Mob->ContactAt) Rank = -1.e6;
 			if (D < Closest) { Closest = D; Screen = &Ally; }
 			if (D <= Limit && Rank < Best && Visible(Mob,Ally.Body)) { Best = Rank; Target = &Ally; }
 		}

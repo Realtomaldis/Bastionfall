@@ -2,6 +2,7 @@
 
 #if WITH_EDITOR
 #include "Blackthorn/RaiderMotion.h"
+#include "Blackthorn/DuelReview.h"
 #include "Blackthorn/RaiderStride.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/Skeleton.h"
@@ -432,5 +433,101 @@ bool PrepareFootmanTravel(UAnimSequence* Clip, const FString& UnitKind)
 	UE_LOG(LogTemp, Display, TEXT("Company soles %s max error %.3f cm"), *Clip->GetName(), Worst);
 	return Worst < .1;
 
+}
+
+// Read local FK keys once at Play. Never modify the source sequences, the
+// loadout asset, or another role's copy of the action table.
+namespace FootmanBake
+{
+static HollowDuel::Review InspectTake(UAnimSequence* Clip, bool Heavy, bool Shield)
+{
+	FPose Pose;
+	const auto* Data = Clip && Clip->GetSkeleton() ? Clip->GetDataModel() : nullptr;
+	const int32 Count = Data ? Data->GetNumberOfKeys() : 0;
+	if (Count < 2 || !Pose.Read(Clip,Count)) return {};
+	const int32 Hip = Pose.Names.Find(TEXT("pelvis")), Neck = Pose.Names.Find(TEXT("neck"));
+	const int32 L = Pose.Names.Find(TEXT("upper_l")), R = Pose.Names.Find(TEXT("upper_r"));
+	const int32 Hand = Pose.Names.Find(TEXT("hand_r"));
+	const int32 CoverHand = Shield ? Pose.Names.Find(TEXT("hand_l")) : Hand;
+	if (Hip<0 || Neck<0 || L<0 || R<0 || Hand<0 || CoverHand<0) return {};
+	const FVector Right = Pose.Axis(L,R);
+	const FVector Forward = FVector::CrossProduct(Right,FVector::UpVector).GetSafeNormal();
+	const FVector LocalTip = Pose.Bind[Hand].InverseTransformVector(Forward*(Heavy ? 77. : 83.)+Right*6.);
+	HollowDuel::Review Result;
+	double Previous = 0.;
+	for (int32 I=0; I<Count; ++I)
+	{
+		Pose.Sample(I);
+		const FQuat Turn = Pose.World[Hip].GetRotation()*Pose.Bind[Hip].GetRotation().Inverse();
+		const FVector Waist = Turn.RotateVector(Right);
+		const FVector Across = Pose.Axis(L,R);
+		const double Up = Pose.Axis(Hip,Neck).Z;
+		if (Waist.ContainsNaN() || Across.ContainsNaN() || !FMath::IsFinite(Up)) return {};
+		Result.Body(Waist.Rotation().Yaw,Across.Rotation().Yaw,Up);
+		const FVector Tip = Pose.World[Hand].TransformPosition(LocalTip);
+		const double Side = FVector::DotProduct(Tip,Right);
+		Result.Blade(double(I)/(Count-1),FVector::DotProduct(Tip,Forward),Side,Tip.Z,Side-Previous);
+		const FVector Grip = Pose.World[CoverHand].GetLocation();
+		Result.Cover(double(I)/(Count-1),FVector::DotProduct(Grip,Forward),FVector::DotProduct(Grip,Right),Grip.Z);
+		Previous = Side;
+	}
+	return Result;
+}
+}
+
+bool ReviewCompanyMotion(FCompanyAppearance& Kit, const FString& UnitKind)
+{
+	struct FCandidate { FName Key; UAnimSequence* Clip; HollowDuel::Review Motion; };
+	TArray<FCandidate> Candidates;
+	TArray<FName> Labels;
+	Kit.Actions.GetKeys(Labels);
+	Labels.Sort(FNameLexicalLess());
+	for (FName Key : Labels)
+	{
+		UAnimSequence* Clip = Kit.Actions.FindChecked(Key).Get();
+		const auto Motion = FootmanBake::InspectTake(Clip, UnitKind == TEXT("Warden"),Kit.Shield != nullptr);
+		const bool Attack = Key == TEXT("Cut") || Key == TEXT("Reverse") || Key == TEXT("Counter") ||
+			Key.ToString().StartsWith(TEXT("Strike"));
+		const bool Accepted = Attack ? Motion.Strike() : Motion.Safe(Key == TEXT("Fall"));
+		if (!Accepted)
+		{
+			UE_LOG(LogTemp,Display,TEXT("BHDuel exclude %s %s hip=%.0f shoulders=%.0f upright=%.2f peak=%.2f"),
+				*UnitKind,*Key.ToString(),Motion.Hips.Span(),Motion.Shoulders.Span(),Motion.Upright,Motion.Phase);
+			// Locomotion is baked into the blend space. Use the map's complete
+			// matching rig if its replacement cannot safely play essential poses.
+			if (Key == TEXT("Idle") || Key == TEXT("Walk") || Key == TEXT("Run") ||
+				Key == TEXT("Fall") || Key == TEXT("Loose") || Key == TEXT("Aim")) return false;
+			Kit.Actions.Remove(Key);
+		}
+		else if (Attack) Candidates.Add(FCandidate{Key,Clip,Motion});
+		else if (Key == TEXT("Guard") || Key == TEXT("Parry"))
+			Kit.ContactPhase.Add(Key,float(Motion.CoverPhase));
+	}
+	if (!Kit.Sword) return true;
+	for (FName Key : {FName(TEXT("Guard")),FName(TEXT("Parry"))})
+	{
+		if (Kit.Actions.Contains(Key)) continue;
+		const FName Other = Key == TEXT("Guard") ? FName(TEXT("Parry")) : FName(TEXT("Guard"));
+		if (!Kit.Actions.Contains(Other)) return false;
+		UAnimSequence* Replacement = Kit.Actions.FindChecked(Other).Get();
+		const float Phase = Kit.ContactPhase.FindChecked(Other);
+		Kit.Actions.Add(Key,Replacement);
+		Kit.ContactPhase.Add(Key,Phase);
+	}
+	if (Candidates.IsEmpty()) return false;
+	// Named takes and numbered variants can be duplicates of the same motion.
+	// Select on direction and compactness, independent of the FBX file order.
+	for (FName Label : {FName(TEXT("Cut")), FName(TEXT("Reverse")), FName(TEXT("Counter"))})
+	{
+		const bool Reverse = Label != TEXT("Cut");
+		const FCandidate* Best = &Candidates[0];
+		for (const auto& Item : Candidates)
+			if (Item.Motion.Cost(Reverse) < Best->Motion.Cost(Reverse)) Best = &Item;
+		Kit.Actions.Add(Label,Best->Clip);
+		Kit.ContactPhase.Add(Label,float(Best->Motion.Phase));
+		UE_LOG(LogTemp,Display,TEXT("BHDuel %s %s uses %s peak=%.3f"),*UnitKind,*Label.ToString(),
+			*Best->Key.ToString(),Best->Motion.Phase);
+	}
+	return true;
 }
 #endif

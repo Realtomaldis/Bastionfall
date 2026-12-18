@@ -13,9 +13,45 @@ class ExchangeTest(unittest.TestCase):
             subprocess.run(["c++", "-std=c++20", "-I", str(include), "-x", "c++", "-", "-o", str(binary)],
                            check=True, text=True, input=r"""
 #include "VillagePose.h"
+#include "DuelReview.h"
 #include <cassert>
 int main() {
     using namespace HollowExchange;
+    using namespace HollowDuel;
+    assert(Measure(false)<Measure(true) && Measure(true)<Reach);
+    assert(ReceiveUntil>Contact+.3 && ReceiveUntil<.8);
+    assert(CanAnswer(.97,false,false) && !CanAnswer(.35,false,false));
+    assert(!CanAnswer(.99,true,false) && !CanAnswer(.99,false,true));
+    Review compact, spin, flip, fall, twist;
+    for(int i=0;i<=120;++i){
+        double t=i/120.;
+        // Facing crosses the +/-180 seam but only twists through 50 degrees.
+        compact.Body(std::remainder(155.+50.*t,360.),65.-116.*t,.8);
+        compact.Blade(t,110.,(.4-t)*250.,116.,-2.);
+        compact.Cover(t,45.,0.,121.+120.*std::abs(t-.35));
+        spin.Body(std::remainder(360.*t,360.),0.,1.);
+        flip.Body(0.,0.,std::cos(t*6.283185));
+        fall.Body(8.*t,3.*t,1.-t);
+        twist.Body(0.,170.*t,1.);
+    }
+    assert(std::abs(compact.CoverPhase-.35)<.001);
+    assert(compact.Strike() && std::abs(compact.Phase-.4)<.001);
+    assert(compact.Cost(false)<compact.Cost(true));
+    assert(!spin.Safe(false) && !spin.Safe(true) && !flip.Safe(true));
+    assert(fall.Safe(true) && !fall.Safe(false) && !twist.Safe(false));
+    for(double phase : {.16,.3,.42,.56,.75}){
+        for(bool counter : {true,false}){
+            double hit=counter ? Reply-Contact : Contact, end=counter ? .80 : .86;
+            Timing clock(1.4,phase,hit,end);
+            assert(std::abs(clock.Position(hit,hit)-1.4*phase)<1.e-6);
+            assert(std::abs(clock.Position(end,hit)-1.4)<1.e-6);
+            for(int hz : {30,60,90,144}){
+                double pos=0.;
+                while(pos<clock.Peak) pos+=clock.Before/hz;
+                assert(pos-clock.Peak<=clock.Before/hz+1.e-6);
+            }
+        }
+    }
     assert(CanFlinch(Rest,0.) && !CanFlinch(Cut,Contact));
     assert(!CanFlinch(Counter,Reply) && CanFlinch(Deflected,Reply));
     assert(!CanFlinch(Shot,HollowCombat::Release) && CanFlinch(Shot,.5));

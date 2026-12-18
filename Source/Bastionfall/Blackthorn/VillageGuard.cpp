@@ -662,6 +662,12 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 			if (Take && *Take) Rate = (*Take)->GetPlayLength() / 1.55f;
 			Age *= Rate;
 		}
+		if (Kit->Bow && (Label == TEXT("Aim") || Label == TEXT("Kneel")) && Loops == 1 && Action(Exchange) == Block && AttackAge < .68f)
+		{
+			const auto* Take = Kit->Actions.Find(Label);
+			if (Take && *Take) Rate = (*Take)->GetPlayLength() / .68f;
+			Age *= Rate;
+		}
 		if (Kit->Bow && (Label == TEXT("Loose") || Label == TEXT("Stagger")))
 		{
 			const auto* Take = Kit->Actions.Find(Label);
@@ -679,9 +685,15 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 			if (bStrike || bGuard || bBounce || Label == TEXT("Stagger"))
 			{
 				const float Window = bStrike ? (bReply ? .80f : .86f) : bGuard ? .68f : .50f;
-				// Cut and Reverse are the role-specific pair. Other pack takes can
-				// contain pivots and travelling flourishes unsuitable for a packed line.
 				const auto* Take = Kit->Actions.Find(Label);
+				if ((bStrike || bGuard) && Take && *Take && Loops == 1)
+				{
+					if (const float* PhaseAtHit = Kit->ContactPhase.Find(Label))
+					{
+						Anim->PlayTimedAction(Take->Get(),*PhaseAtHit,Age,float(bReply ? Reply-Contact : Contact),Window,BlendIn);
+						return;
+					}
+				}
 				if (Take && *Take) Rate = (*Take)->GetPlayLength() / Window;
 				Age *= Rate;
 			}
@@ -722,9 +734,12 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 			{
 			case Cut: Play(TEXT("Cut"), AttackAge); break;
 			case ReturnCut: Play(TEXT("Reverse"), AttackAge); break;
-			case Block: Play(TEXT("Guard"), AttackAge); break;
+			case Block:
+				if (bModularBow) Play(EnemyKind ? TEXT("Aim") : TEXT("Kneel"), AttackAge);
+				else Play(TEXT("Guard"), AttackAge);
+				break;
 			case Parry: Play(TEXT("Parry"), AttackAge); break;
-			case Counter: Play(TEXT("Counter"), AttackAge, 1, .055f); break;
+			case Counter: Play(TEXT("Counter"), AttackAge, 1, .105f); break;
 			case Shot:
 				if (bModularBow)
 				{
@@ -736,7 +751,7 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 			case Deflected: case DeflectedReturn:
 			{
 				const FName RecoilClip = Exchange == Deflected ? TEXT("Rebound") : TEXT("ReboundBack");
-				if (Kit->Actions.Contains(RecoilClip)) Play(RecoilClip, AttackAge, 1, .045f);
+				if (Kit->Actions.Contains(RecoilClip)) Play(RecoilClip, AttackAge, 1, .095f);
 				else Anim->StopSlotAnimation(.19f, Slot); // Older Company and Raiders levels.
 				break;
 			}

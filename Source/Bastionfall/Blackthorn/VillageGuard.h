@@ -97,7 +97,6 @@ private:
 	bool bReportedFight = false;
 	double WithdrawUntil = 0.;
 	double LastFlinch = -1.;
-	double DodgeAt = 0.;
 	double FeintAt = 0.;
 	int32 HomeRoad = 0;
 	int32 MarchSlot = 0;

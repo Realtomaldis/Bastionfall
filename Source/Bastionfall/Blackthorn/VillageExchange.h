@@ -9,6 +9,15 @@ namespace HollowExchange
 	constexpr double Reply = .71;
 	constexpr double Reach = 185.;
 
+	// Close for blade contact before committing. The larger damage radius
+	// still allows a small step away during an already committed swing.
+	inline double Measure(bool Heavy) { return Heavy ? 160. : 142.; }
+	inline bool CanAnswer(double Facing, bool Busy, bool Exposed)
+	{
+		return !Busy && !Exposed && Facing >= .86;
+	}
+	constexpr double ReceiveUntil = Contact + .39;
+
 	// Only interrupt recovery. The host still owns the action and its hit window.
 	inline bool CanFlinch(Action Act, double Age)
 	{

@@ -37,3 +37,14 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Tools\Open-Black
 Windows build, editor play, packaged build, multiplayer and frame cost are unverified. The highest priority is a two-player capture comparing input, contact and sound under latency. Check predicted swing corrections, shot tracking near cover, crowd intersections and ground contact on uneven paving. Blade arcs still use reach and angle checks with line of sight. Pose recoil is cosmetic. Authored attack montages, full-body foot IK, cloth simulation, recorded performance audio and custom Niagara assets would need content production and editor validation.
 
 The current encounter has a damageable keep. It has no firing towers, explosion abilities, critical-hit roll or dedicated dodge action. Those events were left out to preserve balance and avoid misleading cues.
+
+
+## Checking close combat in Play
+
+The editor reads the installed modular clips at session start. It measures pelvis and shoulder turns across the full take, torso inversion, the blade or maul tip crossing the centre line, and the raised guard. Turns over 105 degrees at the hips or 142 degrees at the shoulders are excluded. Falls may go horizontal. The selection is local to the session and leaves source animations untouched.
+
+Search the Output Log for `BHDuel`. Each melee role reports the chosen takes and contact fractions. Exclusions list motion measurements. If essential clips or all attacks fail review, the role retains its map defaults. Original map clips already use authored contact frames.
+
+1. Start Endless with one Footman. Watch from the side. Both fighters should settle into range before contact. Look for the raised defence and the incoming weapon arriving together, with no sideways dodge during contact.
+2. On a parry, check for one recoil and one counter. The first contact is due at 0.32 seconds and the reply at 0.71 seconds on the same host clock. These are timing targets. Reach depends on model proportions and terrain.
+3. Check a Warden and two-on-one fights. Verify that a second target or a death cannot transfer a pending hit. Repeat with a guest and check that the same action resolves on both machines.

@@ -170,6 +170,10 @@ void ABlackthornSurvey::BlendWeather()
 	Mist->SetFogDensity(bDuskLighting ? FMath::Lerp(.036f, .061f, Wetness) : FMath::Lerp(.016f, .043f, Wetness));
 }
 
+#if WITH_EDITOR
+bool ReviewCompanyMotion(FCompanyAppearance& Kit, const FString& UnitKind);
+#endif
+
 void ABlackthornSurvey::BeginPlay()
 {
 	Super::BeginPlay();
@@ -194,7 +198,13 @@ void ABlackthornSurvey::BeginPlay()
 			 ((LoadoutRole == TEXT("Waxbound") || LoadoutRole == TEXT("Warden")) && LocalKit->Appearance.Sword) ||
 			 ((LoadoutRole == TEXT("Footman") || (LoadoutRole == TEXT("Player") && LocalKit->Appearance.Arms)) && LocalKit->Appearance.Sword && LocalKit->Appearance.Shield)))
 		{
-			Company.Add(FName(*LoadoutRole), LocalKit->Appearance);
+			FCompanyAppearance Reviewed = LocalKit->Appearance;
+			if (!ReviewCompanyMotion(Reviewed,LoadoutRole))
+			{
+				UE_LOG(LogTemp,Warning,TEXT("BHDuel %s using map defaults after motion review"),*LoadoutRole);
+				continue;
+			}
+			Company.Add(FName(*LoadoutRole), MoveTemp(Reviewed));
 			UE_LOG(LogTemp, Display, TEXT("BHCompany activated %s"), *LocalKitPath);
 		}
 		else UE_LOG(LogTemp, Warning, TEXT("BHCompany could not load %s, using map defaults"), *LoadoutRole);
