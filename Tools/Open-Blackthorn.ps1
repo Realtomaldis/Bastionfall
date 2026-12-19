@@ -59,8 +59,9 @@ $Residents = @(Get-ChildItem -LiteralPath (Join-Path $Root 'Art\Blackthorn\Resid
 if ($Residents.Count -ne 12) { throw 'Expected 12 Blackthorn resident FBX files. Check your checkout.' }
 function Get-PendingResidents {
     foreach ($Source in $Residents) {
-        $Package = Join-Path $Root ("Content\BlackthornResidents\" + $Source.BaseName + ".uasset")
-        if (-not (Test-Path -LiteralPath $Package) -or
+        $Package = Join-Path $Root ("Content\BlackthornResidents\RigV2\" + $Source.BaseName + ".uasset")
+        $Skeleton = Join-Path $Root ("Content\BlackthornResidents\RigV2\" + $Source.BaseName + "_Skeleton.uasset")
+        if (-not (Test-Path -LiteralPath $Skeleton) -or -not (Test-Path -LiteralPath $Package) -or
             (Get-Item -LiteralPath $Package).LastWriteTimeUtc -lt $Source.LastWriteTimeUtc) {
             $Source
         }

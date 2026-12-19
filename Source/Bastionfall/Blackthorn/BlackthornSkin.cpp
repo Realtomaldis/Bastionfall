@@ -26,6 +26,13 @@ bool FBlackthornSkin::Bind(USceneComponent* Parent, USkeletalMesh* Asset, UMater
 {
 	if (IsValid(Mesh.Get())) return true;
 	if (!Parent || !Asset || !Finish || bInvalid) return false;
+	// A mesh can retain its reference bones after losing its USkeleton package.
+	// RegisterComponent would assert in FBoneContainer in that case.
+	if (!Asset->GetSkeleton())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BHMotion skipping %s missing skeleton"), *Asset->GetPathName());
+		return false;
+	}
 	const FReferenceSkeleton& Ref = Asset->GetRefSkeleton();
 	const auto& BindPose = Ref.GetRefBonePose();
 	TArray<FTransform> Global;

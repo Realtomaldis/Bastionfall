@@ -50,7 +50,7 @@ void ABlackthornSurvey::PlaceResidents()
 			Position.Z = Stand.Z;
 			Facing += (-*Inward).Rotation().Yaw;
 		}
-		const FString Path = FString::Printf(TEXT("/Game/BlackthornResidents/BH_%s.BH_%s"), Stand.Model, Stand.Model);
+		const FString Path = FString::Printf(TEXT("/Game/BlackthornResidents/RigV2/BH_%s.BH_%s"), Stand.Model, Stand.Model);
 		USkeletalMesh* Model = LoadObject<USkeletalMesh>(nullptr, *Path);
 		FBlackthornSkin& Skin = Residents.AddDefaulted_GetRef();
 		if (!Skin.Bind(GetRootComponent(), Model, HarnessMaterial.Get()))
