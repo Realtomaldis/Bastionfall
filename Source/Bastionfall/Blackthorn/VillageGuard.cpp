@@ -200,6 +200,17 @@ std::vector<HollowPaths::Point> AVillageGuard::PathTo(FVector Goal, const std::v
 	using HollowPatrol::XY;
 	const auto& Streets = Survey->GetStreets();
 	const FVector Here = GetActorLocation();
+	// Short, clear formation changes do not need a synchronous nav query.
+	// Reject occupied destinations before either planner allocates a route.
+	if (bForming)
+	{
+		const auto End = XY(Goal);
+		if (Streets.HeightAt(End) < 0.) return {};
+		for (const auto& P : People)
+			if (FMath::Square(End.X-P.X)+FMath::Square(End.Y-P.Y) < 120.*120.) return {};
+		if (FVector::DistSquared2D(Here,Goal) <= 500.*500. && Streets.Clear(XY(Here),End,People))
+			return {End};
+	}
 	auto* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
 	if (Nav && Nav->GetDefaultNavDataInstance(FNavigationSystem::DontCreate))
 	{
@@ -232,6 +243,11 @@ void AVillageGuard::PlanRoute()
 	using HollowPose::Duty;
 	using HollowPatrol::Stops;
 	const FVector Here = GetActorLocation();
+	if (bForming && FVector::DistSquared2D(Here,LinePost) < 25.*25.)
+	{
+		Pause(Duty::Wait,.5f,LineYaw);
+		return;
+	}
 	Partner.Reset();
 	const bool bFirst = Activity == static_cast<uint8>(Duty::Muster);
 	const bool bRain = Survey->IsRaining();
@@ -273,15 +289,19 @@ void AVillageGuard::PlanRoute()
 	}
 	if (bForming)
 	{
-		if (FVector::DistSquared2D(Here,LinePost) < 25.*25.)
-		{
-			Pause(Duty::Wait,.5f,LineYaw);
-			return;
-		}
 		Route = PathTo(LinePost,People);
 		Speed = 430.f;
 		if (Route.empty())
 		{
+			// Opposing files can seal each other's exits without ever
+			// starting a route. Stagger short, clearance-checked sidesteps.
+			if (++Blockages >= 3 && Survey->Patrol.Num() > 10 &&
+				FVector::DistSquared2D(Here,LinePost) > 125.*125.)
+			{
+				Blockages = 0;
+				Route = Survey->GetStreets().StepAside(HollowPatrol::XY(Here),People);
+				if (!Route.empty()) { Speed = 195.f; return; }
+			}
 			// An occupied post may stay occupied for the whole exchange.
 			// Stage one rank behind it instead of wandering between retries.
 			const FVector Out = FRotator(0,LineYaw,0).Vector();
@@ -411,10 +431,10 @@ void AVillageGuard::Patrol(float DeltaSeconds)
 	FVector Next = Here + Offset.GetClampedToMaxSize(WalkSpeed * FMath::Min(DeltaSeconds, .08f));
 	// Move the capsule up the grade too, keeping melee distances in world space.
 	Next.Z = HollowPatrol::CentreHeight + Endless::Height(2,-Next.X);
-	auto Approaching = [&](const FVector& Other)
+	auto Approaching = [&](const FVector& Other, double Clearance = 115.)
 	{
-		const double Distance = FVector::DistSquared2D(Next, Other);
-		return Distance < 115. * 115. && Distance < FVector::DistSquared2D(Here, Other);
+		return HollowTactics::Crowding(FVector::DistSquared2D(Here,Other),
+			FVector::DistSquared2D(Next,Other),Clearance);
 	};
 	auto MakeWay = [&]()
 	{
@@ -462,7 +482,8 @@ void AVillageGuard::Patrol(float DeltaSeconds)
 	{
 		for (const auto& Entry : Survey->Raiders)
 		{
-			if (Entry.IsValid() && Entry->Life > 0 && Approaching(Entry->GetActorLocation()))
+			if (Entry.IsValid() && Entry->Life > 0 && Approaching(Entry->GetActorLocation(),
+				FMath::Max(115.,HollowCombat::Spacing(false,Entry->EnemyKind==Endless::Warden))))
 			{
 				MakeWay();
 				return;
@@ -535,7 +556,9 @@ void AVillageGuard::Tick(float DeltaSeconds)
 		// including the approach and recovery on either side of a strike.
 		const double Distance2 = FVector::DistSquared(Survey->ViewLocation(), GetActorLocation());
 		const bool bNear = Distance2 < 2800.*2800.;
-		if (bNear || UntilPose <= 0. || SeenSwing != Swing)
+		const bool bReaction = CompanyMesh && (!EnemyKind || Life>0) &&
+			((HitTime > LastReactionTime && HitDirection.SizeSquared() > .5) || CompanyExchange != Exchange);
+		if (bNear || UntilPose <= 0. || SeenSwing != Swing || bReaction)
 		{
 			const double Interval = bNear ? 0. : 1. / HollowCycle::PoseRate(std::sqrt(Distance2)*.01);
 			Animate(static_cast<float>(PoseAge));
@@ -736,7 +759,8 @@ bool AVillageGuard::AnimateCompany(float DeltaSeconds, float Pace, const FTransf
 	const bool bFreshHit = HitTime > LastReactionTime && HitDirection.SizeSquared() > .5;
 	LastReactionTime = HitTime;
 	const float ReactionAge = float(GetWorld()->GetTimeSeconds() - HitTime);
-	const bool bFlinch = bFreshHit && Time-LastFlinch > .62 && !bKneel && ReactionAge >= 0.f && ReactionAge < .14f &&
+	const bool bFlinch = bFreshHit && !bDown && CompanySwing == Swing && CompanyExchange == Exchange &&
+		Time-LastFlinch > .62 && !bKneel && ReactionAge >= 0.f && ReactionAge < .14f &&
 		CanFlinch(Action(Exchange), AttackAge) && Kit->Actions.Contains(TEXT("Stagger"));
 	if (bFlinch) { LastFlinch = Time; Play(TEXT("Stagger"), ReactionAge, 1, .08f); }
 	if (bKneel && !bWasKneeling) Play(TEXT("Kneel"), 0.f, 100000);
@@ -979,9 +1003,14 @@ void AVillageGuard::Animate(float DeltaSeconds)
 	const bool bDetailed = bPalette && Survey->TroopShapes.Num() == HollowPose::ShapeCount &&
 		Range2 < 4800.*4800.;
 	HollowPose::V Tip{};
+	// Pivot around the soles so the body yields in the impact direction
+	// without translating both boots across the ground during a planted hit.
+	const FVector LeanAxis(-LocalHit.Y,LocalHit.X,0.);
+	const FQuat Recoil = LeanAxis.IsNearlyZero() ? FQuat::Identity :
+		FQuat(LeanAxis.GetSafeNormal(),LeanAxis.Size()*.004);
 	const bool bCompany = AnimateCompany(DeltaSeconds,
 		float(Travel / FMath::Max(.001f, DeltaSeconds)),
-		FTransform(Turn, LocalOffset + LocalHit*.35 + FVector(0,0,Ground-HollowPatrol::CentreHeight),
+		FTransform(Recoil*Turn, LocalOffset + FVector(0,0,Ground-HollowPatrol::CentreHeight),
 			FVector(HeightScale)));
 	SeenLife = Life;
 	if (!bCompany)

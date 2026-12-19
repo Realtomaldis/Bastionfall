@@ -42,6 +42,21 @@ int main() {
     }
     std::mt19937 rng(123);
     assert(Reward(1)==150 && Reward(2)==160 && Reward(10)==240);
+    // Every mix, including an all-archer line beyond the old 42nd slot.
+    for(int size=1;size<=96;++size) for(int feet=0;feet<=size;++feet) {
+        Front line{};
+        line.Assigned=size;
+        Post occupied[LineCapacity]{};
+        for(int i=0;i<size;++i) {
+            Post p=Formation(line,0,i>=feet);
+            if(i>=LineCapacity) { assert(!p.Depth); continue; }
+            assert(p.Depth>=950 && p.Depth<=2600);
+            if(size==16 && i>=feet) assert(2500-p.Depth<BowReach);
+            for(int j=0;j<i;++j)
+                assert(std::hypot(p.Depth-occupied[j].Depth,p.Across-occupied[j].Across)>=150.);
+            occupied[i]=p;
+        }
+    }
     Front lines[4];
     lines[1].Pending=true;
     lines[2].Living=2;

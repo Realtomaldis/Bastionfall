@@ -118,7 +118,7 @@ namespace HollowTactics
 			for (int I=0; I<4; ++I)
 			{
 				const auto& F = Lines[I];
-				if (!F.Living || F.Assigned >= 40) continue;
+				if (!F.Living || F.Assigned >= Endless::LineCapacity) continue;
 				const double Danger = std::clamp((2700.-F.Nearest)/300.,0.,6.);
 				const double Need = (F.Living+Danger+(F.Assigned ? 0. : 2.))/(1.+F.Assigned)
 					+ (I==Previous ? .85 : 0.);
@@ -132,7 +132,7 @@ namespace HollowTactics
 		for (int I=0; I<4; ++I)
 		{
 			const auto& F = Lines[I];
-			if (I==Home || F.Nearest > 1950. || F.Living <= F.Assigned || F.Assigned >= 40) continue;
+			if (I==Home || F.Nearest > 1950. || F.Living <= F.Assigned || F.Assigned >= Endless::LineCapacity) continue;
 			const double Need = (F.Living-F.Assigned)*150. + (1950.-F.Nearest) + (Previous==I ? 160. : 0.);
 			if (Need > Peak) { Peak = Need; Best = I; }
 		}

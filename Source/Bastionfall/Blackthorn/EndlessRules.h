@@ -49,6 +49,7 @@ namespace Endless
 			Add(Order[I<Active ? I : Pick(Active)]);
 	}
 
+	constexpr int LineCapacity = 19;
 	struct Front
 	{
 		bool Pending = false;
@@ -64,7 +65,7 @@ namespace Endless
 		for (int I=0; I<4; ++I)
 		{
 			const auto& F = Lines[I];
-			if (!F.Living || F.Assigned >= 40) continue;
+			if (!F.Living || F.Assigned >= LineCapacity) continue;
 			const double Need = (F.Living + (F.Nearest < 2700. ? 4. : 0.))/(1.+F.Assigned);
 			if (Need > Score) { Best = I; Score = Need; }
 		}
@@ -102,19 +103,16 @@ namespace Endless
 	struct Post { int Lane, Depth, Across; };
 	inline Post Formation(Front& Line, int Road, bool Archer)
 	{
+		// Excess troops wait off the road until a place opens up.
+		if (Line.Bows + Line.Feet >= LineCapacity) return {Road,0,0};
 		const int Seat = Archer ? Line.Bows++ : Line.Feet++;
-		// A full co-op roster can converge on one road. Pack from opposite
-		// ends of the same grid, narrowing at the bridge and upper slope.
+		// Leave a centre aisle behind the shield front. Late arrivals
+		// can reach their posts without pushing through stationary ranks.
 		if (Line.Assigned > 10)
 		{
-			const int Slot = Archer ? 41-Seat : Seat;
-			if (Slot < 6)
-			{
-				const int Front[] = {0,-150,150};
-				return {Road,2500-150*(Slot/3),Front[Slot%3]};
-			}
-			const int Wide[] = {50,-100,200,-250};
-			return {Road,2200-150*((Slot-6)/4),Wide[(Slot-6)%4]};
+			const int File = Archer ? std::min(LineCapacity,Line.Assigned)-1-Seat : Seat;
+			if (!File) return {Road,2500,0};
+			return {Road,2500-150*((File-1)/2),File%2 ? -150 : 150};
 		}
 		const int Row = Seat / 3;
 		const int Columns[] = {0,-150,150};

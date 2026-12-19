@@ -55,6 +55,11 @@ static void CheckRoutes()
 			int Road=Endless::Support(Lines,Home);
 			assert(Road==Home && (Road-StartRoad+4)%4<Active);
 			const auto Seat = Endless::Formation(Lines[Road],Road,N>=Melee);
+			if (N/Active >= Endless::LineCapacity)
+			{
+				assert(Seat.Depth==0);
+				continue;
+			}
 			Point Goal{double(Seat.Depth),double(Seat.Across)};
 			for (int Turn=0; Turn<Seat.Lane; ++Turn) Goal = {-Goal.Y,Goal.X};
 			assert(Grid.HeightAt(Goal)>=0);

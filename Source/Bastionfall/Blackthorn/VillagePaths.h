@@ -150,7 +150,11 @@ namespace HollowPaths
 			{
 				return {};
 			}
-			std::vector<int> Cost(Count, 1000000), Parent(Count, -1);
+			// Reuse the search buffers on this thread. Each visited parent
+			// is written before enqueue, and reconstruction stops at Start.
+			static thread_local std::vector<int> Cost, Parent;
+			Cost.assign(Count,1000000);
+			Parent.resize(Count);
 			for (const Point& Person : Occupants)
 			{
 				const int Id = Index(Person);
@@ -181,17 +185,19 @@ namespace HollowPaths
 			}
 			struct Visit
 			{
-				int Id, Score;
+				int Id, Score, Travel;
 				bool operator<(const Visit& Other) const { return Score > Other.Score; }
 			};
 			std::priority_queue<Visit> Pending;
 			Cost[Start] = 0;
-			Pending.push({Start, 0});
+			Pending.push({Start, 0, 0});
 			auto Open = [&](int Id) { return Floors[Id] >= 0 && Cost[Id] != -1; };
 			while (!Pending.empty())
 			{
-				const int Id = Pending.top().Id;
+				const Visit Current = Pending.top();
 				Pending.pop();
+				const int Id = Current.Id;
+				if (Current.Travel != Cost[Id]) continue;
 				if (Id == End)
 				{
 					std::vector<Point> Path;
@@ -219,7 +225,7 @@ namespace HollowPaths
 						Cost[Next] = Distance;
 						const int X = std::abs(Next / Side - End / Side);
 						const int Y = std::abs(Next % Side - End % Side);
-						Pending.push({Next, Distance + 10 * std::max(X,Y) + 4 * std::min(X,Y)});
+						Pending.push({Next, Distance + 10 * std::max(X,Y) + 4 * std::min(X,Y), Distance});
 					}
 				}
 			}

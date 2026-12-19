@@ -129,16 +129,41 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			IncomingDamage.FindOrAdd(Unit->Intended.Get()) += Power;
 		}
 	};
+	// Sort a separate view so the combat resolution order stays unchanged.
+	// Count each nearby pair once, stopping at the edge of the X window.
+	TArray<Fighter*, TInlineAllocator<64>> Active;
+	TSet<AVillageGuard*> ThreateningSupport;
 	for (Fighter& Ally : Allies)
 	{
 		if (!Ally.Stats->Health) continue;
 		if (Ally.Guard) Refresh(Ally.Guard,Ally.Stats->Power());
-		for (const Fighter& Other : Allies)
-			if (Other.Body != Ally.Body && Other.Stats->Health &&
-				FVector::DistSquared2D(Other.Body->GetActorLocation(),Ally.Body->GetActorLocation()) < 350.*350.) ++Ally.Nearby;
-		for (auto& Entry : Raiders)
-			if (Entry.IsValid() && Entry->Life > 0 &&
-				FVector::DistSquared2D(Entry->GetActorLocation(),Ally.Body->GetActorLocation()) < 360.*360.) ++Ally.Threats;
+		Active.Add(&Ally);
+	}
+	Active.Sort([](const Fighter& A, const Fighter& B)
+	{
+		return A.Body->GetActorLocation().X < B.Body->GetActorLocation().X;
+	});
+	for (int32 I=0; I<Active.Num(); ++I)
+	{
+		Fighter& Ally = *Active[I];
+		const FVector Here = Ally.Body->GetActorLocation();
+		for (int32 J=I+1; J<Active.Num(); ++J)
+		{
+			const FVector There = Active[J]->Body->GetActorLocation();
+			if (There.X-Here.X >= 350.) break;
+			if (FVector::DistSquared2D(Here,There) >= 350.*350.) continue;
+			++Ally.Nearby;
+			++Active[J]->Nearby;
+		}
+		for (const auto& Entry : Raiders)
+		{
+			auto* Raider = Entry.Get();
+			if (!Raider || Raider->Life<=0) continue;
+			const double D2 = FVector::DistSquared2D(Raider->GetActorLocation(),Here);
+			if (D2 < 360.*360.) ++Ally.Threats;
+			if (D2 < 320.*320. && (!Ally.Guard || Ally.Guard->bArcher))
+				ThreateningSupport.Add(Raider);
+		}
 	}
 	Endless::Front Lines[4];
 	for (int32 I=0; I<4; ++I) Lines[I].Pending = LastArrival[I] >= Spawned;
@@ -196,6 +221,55 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		if (Road != Home) ++Lines[Road].Assigned;
 		Soldier->Lane = Road;
 	}
+	// Relief scoring uses projected strength. Count actual occupants for
+	// placement, including fighters still engaged on a cleared road.
+	for (auto& Line : Lines) Line.Assigned = 0;
+	TArray<AVillageGuard*, TInlineAllocator<48>> Candidates[4];
+	for (const auto& Entry : Patrol)
+	{
+		if (!Entry.IsValid() || Entry->bDown) continue;
+		const int32 Road = Entry->Lane;
+		++Lines[Road].Assigned;
+		Candidates[Road].Add(Entry.Get());
+	}
+
+	// Stage surplus troops near their current position. Use a common grid
+	// across the village so two roads cannot claim the same reserve post.
+	TSet<FIntPoint> Staging;
+	auto NextReserve = [&](const AVillageGuard& Unit, FVector& Result)
+	{
+		const FVector Here = Unit.GetActorLocation();
+		auto Claim = [&](int32 X, int32 Y)
+		{
+			const FIntPoint Key(X,Y);
+			if (Staging.Contains(Key)) return false;
+			const FVector Spot(X*150.,Y*150.,0.);
+			if (Streets.HeightAt({Spot.X,Spot.Y}) < 0.) return false;
+			for (int32 I=0; I<4; ++I)
+			{
+				if (!Lines[I].Assigned && !Lines[I].Living && !Lines[I].Pending) continue;
+				const double Depth = FVector::DotProduct(Spot,Roads[I]);
+				const double Offset = FMath::Abs(Spot.X*Roads[I].Y-Spot.Y*Roads[I].X);
+				// Continue both files behind a full line, keeping the aisle open.
+				if (Lines[I].Assigned > Endless::LineCapacity && Depth <= 1050. && Offset == 150.) continue;
+				if (Depth>800. && Offset<450.) return false;
+			}
+			if (MusterPoints.ContainsByPredicate([&](const FVector& Pad)
+				{ return FVector::DistSquared2D(Pad,Spot)<300.*300.; })) return false;
+			Staging.Add(Key);
+			Result = Spot;
+			return true;
+		};
+		if (Unit.bForming && Claim(FMath::RoundToInt(Unit.LinePost.X/150.),FMath::RoundToInt(Unit.LinePost.Y/150.)))
+			return true;
+		const int32 X = FMath::RoundToInt(Here.X/150.), Y = FMath::RoundToInt(Here.Y/150.);
+		if (Claim(X,Y)) return true;
+		for (int32 Ring=1; Ring<=12; ++Ring)
+			for (int32 I=-Ring; I<Ring; ++I)
+				if (Claim(X+I,Y-Ring) || Claim(X+Ring,Y+I) ||
+					Claim(X-I,Y+Ring) || Claim(X-Ring,Y-I)) return true;
+		return false;
+	};
 	HollowTactics::Seats Reserved[4];
 	for (const auto& Entry : Patrol)
 	{
@@ -207,8 +281,45 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		const FVector Out = Roads[Road];
 		const FVector AcrossRoad(-Out.Y,Out.X,0);
 		FVector Goal = Out*Post.Depth + AcrossRoad*Post.Across;
+		if (!Post.Depth)
+		{
+			// The nearest fighter may have come from the back of the roster.
+			// Only unassigned members of this road can become reserves.
+			Soldier = Candidates[Road].Pop(EAllowShrinking::No);
+		}
+		else if (Line.Assigned > 10)
+		{
+			// Match like roles from the front for infantry and the rear for bows.
+			// Retain existing posts through engagements, including short detours.
+			auto& Pool = Candidates[Road];
+			int32 BestIndex = INDEX_NONE;
+			double BestCost = TNumericLimits<double>::Max();
+			for (int32 J=0; J<Pool.Num(); ++J)
+			{
+				const auto* Candidate = Pool[J];
+				if (Candidate->bArcher != Soldier->bArcher) continue;
+				const FVector Gap = Candidate->GetActorLocation()-Goal;
+				const double Cost = Candidate->bForming && Candidate->LinePost.Equals(Goal) ? -1. :
+					Gap.SizeSquared2D()+3.*FMath::Square(FVector::DotProduct(Gap,AcrossRoad));
+				if (Cost < BestCost) { BestIndex = J; BestCost = Cost; }
+				if (Cost < 0.) break;
+			}
+			check(BestIndex != INDEX_NONE);
+			Soldier = Pool[BestIndex];
+			Pool.RemoveAtSwap(BestIndex,1,EAllowShrinking::No);
+		}
 		const FVector Here = Soldier->GetActorLocation();
 		const double Pressure = Line.Nearest;
+		if (!Post.Depth && !NextReserve(*Soldier,Goal))
+		{
+			// No free staging cell. Leave surplus soldiers on village patrol.
+			if (Soldier->bForming)
+			{
+				Soldier->bForming = Soldier->bBraced = false;
+				Soldier->Route.clear();
+			}
+			continue;
+		}
 
 		// Preserve the full formation grid during muster and in crowded co-op lanes.
 		if (Spawned && Line.Assigned <= 10 && Line.Living)
@@ -244,7 +355,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			}, !Soldier->bArcher && Pressure < 1450.);
 			Goal = Out*Depth+AcrossRoad*Post.Across;
 		}
-		Soldier->bBraced = Soldier->EngageUntil <= Now && !Soldier->bArcher && Pressure < 2650. && Pressure > 1250. &&
+		Soldier->bBraced = Post.Depth && Soldier->EngageUntil <= Now && !Soldier->bArcher && Pressure < 2650. && Pressure > 1250. &&
 			Soldier->Stamina > 15.f && FVector::DistSquared2D(Here,Goal) < 75.*75. && Soldier->HoldUntil <= Now;
 		if (Soldier->RetreatUntil > Now && Soldier->HoldUntil <= Now) Soldier->EngageUntil = 0.;
 		if (Soldier->EngageUntil > Now || (Soldier->bForming && Soldier->LinePost.Equals(Goal))) continue;
@@ -339,7 +450,8 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		{
 			const double Along = FVector::DotProduct(Candidate,Road);
 			if (Along < (Unit->Lane == 0 ? 300. : 800.) || Along > 2600. ||
-				FMath::Abs(Road.X*Candidate.Y-Road.Y*Candidate.X) > 195. ||
+				FMath::Abs(Road.X*Candidate.Y-Road.Y*Candidate.X) >
+					FMath::Max(195.,FMath::Abs(Road.X*Here.Y-Road.Y*Here.X)) ||
 				!Streets.Clear({Here.X,Here.Y},{Candidate.X,Candidate.Y},{})) return false;
 			auto Closer = [&](const AActor* Body, bool Large)
 			{
@@ -594,7 +706,10 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			auto* Mob = Entry.Get();
 			if (!Mob || Mob->Life <= 0 || Mob->DistanceLeft > 7070) continue;
 			if (Landing && Ally.Guard->Intended.Get()!=Mob) continue;
-			const double D = FVector::Dist(Ally.Body->GetActorLocation(), Mob->GetActorLocation());
+			const double D2 = FVector::DistSquared(Ally.Body->GetActorLocation(), Mob->GetActorLocation());
+			if (D2 > Limit*Limit && (Landing || !Ally.Guard || Ally.Guard->bArcher ||
+				D2 > FMath::Square(HollowTactics::Pursuit(Mob->bArcher,true)))) continue;
+			const double D = FMath::Sqrt(D2);
 			const bool Locked = Ally.Guard && Ally.Guard->EngageUntil > Now && Ally.Guard->Opponent.Get()==Mob;
 			const int Partners = Ally.Guard && !Ally.Guard->bArcher ? Pairs.FindRef(Mob).Others(Ally.Guard) : 0;
 			if (!Landing && Partners >= 2) continue;
@@ -616,11 +731,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			double Rank = Ally.Guard ? D : HollowMelee::AimRank(D,Alignment);
 			if (Ally.Guard && !Landing)
 			{
-				bool Rescue = false;
-				for (const Fighter& FriendUnit : Allies)
-					if (FriendUnit.Threats && (!FriendUnit.Guard || FriendUnit.Guard->bArcher) &&
-						FVector::DistSquared2D(Mob->GetActorLocation(),FriendUnit.Body->GetActorLocation()) < 320.*320.)
-					{ Rescue = true; break; }
+				const bool Rescue = ThreateningSupport.Contains(Mob);
 				Rank = HollowTactics::Defence(D,Ally.Guard->bArcher,Mob->bArcher,Mob->DistanceLeft<1150.,
 					Rescue,Locked,Mob->Life,IncomingDamage.FindRef(Mob),Member.Power());
 				Rank = HollowTactics::Priority(Rank,Locked,Commitments.FindRef(Mob),
@@ -718,7 +829,10 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 		{
 			if (!Ally.Stats->Health || Mob->DistanceLeft > 7070) continue;
 			const FVector Position = Ally.Body->GetActorLocation();
-			const double D = FVector::Dist(Position, Mob->GetActorLocation());
+			const double D2 = FVector::DistSquared(Position,Mob->GetActorLocation());
+			if (D2 > FMath::Square(Limit+175.) &&
+				(!Ally.Guard || Mob->DistanceLeft>1900. || D2 >= Nearest*Nearest)) continue;
+			const double D = FMath::Sqrt(D2);
 			const int Partners = Mob->bArcher ? 0 : Pairs.FindRef(Ally.Body).Others(Mob);
 			if ((!Mob->ContactAt || WallStrike) && Partners >= 2)
 			{
@@ -748,13 +862,16 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			Rank = HollowTactics::Priority(Rank,Locked,0,FVector::DotProduct(Mob->GetActorForwardVector(),Towards));
 			Rank += 210.*Partners;
 			if (IncomingDamage.FindRef(Ally.Body) >= Ally.Stats->Health) Rank += 900.;
-			if (Mob->bArcher ? D < Closest : (Rank < ApproachRank && Visible(Mob,Ally.Body)))
+			const bool CheckScreen = !Mob->bArcher && Rank < ApproachRank;
+			const bool CheckTarget = D <= Limit && Rank < Best;
+			const bool HasSight = (CheckScreen || CheckTarget) && Visible(Mob,Ally.Body);
+			if (Mob->bArcher ? D < Closest : (CheckScreen && HasSight))
 			{
 				ApproachRank = Rank;
 				Closest = D;
 				Screen = &Ally;
 			}
-			if (D <= Limit && Rank < Best && Visible(Mob,Ally.Body)) { Best = Rank; Target = &Ally; }
+			if (CheckTarget && HasSight) { Best = Rank; Target = &Ally; }
 		}
 		// Cancel the wall attack. Start a fresh wind-up before damaging a troop.
 		if (WallStrike && (Target || Intercept > 0.))
@@ -787,7 +904,7 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			}
 			if (!Target && Mob->bArcher && Now < Mob->RetreatUntil && Manoeuvre(Mob,Side*Sign*20.,Aim,115.)) continue;
 			if (!Target && !Mob->bArcher && Closest < 340. && Mob->DistanceLeft > 950. &&
-				Now >= Mob->BypassUntil && Visible(Mob,Screen->Body))
+				Now >= Mob->BypassUntil)
 			{
 				Pairs.FindOrAdd(Screen->Body).Claim(Mob);
 				Engage(Mob,Screen->Body,Now+.32);
@@ -833,6 +950,14 @@ void ABlackthornSurvey::AdvanceSiege(float DeltaSeconds)
 			}
 			if (Advance <= 0.) { Mob->Activity = uint8(HollowPose::Duty::Wait); continue; }
 			const FVector Backstep = Mob->GetActorLocation()+Direction*Advance;
+			const FVector Origin = Mob->GetActorLocation();
+			if (Streets.HeightAt({Origin.X,Origin.Y}) >= 0 &&
+				!Streets.Clear({Origin.X,Origin.Y},{Backstep.X,Backstep.Y},{}))
+			{
+				Mob->Activity = uint8(HollowPose::Duty::Wait);
+				Mob->TravelSpeed = 0.f;
+				continue;
+			}
 			for (const Fighter& Ally : Allies)
 			{
 				if (!Ally.Stats->Health) continue;
