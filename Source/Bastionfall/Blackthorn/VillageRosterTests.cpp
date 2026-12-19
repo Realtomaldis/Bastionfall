@@ -81,14 +81,17 @@ bool FBlackthornTradeTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Separate defenders"), Other.Defenders.Num(), 1);
 
 	FVillageRoster Full;
-	Full.Crowns = 1100;
-	TestEqual(TEXT("Leader and ten recruits"), FVillageRoster::Capacity, 11);
-	for (int32 Slot = 1; Slot < FVillageRoster::Capacity; ++Slot)
+	Full.Crowns = 3000;
+	TSet<FString> Names;
+	for (int32 Slot = 1; Slot <= 30; ++Slot)
 	{
-		TestTrue(TEXT("Recruit to cap"), Full.Purchase(Site::Barracks, Site::Barracks, 0, 0, Full.Revision) == nullptr);
+		TestTrue(TEXT("Recruit beyond first page"), Full.Purchase(Site::Barracks, Site::Barracks, 0, 0, Full.Revision) == nullptr);
+		Names.Add(FVillageRoster::Name(Slot));
 	}
-	TestTrue(TEXT("Roster full"), Full.Purchase(Site::Barracks, Site::Barracks, 0, 0, Full.Revision) != nullptr);
-	TestEqual(TEXT("Space required to spend"), Full.Crowns, 100);
+	TestEqual(TEXT("Distinct names"), Names.Num(), 30);
+	TestEqual(TEXT("Leader and all recruits"), Full.Defenders.Num(), 31);
+	TestEqual(TEXT("Each purchase charged once"), Full.Crowns, 0);
+	TestTrue(TEXT("Still requires funds"), Full.Purchase(Site::Barracks, Site::Barracks, 0, 0, Full.Revision) != nullptr);
 	return true;
 }
 #endif

@@ -257,7 +257,7 @@ void AVillageHUD::DrawGuide(const ABlackthornSurvey& Map, const UVillageLedger& 
 	Frame(35, 30, 254, 60, Glass, Brass);
 	Price(Roster.Crowns, 99, 60);
 	Icon(14, 183, 59, 31);
-	Label(FString::Printf(TEXT("%d / %d"), Roster.Defenders.Num(), FVillageRoster::Capacity), 206, 60, 24, Milk, 76);
+	Label(FString::FromInt(Roster.Defenders.Num()), 206, 60, 24, Milk, 76);
 	if (Map.bLivingVillage)
 	{
 		const int32 Minutes = Map.MinuteOfDay();
@@ -411,6 +411,8 @@ void AVillageHUD::DrawCastle(const ABlackthornSurvey& Map, const UVillageLedger&
 	const FVillageRoster& Roster = Ledger.GetRoster();
 	const FVillageDefender& Member = Roster.Defenders[Slot];
 	const int32 Count = Roster.Defenders.Num();
+	constexpr int32 Rows = 11;
+	const int32 FirstRow = Slot / Rows * Rows;
 	int32 Healthy = 0, Upgrades = 0, Charms = 0;
 	for (int32 Index = 0; Index < Count; ++Index)
 	{
@@ -418,9 +420,10 @@ void AVillageHUD::DrawCastle(const ABlackthornSurvey& Map, const UVillageLedger&
 		Healthy += Defender.Health == Defender.MaxHealth() ? 1 : 0;
 		Upgrades += Defender.Weapon + Defender.Gear;
 		Charms += int32(Defender.bLocket) + int32(Defender.bHearthstone);
-		const float Y = 251 + Index * 33;
-		const TCHAR* Name = FVillageRoster::Name(Index);
-		const bool bHover = Control(FName(Name), 293, Y - 15, 412, 30);
+		if (Index < FirstRow || Index >= FirstRow + Rows) continue;
+		const float Y = 251 + (Index - FirstRow) * 33;
+		const FString Name = FVillageRoster::Name(Index);
+		const bool bHover = Control(FName(*Name), 293, Y - 15, 412, 30);
 		const bool bCurrent = Index == Slot;
 		Frame(293, Y - 15, 412, 30, bCurrent ? Brass : Cloth, bCurrent || bHover ? Saffron : Pewter);
 		Label(Name, 315, Y, 23, Milk, 124, false, true);
@@ -428,15 +431,15 @@ void AVillageHUD::DrawCastle(const ABlackthornSurvey& Map, const UVillageLedger&
 		Icon(7, 580, Y, 21);
 		Label(FString::Printf(TEXT("%d/%d"), Defender.Health, Defender.MaxHealth()), 602, Y, 24, Milk, 86);
 	}
-	for (int32 Index = Count; Index < FVillageRoster::Capacity; ++Index)
+	for (int32 Index = Count; Index < FirstRow + Rows; ++Index)
 	{
-		const float Y = 251 + Index * 33;
+		const float Y = 251 + (Index - FirstRow) * 33;
 		Frame(293, Y - 15, 412, 30, Night, Pewter);
 		Label(TEXT("Vacant"), 315, Y, 22, Silver, 135, false, true);
 		if (Index == Count) Label(TEXT("Recruit at the barracks"), 447, Y, 23, Silver, 236);
 	}
-	Label(FString::Printf(TEXT("Garrison   %d / %d        Full health   %d        Upgrades   %d        Charms   %d        Spent   %d"),
-		Count, FVillageRoster::Capacity, Healthy, Upgrades, Charms, Roster.Spent),
+	Label(FString::Printf(TEXT("Garrison   %d        Full health   %d        Upgrades   %d        Charms   %d        Spent   %d"),
+		Count, Healthy, Upgrades, Charms, Roster.Spent),
 		720, 185, 27, Milk, 810, true);
 	Frame(735, 236, 412, 380, Cloth, Brass, 15);
 	Portrait(Member.ClassId, 820, 314, 114);
@@ -479,9 +482,8 @@ void AVillageHUD::DrawPanel(const ABlackthornSurvey& Map, const UVillageLedger& 
 	if (bRecruit)
 	{
 		Icon(14, 328, 185, 36);
-		Label(FString::Printf(TEXT("Garrison     %d / %d"), Count, FVillageRoster::Capacity), 364, 185, 26, Milk, 215);
-		Label(Count < FVillageRoster::Capacity ? FString::Printf(TEXT("Next recruit      %s"), FVillageRoster::Name(Count))
-			: FString(TEXT("Roster full")), 736, 185, 27, Saffron, 290, true);
+		Label(FString::Printf(TEXT("Garrison     %d"), Count), 364, 185, 26, Milk, 215);
+		Label(FString::Printf(TEXT("Next recruit      %s"), *FVillageRoster::Name(Count)), 736, 185, 27, Saffron, 290, true);
 		Label(TEXT("Choose a class"), 967, 185, 24, Silver, 157);
 	}
 	else
@@ -496,7 +498,7 @@ void AVillageHUD::DrawPanel(const ABlackthornSurvey& Map, const UVillageLedger& 
 			Label(I == 0 ? FString::Printf(TEXT("<   %s"), *KeyLabel(Map, Key)) : FString::Printf(TEXT("%s   >"), *KeyLabel(Map, Key)),
 				X + 46, 185, 26, Count > 1 ? Milk : Silver, 73, true);
 		}
-		Label(FString::Printf(TEXT("%s    /    %s"), FVillageRoster::Name(Slot), Member.Definition().Name), 444, 185, 31, Milk, 274, false, true);
+		Label(FString::Printf(TEXT("%s    /    %s"), *FVillageRoster::Name(Slot), Member.Definition().Name), 444, 185, 31, Milk, 274, false, true);
 		Icon(7, 747, 185, 23);
 		Label(FString::Printf(TEXT("%d / %d HP"), Member.Health, Member.MaxHealth()), 776, 185, 25, Milk, 145);
 		Label(FString::Printf(TEXT("%d of %d"), Slot + 1, Count), 941, 185, 23, Silver, 84);

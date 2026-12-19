@@ -209,12 +209,12 @@ void AVillageHUD::HandleKey(FName Action)
 			Open(EVillageSite::None, *Ledger);
 			return;
 		}
-		if (bPrevious || bNext || Action == FName(FVillageRoster::Name(Slot))) Cue(TEXT("Page"));
+		if (bPrevious || bNext || Action == FName(*FVillageRoster::Name(Slot))) Cue(TEXT("Page"));
 		const int32 OldSlot = Slot;
 		if (bPrevious || bNext) Slot = (Slot + Count + (bNext ? 1 : -1)) % Count;
 		for (int32 Index = 0; Index < Count; ++Index)
 		{
-			if (Action == FName(FVillageRoster::Name(Index)))
+			if (Action == FName(*FVillageRoster::Name(Index)))
 			{
 				Slot = Index;
 				if (OldSlot != Slot) Cue(TEXT("Page"));

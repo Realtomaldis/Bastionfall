@@ -33,7 +33,7 @@ namespace Endless
 	}
 
 	inline int Count(int Wave) { return 4 + 2 * (Wave - 1); }
-	inline int Reward(int Wave) { return 85 + 5*(Wave-1); }
+	inline int Reward(int Wave) { return 150 + 10*(Wave-1); }
 	inline int HomeIndex(int Index, int Roads) { return Index % Roads; }
 	inline int Fronts(int Wave) { return Wave <= 2 ? 1 : Wave <= 4 ? 2 : Wave <= 6 ? 3 : 4; }
 

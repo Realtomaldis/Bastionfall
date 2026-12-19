@@ -147,7 +147,7 @@ void UVillageLedger::ServerOrder_Implementation(uint8 Site, int32 Choice, int32 
 	GetOwner()->ForceNetUpdate();
 	static const FName Sounds[] = {TEXT("Page"), TEXT("Hire"), TEXT("Heal"), TEXT("Bless"), TEXT("Forge")};
 	ClientReceipt(FString::Printf(TEXT("%s   /   %s   /   -%d Crowns"),
-		FVillageRoster::Name(Recipient), Item.Label, Item.Price), bRecruit, Sounds[Site]);
+		*FVillageRoster::Name(Recipient), Item.Label, Item.Price), bRecruit, Sounds[Site]);
 }
 
 void UVillageLedger::ClientReceipt_Implementation(const FString& Text, bool bRecruited, FName Sound)

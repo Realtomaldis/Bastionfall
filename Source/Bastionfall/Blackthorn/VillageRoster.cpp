@@ -13,14 +13,16 @@ const FVillageClass& FVillageDefender::Definition() const
 	return Classes[ClassId];
 }
 
-const TCHAR* FVillageRoster::Name(int32 Slot)
+FString FVillageRoster::Name(int32 Slot)
 {
 	static constexpr const TCHAR* Names[] = {
 		TEXT("Mara"), TEXT("Oswin"), TEXT("Elin"), TEXT("Bryn"), TEXT("Tove"), TEXT("Hale"),
 		TEXT("Alden"), TEXT("Iris"), TEXT("Rowan"), TEXT("Nell"), TEXT("Edric")
 	};
-	static_assert(UE_ARRAY_COUNT(Names) == Capacity);
-	return Names[Slot];
+	constexpr int32 Pool = UE_ARRAY_COUNT(Names);
+	if (Slot < Pool) return FString(Names[Slot]);
+	// Keep Mara unique and number subsequent groups of recruits.
+	return FString::Printf(TEXT("%s %d"), Names[1+(Slot-1)%(Pool-1)], 1+(Slot-1)/(Pool-1));
 }
 
 FVillageOffer FVillageRoster::Quote(EVillageSite Site, int32 Choice, int32 Slot) const
@@ -38,10 +40,6 @@ FVillageOffer FVillageRoster::Quote(EVillageSite Site, int32 Choice, int32 Slot)
 		Offer = {Classes[Choice].Name, Classes[Choice].Cost};
 		Offer.Preview.ClassId = Choice;
 		Offer.Preview.Health = Offer.Preview.MaxHealth();
-		if (Defenders.Num() >= Capacity)
-		{
-			Offer.Blocked = TEXT("Roster full");
-		}
 		break;
 	case EVillageSite::Food:
 		Offer = Choice == 0 ? FVillageOffer{TEXT("Rye loaf"), 10} : FVillageOffer{TEXT("Hearth stew"), 20};
