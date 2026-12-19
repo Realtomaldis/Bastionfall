@@ -8,6 +8,7 @@
 #include "Engine/NetSerialization.h"
 #include "Blackthorn/CompanyAnimInstance.h"
 #include "Blackthorn/BlackthornSkin.h"
+#include "Blackthorn/ResidentLife.h"
 #include "BlackthornSurvey.generated.h"
 
 class ABastionfallCharacter;
@@ -98,6 +99,12 @@ public:
 
 	UPROPERTY(EditAnywhere, Category="Village")
 	TMap<FName, FVector> DoorInwards;
+
+	UPROPERTY(EditAnywhere, Category="Village")
+	TMap<FName, FVector> HomeEntries;
+
+	UPROPERTY(EditAnywhere, Category="Village")
+	TArray<FVector> ResidentCells;
 
 	UPROPERTY(EditAnywhere, Category="Village")
 	bool bLivingVillage = false;
@@ -214,7 +221,15 @@ private:
 	TArray<FBlackthornSkin> Residents;
 	TArray<FTransform> ResidentStands;
 	void PlaceResidents();
-	void PoseResidents(double Seconds);
+	HollowResidents::Village CivilLife;
+	UPROPERTY(Replicated)
+	TArray<FVector_NetQuantize10> CivilPositions;
+	struct FCivilMotion
+	{
+		double Phase = 0., Speed = 0., Greeting = 0.;
+	};
+	TArray<FCivilMotion> CivilMotion;
+	void PoseResidents(double Seconds, float DeltaSeconds);
 
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastContact(FVector_NetQuantize Point, FVector_NetQuantizeNormal Direction,

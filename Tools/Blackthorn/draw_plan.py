@@ -1,6 +1,6 @@
 """Batch by render state. Keep hinges, collision and the switchable scale guide separate."""
 
-from entrances import PORTALS
+from entrances import DOORS
 
 
 def detail_range(part):
@@ -43,7 +43,7 @@ def detail_range(part):
 def batch_key(part):
     if part.leaf:
         owner = part.group
-        assert owner in PORTALS and not part.solid
+        assert owner in DOORS and not part.solid
     elif part.group == "Scale Guide":
         owner = part.group
     else:

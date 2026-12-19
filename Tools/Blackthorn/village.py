@@ -6,7 +6,7 @@ from math import cos, pi, radians, sin
 from random import Random
 
 from craft import dress_house
-from entrances import PORTALS, entrances, hall
+from entrances import DOORS, HOMES, entrances, hall
 
 
 @contextmanager
@@ -45,7 +45,7 @@ def house(scene, length, width, tall=False, thatch=False, shop=False):
     h = 5.16 if tall else 3.26
     peak = width * (0.51 if thatch else 0.44)
     wall = "plaster" if tall else "limewash"
-    open_shop = scene.group in PORTALS
+    open_shop = scene.group in DOORS
     if open_shop:
         with site(scene, scene.group, 0, -b):
             hall(scene, length, width, h, wall)
@@ -146,7 +146,8 @@ def house(scene, length, width, tall=False, thatch=False, shop=False):
         scene.add("russet", (-a * 0.55 + dx, b * 0.56, z + 0.31), (0.32, 0.32, 0.52), mesh="Cylinder")
     if not shop and scene.group != "Blacksmith":
         barrel(scene, -a + 0.69, -b - 1, 0.9)
-        barrel(scene, -a + 1.47, -b - 0.82, 1.07)
+        if not open_shop or a > 3.32:
+            barrel(scene, -a + 1.47, -b - 0.82, 1.07)
 
 
 def well(scene):
@@ -377,18 +378,6 @@ def sacred_sites(scene):
 
 # Local doors face -Y. Residents live outside the four future building plots.
 # x, y, yaw, length, width, upper storey, thatch, approach length
-HOMES = {
-    "Cooper": (25, 8.65, 0, 5.8, 4.5, False, True, 1.9),
-    "Scribe": (9, -23, 0, 5.25, 4.5, True, False, 1.9),
-    "Potter": (-8, 17, 90, 5.3, 4.5, False, False, 1.9),
-    "Spinner": (-14.8, -10, 180, 5.2, 4.4, False, True, 1.9),
-    "Weavers": (36.8, -10, 180, 7.8, 5.82, True, False, 2.7),
-    "Croft": (36.5, 10.5, 0, 6.8, 5.6, False, True, 3.2),
-    "Chandler": (-10, -50.4, 90, 6.4, 5.7, False, False, 2.8),
-    "Fishers": (-10, 42, 90, 7.3, 5.82, True, True, 2.8),
-    "Orchard house": (20, -23, -90, 6.78, 5.56, False, True, 2.6),
-    "Woodcutters": (-28, 16.3, 0, 7.32, 5.3, False, False, 2.29),
-}
 THATCHED_HOMES = {name for name, plan in HOMES.items() if plan[6]}
 
 

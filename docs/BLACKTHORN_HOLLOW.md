@@ -6,7 +6,7 @@ The walk starts on the north road facing the Bastion. Look for a tall central sp
 
 ## Residents
 
-[Open-Blackthorn.ps1](../Tools/Open-Blackthorn.ps1) imports new or updated [resident FBXs](../Art/Blackthorn/Residents) into the local `/Game/BlackthornResidents` folder. This works with an existing Vale map. In Play, look for `BHResidents placed 16 of 16` in the Output Log. The residents have individual idle motions and fixed locations. They have no collision, combat orders or siege behaviour.
+[Open-Blackthorn.ps1](../Tools/Open-Blackthorn.ps1) imports new or updated [resident FBXs](../Art/Blackthorn/Residents) into the local `/Game/BlackthornResidents` folder. Use the new Hearth map for routines. Existing Vale maps retain stationary residents. In Play, look for `BHResidents placed 16 of 16` in the Output Log. The four shopkeepers visit their forecourts within 5.4 metres of their doors. The other twelve alternate work, errands and roaming, then sleep in nine homes. Residents turn and nod to nearby people. Walking speeds are 1.2–1.45 m/s and evacuation speeds are 3.8–4.1 m/s on open ground. They slow for turns and doors. Steering is soft so a player cannot permanently block an evacuation.
 
 | Who | Where to look |
 | --- | --- |
@@ -15,7 +15,7 @@ The walk starts on the north road facing the Bastion. Look for a tall central sp
 | Six villagers | Well, bakehouse, scribe, potter, spinner and weavers |
 | Three farmers | Croft, orchard and market |
 
-For the Windows check, enter each shop on foot. Check feet against the rug, door clearance, the shop menu and weapon visibility. Use Tab to check street silhouettes from above. Start a wave, hire a guard, then stop and restart Play to check that the resident count stays at 16.
+For the Windows check, enter each shop on foot. Check feet against the rug, door clearance, the shop menu and weapon visibility. Use Tab to check street silhouettes from above. Start a wave during an errand. Check all 16 return inside, doors swing closed after everyone clears them and daytime routines resume after the wave. Watch the shared entrances at the cooper, scribe and bakehouse. Repeat with a late guest, then disconnect the guest in a doorway and check it closes. Restart Play to check the count stays at 16.
 
 The 12 meshes are original Bastionfall work based on the supplied character sheets. The innkeeper inspired one villager variant. The armorer is an original design for the barracks. No external mesh or texture dependencies are required. Artists can rebuild the exports with Blender 4.3 from the repository root using `blender -b --factory-startup --python-exit-code 1 -P Tools/Blackthorn/residents.py`. This also reopens each FBX and checks its bind pose, weights, vertex colours and arm deformation.
 
@@ -38,7 +38,7 @@ The host checks the original target again at contact, 0.32 seconds into a cut. A
 
 ## Environment rebuild
 
-The launcher generates a separate `BlackthornHollow_Vale` level. Close the editor before launching. Reuse the existing local recruit and enemy loadouts. Keep the earlier maps and their material assets. To revisit an existing Duels level, pass `-Folder BlackthornHollow_Duels`.
+The launcher generates a separate `BlackthornHollow_Hearth` level. Close the editor before launching. Reuse the existing local recruit and enemy loadouts. Keep the earlier maps and their material assets. To revisit an existing Duels level, pass `-Folder BlackthornHollow_Duels`.
 
 The [carved details](../Tools/Blackthorn/craft.py) and [landscape meshes](../Tools/Blackthorn/wild_meshes.py) are original geometry generated for Bastionfall. The concept images guided the silhouettes and materials. No image sheets are applied to the scenery.
 
@@ -49,7 +49,7 @@ The [carved details](../Tools/Blackthorn/craft.py) and [landscape meshes](../Too
 
 ## Wilds walk
 
-The Vale map adds twelve named chapel memorials and has ten additional homes. They are residential exteriors with closed doors. The four shops and the castle still provide services.
+Hearth retains the chapel memorials and adds working doors to the nine assigned homes. The four shops and the castle still provide services.
 
 1. On the north approach, look for the weaver’s hanging cloth and the croft’s stack of split logs. Check the exposed roots beside the pasture fence. Follow the wheel tracks to the gate.
 2. Circle the keep to the west. A lane beyond the well leads to the orchard house. Continue past the barracks and chapel to the chandler’s shelves of wax pillars.
@@ -64,7 +64,7 @@ From the north road, the cottage on the right has a thick straw roof with a roll
 
 Plaster, cloth and water have clean colours. Boards, tiles and straw bundles vary slightly from piece to piece. Grass has broad patches, soil has smaller patches and masonry has faint grain. Rain leaves straw mostly matte while slate and wheel tracks catch more light.
 
-The launcher defaults to `Content/BlackthornHollow_Vale`. If you have a previous version, close the editor, check that you are on `m1/blackthorn-hollow`, run `git pull --ff-only` and continue at step 2. The maps share the same tab name. Check the Content Browser folder. Wilds includes the Living level’s shop doors, materials and clock. Opening the older saved level will show its original scenery. Earlier levels keep their original entrances. For fixed lighting comparisons, turn off **Living Village** on **Blackthorn Survey** and use **Dusk Lighting** before playing.
+The launcher defaults to `Content/BlackthornHollow_Hearth`. If you have a previous version, close the editor, check that you are on `m1/blackthorn-hollow`, run `git pull --ff-only` and continue at step 2. The maps share the same tab name. Check the Content Browser folder. Wilds includes the Living level’s shop doors, materials and clock. Opening the older saved level will show its original scenery. Earlier levels keep their original entrances. For fixed lighting comparisons, turn off **Living Village** on **Blackthorn Survey** and use **Dusk Lighting** before playing.
 
 ## Open the level
 
@@ -93,9 +93,9 @@ The launcher defaults to `Content/BlackthornHollow_Vale`. If you have a previous
 
 ### Repeat or recover
 
-- The launcher reuses an existing level. The normal project startup map remains Third Person. Open the saved map again through the launcher or the Content Browser under `Content/BlackthornHollow_Vale`. For an existing earlier version, append `-Folder BlackthornHollow_Raiders`, `-Folder BlackthornHollow_Company2`, `-Folder BlackthornHollow_Motion`, `-Folder BlackthornHollow_Harness`, `-Folder BlackthornHollow_Wilds`, `-Folder BlackthornHollow_Living`, `-Folder BlackthornHollow_Patrol`, `-Folder BlackthornHollow_Trades`, `-Folder BlackthornHollow_Thatch`, `-Folder BlackthornHollow_Dusk` or `-Folder BlackthornHollow`. An unused folder always generates the latest version.
-- The generator leaves occupied folders untouched. To test a revised generator or recover from a partial run, append `-Folder BlackthornHollow_Vale2` to the launcher command. Use an unused suffix. Keep existing work until the new version is reviewed.
-- If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow_Vale.pending` means the first run did not confirm success. A partially written map may exist.
+- The launcher reuses an existing level. The normal project startup map remains Third Person. Open the saved map again through the launcher or the Content Browser under `Content/BlackthornHollow_Hearth`. For an existing earlier version, append `-Folder BlackthornHollow_Raiders`, `-Folder BlackthornHollow_Company2`, `-Folder BlackthornHollow_Motion`, `-Folder BlackthornHollow_Harness`, `-Folder BlackthornHollow_Wilds`, `-Folder BlackthornHollow_Living`, `-Folder BlackthornHollow_Patrol`, `-Folder BlackthornHollow_Trades`, `-Folder BlackthornHollow_Thatch`, `-Folder BlackthornHollow_Dusk` or `-Folder BlackthornHollow`. An unused folder always generates the latest version.
+- The generator leaves occupied folders untouched. To test a revised generator or recover from a partial run, append `-Folder BlackthornHollow_Hearth2` to the launcher command. Use an unused suffix. Keep existing work until the new version is reviewed.
+- If compilation fails, keep the first compiler error. For an editor failure, check `Saved/Logs/Bastionfall.log` for `LogPython: Error` or a traceback. A file named `Saved/BlackthornHollow_Hearth.pending` means the first run did not confirm success. A partially written map may exist.
 - The generated map and materials are local Unreal assets. Review them in the editor before adding them to Git. Keep the chosen map and its Materials folder together under Git LFS. Leave alternate drafts, logs and build output out of the commit.
 
 ## Start screen and HUD
@@ -206,7 +206,7 @@ In Endless, recruit both classes and watch a duel from street height and command
 
 ### Endless enemies
 
-With Unreal closed, run the launcher to generate `BlackthornHollow_Vale`. Older saved levels keep the previous enemies. The generator saves each mesh, skeleton and animation sequence before building the Animation Blueprint and one-dimensional blend space in `Company/<role>`. Check for `BHCompany` entries in the Output Log when each role first appears.
+With Unreal closed, run the launcher to generate `BlackthornHollow_Hearth`. Older saved levels keep the previous enemies. The generator saves each mesh, skeleton and animation sequence before building the Animation Blueprint and one-dimensional blend space in `Company/<role>`. Check for `BHCompany` entries in the Output Log when each role first appears.
 
 | First wave | Role | Recognition and motion | Bones | Triangles |
 | --- | --- | --- | --- | --- |

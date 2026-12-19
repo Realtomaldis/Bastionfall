@@ -12,7 +12,7 @@ ROOT = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()))
 sys.path.insert(0, str(ROOT / "Tools" / "Blackthorn"))
 from company_assets import ROLES, persist, save_takes
 from draw_plan import MOVEMENT, batch_key, control
-from entrances import PORTALS, hinge_position, inward
+from entrances import DOORS, SHELTERS, PORTALS, hinge_position, inward
 from finishes import FAMILY, FINISHES, GLOW, has_piece_tone, master_for, parameters
 from hollow import (
     FIELD_OF_VIEW,
@@ -294,7 +294,7 @@ def place(layout, meshes, palette, rigs, path):
         hinge = hinge_position(group, side) if side else (0, 0, 0)
         batch = spawn(ue.BlackthornBatch, group, name, hinge)
         if side:
-            batch.set_editor_property("door_site", PORTALS[group][0])
+            batch.set_editor_property("door_site", DOORS[group][0])
             batch.set_editor_property("hinge_side", side)
         batch.set_editor_property("cull_metres", cull)
         if control(surface) != "None":
@@ -337,6 +337,11 @@ def place(layout, meshes, palette, rigs, path):
         colours.append(ue.LinearColor(*rgb, roughness))
     survey.set_editor_property("uniform_colours", colours)
     survey.set_editor_property("service_points", {name: cm(point) for name, point in SERVICES.items()})
+    from civil_paths import civil_cells
+    survey.set_editor_property("resident_cells", [cm(point) for point in civil_cells(layout)])
+    survey.set_editor_property("home_entries", {
+        name: ue.Vector(x*100, y*100, yaw) for name, x, y, yaw in SHELTERS.values()
+    })
     survey.set_editor_property("walk_cells", [cm(point) for point in walk_cells(layout)])
     survey.set_editor_property("muster_points", [cm((*point, 0)) for point in MUSTER])
     survey.set_editor_property("patrol_posts", {name: cm((*point, 0)) for name, point in POSTS.items()})
@@ -397,6 +402,8 @@ def check_saved_level(editor, package, layout):
     expected_doors = {name for name, _, _, _ in PORTALS.values()}
     if {str(name) for name in survey.get_editor_property("door_inwards")} != expected_doors:
         raise RuntimeError("Missing shop thresholds")
+    if {str(key) for key in survey.get_editor_property("home_entries")} != set(SHELTERS) or not survey.get_editor_property("resident_cells"):
+        raise RuntimeError("Missing residential entrances or walking grid")
     doors = set()
     total = 0
     for actor in actors:
@@ -412,7 +419,7 @@ def check_saved_level(editor, package, layout):
             ):
                 raise RuntimeError(f"Empty batch on reload: {actor.get_actor_label()}")
             total += pieces.get_instance_count()
-    if doors != {(name, side) for name in expected_doors for side in (-1, 1)}:
+    if doors != {(name, side) for name in expected_doors | set(SHELTERS) for side in (-1, 1)}:
         raise RuntimeError("Incomplete door assembly")
     if total != len(layout.parts):
         raise RuntimeError(f"Expected {len(layout.parts)} instances on reload, found {total}")

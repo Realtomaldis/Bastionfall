@@ -239,6 +239,10 @@ void ABlackthornSurvey::BeginPlay()
 	// The existing village bake stops at the foot of the clear southern road.
 	if (bEndlessReady) Streets.AddSouthRise();
 	ApplyLighting();
+	// Reserve the low eight bits for services. Both peers must use the same home order.
+	TArray<FName> HomeNames;
+	HomeEntries.GetKeys(HomeNames);
+	HomeNames.Sort([](FName A, FName B) { return A.LexicalLess(B); });
 	TMap<UMaterialInterface*, UMaterialInstanceDynamic*> SharedMaterials;
 	for (TActorIterator<ABlackthornBatch> It(GetWorld()); It; ++It)
 	{
@@ -249,6 +253,12 @@ void ABlackthornSurvey::BeginPlay()
 		}
 		if (It->HingeSide != 0)
 		{
+			const int32 HomeIndex = HomeNames.IndexOfByKey(It->DoorSite);
+			if (HomeIndex != INDEX_NONE && HomeIndex < 23)
+			{
+				It->DoorBit = 1 << (8 + HomeIndex);
+				Doors.Add(*It);
+			}
 			for (uint8 Id = 0; Id < static_cast<uint8>(EVillageSite::None); ++Id)
 			{
 				if (It->DoorSite == FName(UVillageLedger::Title(static_cast<EVillageSite>(Id))))
@@ -276,10 +286,10 @@ void ABlackthornSurvey::BeginPlay()
 		}
 	}
 
+	if (bLivingVillage) PlaceResidents();
 	if (GetNetMode() == NM_DedicatedServer) return;
 	if (bLivingVillage)
 	{
-		PlaceResidents();
 		for (TActorIterator<APointLight> It(GetWorld()); It; ++It)
 		{
 			if (It->ActorHasTag(TEXT("HollowLamp")))
@@ -576,9 +586,10 @@ void ABlackthornSurvey::Tick(float DeltaSeconds)
 			}
 		}
 	}
+	if (!ResidentStands.IsEmpty()) PoseResidents(Clock(),DeltaSeconds);
 	if (!Doors.IsEmpty()) UpdateDoors(DeltaSeconds);
 	if (bLivingVillage) UpdateVillage(DeltaSeconds);
-	if (!Residents.IsEmpty()) PoseResidents(Clock());
+
 	if (!Viewer.IsValid() || !Character.IsValid())
 	{
 		return;
@@ -646,6 +657,7 @@ void ABlackthornSurvey::Tick(float DeltaSeconds)
 void ABlackthornSurvey::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ABlackthornSurvey, CivilPositions);
 	DOREPLIFETIME(ABlackthornSurvey, Wave);
 	DOREPLIFETIME(ABlackthornSurvey, BastionHP);
 	DOREPLIFETIME(ABlackthornSurvey, Remaining);
@@ -816,23 +828,31 @@ void ABlackthornSurvey::UpdateDoors(float DeltaSeconds)
 	{
 		DoorCheck = .06f;
 		int32 Mask = 0;
-		for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		for (const auto& Pair : Doors)
 		{
-			const APlayerController* Player = It->Get();
-			const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
-			if (!Pawn) continue;
-			for (uint8 Id = 0; Id < static_cast<uint8>(EVillageSite::None); ++Id)
+			const ABlackthornBatch* Leaf = Pair.Get();
+			if (!Leaf || Leaf->HingeSide < 0) continue;
+			const FName Site = Leaf->DoorSite;
+			const FVector* Home = HomeEntries.Find(Site);
+			const FVector* Entry = Home ? Home : ServicePoints.Find(Site);
+			const FVector* ShopIn = DoorInwards.Find(Site);
+			if (!Entry || (!Home && !ShopIn)) continue;
+			const FVector In = Home ? FRotator(0.,Home->Z+90.,0.).Vector() : *ShopIn;
+			auto NearDoor = [&](const FVector& P, bool Civilian)
 			{
-				const FName Site(UVillageLedger::Title(static_cast<EVillageSite>(Id)));
-				const FVector* Centre = ServicePoints.Find(Site);
-				const FVector* In = DoorInwards.Find(Site);
-				if (!Centre || !In) continue;
-				const FVector Delta = Pawn->GetActorLocation() - *Centre;
-				if (HollowCycle::Approach(FVector::DotProduct(Delta, *In),
-					Delta.X * In->Y - Delta.Y * In->X, Delta.Z))
-				{
-					Mask |= 1 << Id;
-				}
+				const FVector D(P.X-Entry->X,P.Y-Entry->Y,0.);
+				const double Depth = FVector::DotProduct(D,In);
+				const double Across = D.X*In.Y-D.Y*In.X;
+				return Civilian ? Depth >= -280. && Depth < 125. && FMath::Abs(Across)<110. :
+					HollowCycle::Approach(Depth,Across,P.Z-(Home ? 132. : Entry->Z));
+			};
+			for (const FVector_NetQuantize10& P : CivilPositions)
+				if (NearDoor(P,true)) { Mask |= Leaf->DoorBit; break; }
+			for (auto It=GetWorld()->GetPlayerControllerIterator(); It; ++It)
+			{
+				const APlayerController* Player = It->Get();
+				const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
+				if (Pawn && NearDoor(Pawn->GetActorLocation(),false)) { Mask |= Leaf->DoorBit; break; }
 			}
 		}
 		if (Mask != OpenDoors)

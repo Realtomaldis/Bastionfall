@@ -119,3 +119,47 @@ int main()
 """,
             )
             subprocess.run([binary], check=True)
+
+    def test_routines(self):
+        from civil_paths import civil_cells
+        from entrances import DOORS
+
+        cells = civil_cells(Hollow().build())
+        rows = [str(len(cells))]
+        rows.extend(f"{100 * x} {100 * y} {100 * z}" for x, y, z in cells)
+        locations = (SOURCE / "VillageResidents.cpp").read_text().split("Homes[] = {")[1].split("};")[0]
+        homes = iter(re.findall(r'TEXT\("([^"]+)"\)', locations))
+        for i, (_, x, y, _, _, shop) in enumerate(stands()):
+            site = shop or next(homes)
+            _, a, b, yaw = next(p for p in DOORS.values() if p[0] == site)
+            u, v, _ = inward(yaw)
+            side = 53 if i in (6, 9, 15) else -53
+            row = (
+                100 * x,
+                100 * y,
+                100 * a,
+                100 * b,
+                100 * a - 150 * u,
+                100 * b - 150 * v,
+                100 * a + 205 * u + side * v,
+                100 * b + 205 * v - side * u,
+            )
+            rows.append(" ".join(map(str, row)))
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = Path(tmp) / "life"
+            subprocess.run(
+                [
+                    "c++",
+                    "-std=c++20",
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    "-I",
+                    str(SOURCE),
+                    str(Path(__file__).with_name("check_residents.cpp")),
+                    "-o",
+                    str(binary),
+                ],
+                check=True,
+            )
+            subprocess.run([binary], input="\n".join(rows), text=True, check=True)

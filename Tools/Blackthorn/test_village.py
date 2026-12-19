@@ -5,7 +5,7 @@ from dataclasses import replace
 from math import cos, radians, sin
 
 from draw_plan import MOVEMENT, batch_key, detail_range
-from entrances import PORTALS, hinge_position, inward
+from entrances import DOORS, PORTALS, SHELTERS, hinge_position, inward
 from hollow import Hollow
 from patrol import half_bounds
 from village import SERVICES
@@ -33,8 +33,9 @@ class VillageTest(unittest.TestCase):
 
     def test_doors(self):
         self.assertEqual({p[0] for p in PORTALS.values()}, set(SERVICES) - {"Castle"})
-        for group, (name, x, y, yaw) in PORTALS.items():
-            self.assertEqual(SERVICES[name], (x, y, 1.32))
+        for group, (name, x, y, yaw) in DOORS.items():
+            if group in PORTALS:
+                self.assertEqual(SERVICES[name], (x, y, 1.32))
             nx, ny, _ = inward(yaw)
             pieces = [p for p in self.scene.parts if p.group == group]
             leaves = [p for p in pieces if p.leaf]
@@ -74,7 +75,10 @@ class VillageTest(unittest.TestCase):
             batches.add(batch_key(part))
             if part.solid or part.leaf or part.group in {"Clearings", "Scale Guide"}:
                 self.assertEqual(detail_range(part), 0)
-        self.assertLess(len(batches), 210)
+        # Each additional hinged door needs five independent material batches per leaf.
+        housing = {key for key in batches if key[0] in SHELTERS and key[-1]}
+        self.assertLessEqual(len(housing), 10 * len(SHELTERS))
+        self.assertLess(len(batches - housing), 210)
         self.assertLess(sum(detail_range(p) == 0 for p in self.scene.parts), 6000)
         self.assertLessEqual(set(MOVEMENT), {p.surface for p in self.scene.parts})
         # Keep emissive doorways and the keep recognisable when tiny objects are culled.
