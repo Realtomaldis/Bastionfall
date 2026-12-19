@@ -554,7 +554,7 @@ void ABlackthornSurvey::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	if (HasAuthority() && Wave && BastionHP > 0) AdvanceSiege(DeltaSeconds);
-	if (GetNetMode() != NM_DedicatedServer && (!Marks.IsEmpty() || UploadedMarks)) UpdateMarks(DeltaSeconds);
+	if (GetNetMode() != NM_DedicatedServer && (!Marks.IsEmpty() || UploadedMarks || UploadedDust)) UpdateMarks(DeltaSeconds);
 	if (!ServicePoints.IsEmpty() && GetNetMode() != NM_Client)
 	{
 		VisitorCheck -= DeltaSeconds;

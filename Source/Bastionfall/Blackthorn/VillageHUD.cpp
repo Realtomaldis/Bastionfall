@@ -329,11 +329,9 @@ void AVillageHUD::DrawHUD()
 			if (!PlayerOwner->ProjectWorldLocationToScreen(WorldPoint,Pixel,true) ||
 				!PlayerOwner->ProjectWorldLocationToScreen(WorldPoint-Mark.Axis*Mark.Length*.65,Trail,true)) continue;
 			const float Strength = 1.f-Mark.Age/Mark.Duration;
-			const bool bPowder = Mark.Width >= 4.f;
 			const bool bHot = Mark.Colour.R > 1.f;
-			const float Stroke = Unit*(bPowder ? 7.f : bHot ? 2.f : 3.f);
-			const FLinearColor Tint = bPowder ? FLinearColor(.68f,.49f,.29f,.28f*Strength) :
-				bHot ? FLinearColor(1.f,.73f,.26f,Strength) : FLinearColor(.85f,.41f,.12f,Strength);
+			const float Stroke = Unit*(bHot ? 2.f : 3.f);
+			const FLinearColor Tint = bHot ? FLinearColor(1.f,.73f,.26f,Strength) : FLinearColor(.85f,.41f,.12f,Strength);
 			DrawLine(Pixel.X,Pixel.Y,Trail.X,Trail.Y,Tint,Stroke);
 		}
 	}

@@ -205,7 +205,7 @@ public:
 	bool IsRaining() const { return bStorm; }
 	const HollowPaths::Streets& GetStreets() const { return Streets; }
 
-	// Local effects share one bounded instance pool. Only contact events cross the network.
+	// Local effects share one bounded fragment budget. Only contact events cross the network.
 	void Scatter(FVector Point, FVector Direction, HollowCombat::Impact Hit);
 	void Streak(FVector A, FVector B, float Width, FLinearColor Colour, float Seconds);
 private:
@@ -226,12 +226,16 @@ private:
 		FLinearColor Colour;
 		float Width, Length, Age, Duration, Gravity;
 		bool bHighlight = false;
+		bool bGroundDust = false;
 	};
 	TArray<FMark> Marks;
 	FRandomStream FragmentRandom{7319};
 	UPROPERTY(Transient)
 	TObjectPtr<UInstancedStaticMeshComponent> Fragments;
+	UPROPERTY(Transient)
+	TObjectPtr<UInstancedStaticMeshComponent> DustPuffs;
 	int32 UploadedMarks = 0;
+	int32 UploadedDust = 0;
 	friend class AVillageGuard;
 	friend class AVillageHUD;
 	TArray<TWeakObjectPtr<AVillageGuard>> Raiders;

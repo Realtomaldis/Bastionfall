@@ -79,7 +79,7 @@ void ABlackthornSurvey::Scatter(FVector Point, FVector Direction, HollowCombat::
 	// bursts so metal and wood still read in shadow. Trace once per burst.
 	const int32 FirstMark = Marks.Num();
 	bool bVisibleBurst = false;
-	if (PC && Range < 1500. && (bGround || bClash || Hit == EHit::Block || Hit == EHit::Heavy))
+	if (PC && Range < 1500. && (bClash || Hit == EHit::Block || Hit == EHit::Heavy))
 	{
 		FVector EyeLocation;
 		FRotator EyeRotation;
@@ -97,7 +97,7 @@ void ABlackthornSurvey::Scatter(FVector Point, FVector Direction, HollowCombat::
 			const FVector Drift = bStep ? (Radial-Direction)*28. : Radial*FragmentRandom.FRandRange(65.f,155.f);
 			const float Size = FragmentRandom.FRandRange(4.f,8.f)*(bStep ? 1.f : 1.55f);
 			Marks.Add(FMark{Point,Drift+FVector(0,0,FragmentRandom.FRandRange(28.f,60.f)),Radial,
-				FLinearColor(.38f,.28f,.18f),Size,Size*1.6f,0.f,bStep ? .35f : .48f,135.f});
+				FLinearColor(.22f,.16f,.105f),Size,Size*1.6f,0.f,bStep ? .35f : .48f,135.f,false,true});
 			continue;
 		}
 		const FVector Fan = Side*FMath::Cos(Angle)+FVector::UpVector*FMath::Sin(Angle);
@@ -141,44 +141,65 @@ void ABlackthornSurvey::UpdateMarks(float DeltaSeconds)
 	}
 	const int32 Limit = HollowCombat::Budget(HollowCombat::Quality.GetValueOnGameThread());
 	if (Marks.Num() > Limit) Marks.SetNum(Limit,EAllowShrinking::No);
+	// Ground dust uses a flattened sphere in world lighting, with no HUD stroke.
+	// Both batches draw from the same budget and expire together.
+	auto MakeBatch = [this](UStaticMesh* Shape)
+	{
+		auto* Batch = NewObject<UInstancedStaticMeshComponent>(this);
+		Batch->SetMobility(EComponentMobility::Movable);
+		Batch->SetStaticMesh(Shape);
+		Batch->SetMaterial(0,UniformMaterial);
+		Batch->SetNumCustomDataFloats(5);
+		Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Batch->SetCanEverAffectNavigation(false);
+		Batch->SetCastShadow(false);
+		Batch->RegisterComponent();
+		return Batch;
+	};
 	if (!Fragments)
 	{
-		if (Marks.IsEmpty()) return;
-		Fragments = NewObject<UInstancedStaticMeshComponent>(this);
-		Fragments->SetMobility(EComponentMobility::Movable);
-		Fragments->SetStaticMesh(TroopShapes[2]);
-		Fragments->SetMaterial(0,UniformMaterial);
-		Fragments->SetNumCustomDataFloats(5);
-		Fragments->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Fragments->SetCanEverAffectNavigation(false);
-		Fragments->SetCastShadow(false);
-		Fragments->RegisterComponent();
+		Fragments = MakeBatch(TroopShapes[2]);
 		Marks.Reserve(HollowCombat::Capacity);
-
 	}
 	const FVector Bounds = TroopShapes[2]->GetBoundingBox().GetSize();
+	const FVector DustBounds = TroopShapes[0] ? TroopShapes[0]->GetBoundingBox().GetSize() : Bounds;
+	int32 SolidCount = 0, DustCount = 0;
 	for (int32 I=Marks.Num()-1; I>=0; --I)
 	{
 		if (!HollowCombat::Advance(Marks[I].Age,Marks[I].Duration,DeltaSeconds))
 			Marks.RemoveAtSwap(I,1,EAllowShrinking::No);
 	}
-	for (int32 I=0; I<Marks.Num(); ++I)
+	for (const FMark& M : Marks)
 	{
-		const FMark& M = Marks[I];
+		if (M.bGroundDust && !DustPuffs)
+		{
+			if (!TroopShapes[0]) continue;
+			DustPuffs = MakeBatch(TroopShapes[0]);
+		}
+		auto* Batch = M.bGroundDust ? DustPuffs.Get() : Fragments.Get();
+		const int32 I = M.bGroundDust ? DustCount++ : SolidCount++;
 		const float T = M.Age, Fade = 1.f-T/M.Duration;
 		const FVector P = M.Position+M.Velocity*T-FVector(0,0,.5*M.Gravity*T*T);
-		const FVector Scale = FVector(M.Length,M.Width,M.Width)*FMath::Sqrt(Fade)/Bounds;
+		const FVector Scale = M.bGroundDust
+			? FVector(M.Length,M.Width,.55*M.Width)*(1.5-.8*Fade)/DustBounds
+			: FVector(M.Length,M.Width,M.Width)*FMath::Sqrt(Fade)/Bounds;
 		const FTransform X(M.Axis.Rotation(),P,Scale);
-		if (I == Fragments->GetInstanceCount()) Fragments->AddInstance(X,true);
-		else Fragments->UpdateInstanceTransform(I,X,true,false,true);
-		Fragments->SetCustomDataValue(I,0,M.Colour.R,false);
-		Fragments->SetCustomDataValue(I,1,M.Colour.G,false);
-		Fragments->SetCustomDataValue(I,2,M.Colour.B,false);
-		Fragments->SetCustomDataValue(I,3,.5f,false);
-		Fragments->SetCustomDataValue(I,4,FMath::Min(1.f,Fade*2.f),false);
+		if (I == Batch->GetInstanceCount()) Batch->AddInstance(X,true);
+		else Batch->UpdateInstanceTransform(I,X,true,false,true);
+		Batch->SetCustomDataValue(I,0,M.Colour.R,false);
+		Batch->SetCustomDataValue(I,1,M.Colour.G,false);
+		Batch->SetCustomDataValue(I,2,M.Colour.B,false);
+		Batch->SetCustomDataValue(I,3,M.bGroundDust ? 1.f : .5f,false);
+		Batch->SetCustomDataValue(I,4,M.bGroundDust ? .48f*Fade : FMath::Min(1.f,Fade*2.f),false);
 	}
-	for (int32 I=Marks.Num(); I<UploadedMarks; ++I)
-		Fragments->UpdateInstanceTransform(I,FTransform(FQuat::Identity,FVector::ZeroVector,FVector::ZeroVector),false,false,true);
-	UploadedMarks = Marks.Num();
-	Fragments->MarkRenderStateDirty();
+	auto FinishBatch = [](UInstancedStaticMeshComponent* Batch, int32 Count, int32& Previous)
+	{
+		if (!Batch || (!Count && !Previous)) return;
+		for (int32 I=Count; I<Previous; ++I)
+			Batch->UpdateInstanceTransform(I,FTransform(FQuat::Identity,FVector::ZeroVector,FVector::ZeroVector),false,false,true);
+		Previous = Count;
+		Batch->MarkRenderStateDirty();
+	};
+	FinishBatch(Fragments.Get(),SolidCount,UploadedMarks);
+	FinishBatch(DustPuffs.Get(),DustCount,UploadedDust);
 }
