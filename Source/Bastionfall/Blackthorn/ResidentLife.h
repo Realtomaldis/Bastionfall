@@ -77,7 +77,20 @@ namespace HollowResidents
 				{
 					// Morning errands, midday market, evening visits to the well.
 					const Point Stop = Hour<11 ? Point{2200,1300} : Hour<16 ? Point{1500,340} : Point{560,-940};
-					Goal=Nearest(Offset(Stop,{std::cos(I*2.4),std::sin(I*2.4)},160.+55.*(I%4)));
+					const double Angle=I*2.4+.71*C.Trip;
+					const Point Errand=Offset(Stop,{std::cos(Angle),std::sin(Angle)},160.+55.*(I%4));
+					Goal=Nearest(Errand);
+					// Avoid stacking at the same accessible corner of the keep.
+					for (int Try=1; Try<=8; ++Try)
+					{
+						bool Taken=false;
+						for (const auto& Peer:People)
+							if (&Peer!=&C && Gap(Peer.Route.empty()?Peer.Position:Peer.Route.front(),Goal)<105.)
+							{ Taken=true; break; }
+						if (!Taken) break;
+						const double A=Angle+Try*2.4;
+						Goal=Nearest(Offset(Stop,{std::cos(A),std::sin(A)},205.+Try*29.));
+					}
 				}
 				else Goal=Places[(I*719+C.Trip*1249+Minute*7)%Places.size()];
 			}
@@ -148,7 +161,7 @@ namespace HollowResidents
 				for (const auto& Peer: People) if (&Peer!=&C) Avoid(Peer.Position);
 				for (Point P: Visitors) Avoid(P);
 				C.Blocked=Target<Pace*.55 ? C.Blocked+Dt : 0.;
-				if (!Door && std::abs(Dodge)>.01)
+				if (!Door && Distance>65. && C.Blocked<.8 && std::abs(Dodge)>.01)
 				{
 					const Point Side{-Heading.Y,Heading.X};
 					Point Pass=Offset(Offset(C.Position,Heading,45.),Side,std::clamp(Dodge,-1.,1.)*52.);
@@ -156,7 +169,22 @@ namespace HollowResidents
 						Heading=Towards(C.Position,Pass);
 				}
 				C.Speed+=std::clamp(Target-C.Speed,-900.*Dt,(Siege?720.:260.)*Dt);
-				C.Position=Offset(C.Position,Heading,std::min(Distance,C.Speed*Dt));
+				// Recheck the actual step after steering. A diagonal can graze a blocked cell.
+				const double Travel=std::min(Gap(C.Position,R.back()),C.Speed*Dt);
+				Point StepTo=Offset(C.Position,Heading,Travel);
+				if (!Door && Paths.HeightAt(StepTo)<0.)
+				{
+					const Point Goal=C.Returning ? C.Porch : R.front();
+					auto Detour=Paths.Find(C.Position,Goal,{});
+					if (!Detour.empty())
+					{
+						R=std::move(Detour);
+						if (C.Returning) R.insert(R.begin(),{C.Home,C.Threshold,Goal});
+						continue;
+					}
+					StepTo=Offset(C.Position,Towards(C.Position,R.back()),Travel);
+				}
+				C.Position=StepTo;
 				if (Gap(C.Position,R.back())<2.)
 				{
 					R.pop_back();

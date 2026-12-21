@@ -107,7 +107,7 @@ void FBlackthornSkin::Set(int32 Index, FVector Point, FQuat Rotation)
 		EBoneSpaces::ComponentSpace);
 }
 
-void FBlackthornSkin::Pose(const HollowPose::Bones& B, const FTransform& Root, bool bArmsOnly)
+void FBlackthornSkin::Pose(const HollowPose::Bones& B, const FTransform& Root, bool bArmsOnly, bool bCivilian)
 {
 	using namespace HollowSkin;
 	// Read back the previous evaluated pose in mesh space so actor travel
@@ -148,6 +148,12 @@ void FBlackthornSkin::Pose(const HollowPose::Bones& B, const FTransform& Root, b
 		}
 		Set(Id+3,Point(L.Shoulder),Along(Point(L.Elbow-L.Shoulder)));
 		Set(Id+4,Point(L.Elbow),Along(Point(L.Wrist-L.Elbow)));
+		if (bCivilian)
+		{
+			// The empty hand extends down the local -Z axis in the resident rig.
+			Set(Id+5,Point(L.Wrist),Along(Point(L.Wrist-L.Elbow)));
+			continue;
+		}
 		Set(Id+5,Point(L.Wrist),I ? FRotationMatrix::MakeFromZY(Point(B.Blade),FVector::RightVector).ToQuat()
 			: FRotator(0,-12.,-6.).Quaternion());
 	}

@@ -46,7 +46,26 @@ public:
 	double MusterUntil = 0.;
 	bool bAwaitingReply = false;
 
+	UFUNCTION(Server, Reliable)
+	void ServerBind(int32 Slot);
+	UFUNCTION(Server, Reliable)
+	void ServerCommand(bool bEnabled);
+	UFUNCTION(Server, Unreliable)
+	void ServerSteer(int32 Slot, FVector2D Axis, FRotator Look, bool bDefend, bool bSprint);
+	UFUNCTION(Server, Reliable)
+	void ServerStrike(int32 Slot, FRotator Look);
+
 private:
+	friend class AVillageHUD;
+	friend class FBindingTransferTest;
+	UPROPERTY(Replicated)
+	int32 BoundSlot = 0;
+	void ReleaseGuard();
+	bool bCommanding = false;
+	FVector Rally = FVector::ZeroVector;
+	FVector GuardFacing = FVector::ForwardVector;
+	UPROPERTY(Replicated)
+	FVector LeaderMove = FVector::ZeroVector;
 	friend class ABlackthornSurvey;
 	double RecoverAt = 0.;
 	HollowMelee::State Duel;

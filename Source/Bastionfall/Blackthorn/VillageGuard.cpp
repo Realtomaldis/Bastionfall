@@ -281,6 +281,18 @@ void AVillageGuard::PlanRoute()
 		for (const auto& Entry : Survey->Raiders)
 			if (Entry.IsValid() && Entry->Life>0)
 				People.push_back(HollowPatrol::XY(Entry->GetActorLocation()));
+	if (bResumePatrol)
+	{
+		bResumePatrol = false;
+		if (!bForming && Destination >= 0 && Destination < Count)
+		{
+			if (const FVector* Goal = Survey->PatrolPosts.Find(FName(Stops[Destination].Name)))
+			{
+				Route = PathTo(*Goal,People);
+				if (!Route.empty()) { Speed = 150.f; return; }
+			}
+		}
+	}
 	if (!bForming && Blockages >= 3)
 	{
 		Blockages = 0;
@@ -353,7 +365,7 @@ void AVillageGuard::PlanRoute()
 		for (const auto& It : Survey->Patrol)
 		{
 			auto* Peer = It.Get();
-			if (!Peer || Peer == this || Peer->bDown || Peer->bForming || Peer->PauseLeft < 2.5f ||
+			if (!Peer || Peer == this || Peer->bDown || Peer->bDirected || Peer->bForming || Peer->PauseLeft < 2.5f ||
 				(Peer->Activity != uint8(Duty::Stretch) && Peer->Activity != uint8(Duty::Greet)) ||
 				FVector::DistSquared2D(Here,Peer->GetActorLocation()) > 800.*800.) continue;
 			for (const FVector& Axis : {FVector::RightVector,-FVector::RightVector,FVector::ForwardVector,-FVector::ForwardVector})
@@ -507,7 +519,7 @@ void AVillageGuard::Patrol(float DeltaSeconds)
 			auto* Peer = Partner.Get();
 			Partner.Reset();
 			const FVector Towards = Peer->GetActorLocation()-GetActorLocation();
-			if (!Peer->bDown && !Peer->bForming && Peer->Activity == uint8(Duty::Talk) && Peer->PauseLeft > 0 && Towards.Size2D() < 225.)
+			if (!Peer->bDown && !Peer->bDirected && !Peer->bForming && Peer->Activity == uint8(Duty::Talk) && Peer->PauseLeft > 0 && Towards.Size2D() < 225.)
 			{
 				const bool bDuel = !bArcher && !Peer->bArcher && (Peer->Destination == 1 || Peer->Destination == 15);
 				Pause(bDuel ? Duty::Spar : Duty::Talk,4.f,Towards.Rotation().Yaw);
@@ -524,6 +536,30 @@ void AVillageGuard::Patrol(float DeltaSeconds)
 			Pause(Action, Decisions.FRandRange(5.f, 9.f), Action == Duty::RestFire ? 180. : Stop.Yaw);
 		}
 	}
+}
+
+void AVillageGuard::Drive(float Seconds)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now > InputUntil)
+	{
+		Steering = FVector2D::ZeroVector;
+		bBraced = false;
+	}
+	SetActorRotation(FRotator(0,AimView.Yaw,0));
+	const FVector Direction = GetActorRotation().RotateVector(FVector(Steering.X,Steering.Y,0));
+	const double ManualSpeed = bBraced ? 125. : bSprintHeld ? 485. : 310.;
+	const FVector Start = GetActorLocation();
+	if (!Direction.IsNearlyZero() && Now >= HoldUntil)
+	{
+		FVector To = Start + Direction * ManualSpeed * FMath::Min(Seconds,.05f);
+		To.Z = HollowPatrol::CentreHeight + Endless::Height(2,-To.X);
+		if (Survey->GetStreets().HeightAt(HollowPatrol::XY(To)) >= 0)
+			SetActorLocation(To,true);
+	}
+	TravelSpeed = FVector::Dist2D(Start,GetActorLocation()) / FMath::Max(Seconds,.001f);
+	Activity = uint8(TravelSpeed > 1 ? HollowPose::Duty::Walk :
+		bBraced ? HollowPose::Duty::Brace : HollowPose::Duty::Wait);
 }
 
 void AVillageGuard::Tick(float DeltaSeconds)
@@ -543,7 +579,8 @@ void AVillageGuard::Tick(float DeltaSeconds)
 		}
 		if (!Survey.IsValid()) return;
 	}
-	if (HasAuthority() && !EnemyKind && !bDown && !ContactAt && GetWorld()->GetTimeSeconds() >= FMath::Max(HoldUntil,EngageUntil))
+	if (HasAuthority() && bDirected && !bDown) Drive(DeltaSeconds);
+	else if (HasAuthority() && !EnemyKind && !bDown && !ContactAt && GetWorld()->GetTimeSeconds() >= FMath::Max(HoldUntil,EngageUntil))
 	{
 		if (Activity != uint8(HollowPose::Duty::Walk)) WalkSpeed = 0.f;
 		Patrol(DeltaSeconds);

@@ -17,6 +17,10 @@
 	],
 	"Plugins": [
 		{
+			"Name": "ElectraPlayer",
+			"Enabled": true
+		},
+		{
 			"Name": "ModelingToolsEditorMode",
 			"Enabled": true,
 			"TargetAllowList": [

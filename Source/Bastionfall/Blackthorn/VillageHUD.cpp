@@ -14,7 +14,9 @@
 #include "Fonts/CompositeFont.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "Blackthorn/VillageGuard.h"
 #include "ImageUtils.h"
+#include "Misc/ScopeExit.h"
 #include "Misc/Paths.h"
 
 void AVillageHUD::BeginPlay()
@@ -34,14 +36,18 @@ void AVillageHUD::BeginPlay()
 	Heading = LoadFace(TEXT("AlegreyaSC-Bold.ttf"), 56);
 	Body = LoadFace(TEXT("Andika-Regular.ttf"), 28);
 	Cover = FImageUtils::ImportFileAsTexture2D(Root / TEXT("Hollow.jpg"));
-	Icons = FImageUtils::ImportFileAsTexture2D(Root / TEXT("Icons.png"));
+	Icons = FImageUtils::ImportFileAsTexture2D(Root / TEXT("Sigils.png"));
+	Brush = FImageUtils::ImportFileAsTexture2D(Root / TEXT("Drybrush.png"));
+	Chart = FImageUtils::ImportFileAsTexture2D(Root / TEXT("HollowChart.png"));
+	Armoury = FImageUtils::ImportFileAsTexture2D(Root / TEXT("Armoury.png"));
+	Arc = FImageUtils::ImportFileAsTexture2D(Root / TEXT("Arc.png"));
 	Ornament = FImageUtils::ImportFileAsTexture2D(Root / TEXT("Trim.png"));
 	Footman = FImageUtils::ImportFileAsTexture2D(Root / TEXT("Footman.png"));
 	Archer = FImageUtils::ImportFileAsTexture2D(Root / TEXT("Archer.png"));
 	// Keep synchronous loading of these short cues out of the first exchange.
 	for (const TCHAR* Name : {TEXT("Sweep"),TEXT("Lunge"),TEXT("Buckler"),TEXT("Ring"),
 		TEXT("Rivet"),TEXT("Crush"),TEXT("Fletch"),TEXT("Kindle"),TEXT("Cinder"),
-		TEXT("Step0"),TEXT("Step1"),TEXT("Step2"),TEXT("Loose"),TEXT("Strike")})
+		TEXT("Step0"),TEXT("Step1"),TEXT("Step2"),TEXT("Loose"),TEXT("Strike"),TEXT("WarHorn"),TEXT("WarHornFifth")})
 	{
 		Recording(FName(Name));
 	}
@@ -49,6 +55,7 @@ void AVillageHUD::BeginPlay()
 
 void AVillageHUD::EndPlay(const EEndPlayReason::Type Reason)
 {
+	CloseFirstLight();
 	if (IsValid(Score)) Score->Stop();
 	SetMenuInput(false);
 	Super::EndPlay(Reason);
@@ -79,7 +86,7 @@ void AVillageHUD::SetMenuInput(bool bEnable)
 
 bool AVillageHUD::Mouse(float& X, float& Y) const
 {
-	if (!bMenuInput || !PlayerOwner->GetMousePosition(X, Y)) return false;
+	if ((!bMenuInput && !PlayerOwner->bShowMouseCursor) || !PlayerOwner->GetMousePosition(X, Y)) return false;
 	X = (X - Left) / Unit;
 	Y = (Y - Top) / Unit;
 	return true;
@@ -116,15 +123,30 @@ void AVillageHUD::TitleKey(FName Action)
 	}
 	auto* Book = PlayerOwner->FindComponentByClass<UVillageLedger>();
 	auto* WorldMap = Book ? Book->GetSurvey() : nullptr;
-	const int32 Options = WorldMap && WorldMap->bEndlessReady && WorldMap->HasAuthority() && !WorldMap->Wave ? 4 : 3;
+	const bool bEndless = WorldMap && WorldMap->bEndlessReady && WorldMap->HasAuthority() && !WorldMap->Wave;
+	const bool bStory = bEndless && !bEntered && GetNetMode() == NM_Standalone;
+	const bool bReturn = WorldMap && WorldMap->IsFirstLight();
+	const int32 Options = bStory ? 5 : (bEndless || bReturn ? 4 : 3);
 	if (Action == TEXT("Previous") || Action == TEXT("TurnLeft")) MenuIndex = (MenuIndex + Options - 1) % Options;
 	if (Action == TEXT("Next") || Action == TEXT("TurnRight")) MenuIndex = (MenuIndex + 1) % Options;
 	if (Action == TEXT("EnterVillage") || (Action == TEXT("Menu") && bEntered)) MenuIndex = 0;
-	else if (Action == TEXT("Endless") && Options == 4) MenuIndex = 3;
+	else if (Action == TEXT("Endless") && bEndless) MenuIndex = 3;
+	else if (Action == TEXT("Story") && bStory) MenuIndex = 4;
+	else if (Action == TEXT("ReturnVillage") && bReturn) MenuIndex = 3;
 	else if (Action == TEXT("GuidePage")) MenuIndex = 1;
 	else if (Action == TEXT("CreditsPage")) MenuIndex = 2;
 	else if (Action != TEXT("Confirm")) return;
-	if (MenuIndex == 3 && Options == 4)
+	if (MenuIndex == 4 && bStory)
+	{
+		UGameplayStatics::OpenLevel(this, TEXT("/Game/BlackthornHollow_Story/L_FirstLight"));
+		return;
+	}
+	if (MenuIndex == 3 && bReturn)
+	{
+		UGameplayStatics::OpenLevel(this, TEXT("/Game/BlackthornHollow_Harvest/L_BlackthornHollow"));
+		return;
+	}
+	if (MenuIndex == 3 && bEndless)
 	{
 		WorldMap->StartEndless();
 		MenuIndex = 0;
@@ -140,6 +162,11 @@ void AVillageHUD::TitleKey(FName Action)
 
 void AVillageHUD::HandleKey(FName Action)
 {
+	if (Page == EPage::Prologue)
+	{
+		if (Action == TEXT("Confirm") && IntroSeconds > .5) bIntroFinished = true;
+		return;
+	}
 	UVillageLedger* Ledger = PlayerOwner->FindComponentByClass<UVillageLedger>();
 	if (!Ledger) return;
 	if (Action == TEXT("Select") && !BlocksRun() && OpenSite == EVillageSite::None)
@@ -271,6 +298,105 @@ void AVillageHUD::ConfirmContact(int32 Kind, float Bearing)
 	}
 }
 
+bool AVillageHUD::CommandAction(FName Action, ABlackthornSurvey& Map, UVillageLedger& Ledger)
+{
+	if (Map.Riding || Ledger.BoundSlot) return false;
+	if (Shopping())
+	{
+		HandleKey(Action);
+		return true;
+	}
+	if (Action!=TEXT("Select")) return false;
+	float X,Y;
+	if (!Mouse(X,Y)) return false;
+	const auto& Members = Ledger.GetRoster().Defenders;
+	// Later controls draw on top of world labels.
+	for (int32 Index=Controls.Num()-1; Index>=0; --Index)
+	{
+		const auto Item = Controls[Index];
+		if (!Item.Contains(X,Y)) continue;
+		if (Item.Action==TEXT("MoreTroops"))
+		{
+			RosterPage = (RosterPage+1)%FMath::DivideAndRoundUp(Members.Num(),10);
+			return true;
+		}
+		for (uint8 Id=0; Id<uint8(EVillageSite::None); ++Id)
+		{
+			const auto Site = EVillageSite(Id);
+			if (Item.Action!=FName(UVillageLedger::Title(Site))) continue;
+			Slot = Members.IsValidIndex(Map.Chosen) ? Map.Chosen : 0;
+			Open(Site,Ledger);
+			return true;
+		}
+		for (int32 I=0; I<Members.Num(); ++I)
+		{
+			if (Item.Action!=FName(*FVillageRoster::Name(I))) continue;
+			if (!Members[I].Health) return true;
+			if (!I) { Map.Walk(); return true; }
+			if (!Ledger.Recruits.IsValidIndex(I) || !IsValid(Ledger.Recruits[I])) return true;
+			if (Map.Chosen==I) Ledger.ServerBind(I);
+			else
+			{
+				Map.Chosen=I;
+				Map.Focus=Ledger.Recruits[I]->GetActorLocation();
+				Map.Focus.Z=0.;
+				Cue(TEXT("Choose"),.32f);
+			}
+			return true;
+		}
+	}
+	return false;
+}
+
+void AVillageHUD::DrawCommand(const ABlackthornSurvey& Map, const UVillageLedger& Ledger)
+{
+	const auto Ink=FLinearColor::FromSRGBColor(FColor(20,21,22,244));
+	const auto Gold=FLinearColor::FromSRGBColor(FColor(245,185,20));
+	const auto Ice=FLinearColor::FromSRGBColor(FColor(242,239,229));
+	auto Chip = [&](FName Action,const FString& Text,float X,float Y,float W,bool Selected,FLinearColor Tint)
+	{
+		const bool Hot = Control(Action,X,Y,W,34);
+		if (Hot || Selected) Tint=Gold;
+		Frame(X,Y,W,34,Hot || Selected ? Tint : Ink,Hot || Selected ? Tint : FLinearColor(.12f,.15f,.16f),6);
+		Label(Text,X+W*.5f,Y+17,22,Hot || Selected ? Ink : Tint,W-12,true);
+	};
+	for (uint8 Id=0; Id<uint8(EVillageSite::None); ++Id)
+	{
+		const FString Title = UVillageLedger::Title(EVillageSite(Id));
+		const FName Key(*Title);
+		const FVector* Door = Map.ServicePoints.Find(Key);
+		if (!Door) continue;
+		FVector2D P;
+		if (PlayerOwner->ProjectWorldLocationToScreen(*Door+FVector(0,0,190),P))
+		{
+			const float X=(P.X-Left)/Unit, Y=(P.Y-Top)/Unit;
+			if (X>225 && X<1120 && Y>180 && Y<650)
+			{
+				DrawLine(P.X,P.Y,P.X,P.Y+13*Unit,Gold,2*Unit);
+				Chip(Key,Title,X-58,Y-34,116,false,Gold);
+			}
+		}
+	}
+	Label(TEXT("VILLAGE"),35,133,19,Gold,156);
+	for (uint8 Id=0; Id<uint8(EVillageSite::None); ++Id)
+	{
+		const FString Title = UVillageLedger::Title(EVillageSite(Id));
+		if (Map.ServicePoints.Contains(FName(*Title)))
+			Chip(FName(*Title),Title,35,156+Id*39,156,false,Gold);
+	}
+	const auto& Members = Ledger.GetRoster().Defenders;
+	RosterPage = FMath::Clamp(RosterPage,0,(Members.Num()-1)/10);
+	Label(TEXT("GARRISON"),1170,133,19,Ice,230);
+	for (int32 I=RosterPage*10; I<FMath::Min(RosterPage*10+10,Members.Num()); ++I)
+	{
+		const auto& M = Members[I];
+		const FString Name = FVillageRoster::Name(I);
+		const FString Row = FString::Printf(TEXT("%s   /   %s   %d"),*Name,I ? M.Definition().Name : TEXT("Leader"),M.Health);
+		Chip(FName(*Name),Row,1170,156+39*(I%10),235,I && I==Map.Chosen,M.Health ? Ice : FLinearColor::Gray);
+	}
+	if (Members.Num()>10) Chip(TEXT("MoreTroops"),TEXT("Next page  >"),1170,546,235,false,Ice);
+}
+
 void AVillageHUD::DrawHUD()
 {
 	Super::DrawHUD();
@@ -288,7 +414,16 @@ void AVillageHUD::DrawHUD()
 		SetMenuInput(false);
 		return;
 	}
-	UpdateScore(*Map);
+	if (Map->IsFirstLight())
+	{
+		if (!bIntroStarted) BeginFirstLight();
+		if (Page == EPage::Prologue)
+		{
+			DrawFirstLight();
+			return;
+		}
+	}
+	else UpdateScore(*Map);
 	const int32 Health = Ledger->GetRoster().Defenders[0].Health;
 	const double Now = GetWorld()->GetTimeSeconds();
 	if (Health < LastLeaderHealth) HurtAt = Now;
@@ -310,6 +445,13 @@ void AVillageHUD::DrawHUD()
 	Unit = FMath::Min(Canvas->SizeX / 1440.f, Canvas->SizeY / 810.f);
 	Left = (Canvas->SizeX - 1440.f * Unit) * .5f;
 	Top = (Canvas->SizeY - 810.f * Unit) * .5f;
+	// Paint over every local view, including an open map or shop.
+	ON_SCOPE_EXIT
+	{
+		if (StartedWave && Map->BastionHP && !ShowingTitle())
+			DrawWaveCall(Now-WaveStartTime);
+	};
+	if (!Overlay.IsNone() && Map->BastionHP) { DrawField(*Map,*Ledger); return; }
 	if (Map->Wave && !Map->BastionHP)
 	{
 		OpenSite = EVillageSite::None;
@@ -337,11 +479,61 @@ void AVillageHUD::DrawHUD()
 	}
 	if (PlayerOwner->GetViewTarget() != PlayerOwner->GetPawn())
 	{
-		OpenSite = EVillageSite::None;
+		if (Map->InCommandView() && PlayerOwner->GetViewTarget()==Map && !Map->Riding)
+		{
+			if (!Mouse(CursorX,CursorY)) CursorX=CursorY=-1.f;
+			if (Shopping())
+			{
+				DrawPanel(*Map,*Ledger);
+				ShownRevision=Ledger->GetRoster().Revision;
+				return;
+			}
+		}
+		else OpenSite = EVillageSite::None;
 		SetMenuInput(false);
 		// The north and gate bookmarks remain unobstructed for visual comparisons.
 		if (Map->InCommandView() && PlayerOwner->GetViewTarget() == Map)
-			DrawGuide(*Map, *Ledger, EVillageSite::None);
+		{
+			const auto Ice=FLinearColor::FromSRGBColor(FColor(245,185,20));
+			const int32 Selected = Map->Riding ? Map->Riding : Map->Chosen;
+			const auto& Members = Ledger->GetRoster().Defenders;
+			if (!Map->Riding)
+			{
+				DrawGuide(*Map, *Ledger, EVillageSite::None);
+				for (int32 I=1; I<Ledger->Recruits.Num(); ++I)
+				{
+					const auto* Soldier = Ledger->Recruits[I].Get();
+					FVector2D P;
+					if (!IsValid(Soldier) || !Members.IsValidIndex(I) || !Members[I].Health ||
+						!PlayerOwner->ProjectWorldLocationToScreen(Soldier->GetActorLocation(),P)) continue;
+					const float W = Unit*(I==Selected ? 44.f : 25.f);
+					DrawRect(FLinearColor::Black,P.X-W/2-1,P.Y-24*Unit-1,W+2,5*Unit+2);
+					DrawRect(I==Selected ? Ice : FLinearColor(.8f,.56f,.23f),P.X-W/2,P.Y-24*Unit,
+						W*Members[I].Health/Members[I].MaxHealth(),5*Unit);
+				}
+				DrawCommand(*Map,*Ledger);
+			}
+			else
+			{
+				DrawRect(Ice,Canvas->SizeX*.5-2,Canvas->SizeY*.5-2,4,4);
+			}
+			FString Hint = Map->IsFirstLight() ? TEXT("Survey the ruins of Blackthorn Hollow") :
+				TEXT("Select Barracks to recruit a Footman or Archer");
+			if (Selected && Members.IsValidIndex(Selected) && Members[Selected].Health)
+			{
+				const auto& M = Members[Selected];
+				const FString Key = Map->ReviewKeys.FindRef(TEXT("Interact")).GetDisplayName().ToString();
+				Hint = FString::Printf(TEXT("%s   /   %s    %d / %d HP     %s    [%s] %s"),
+					*FVillageRoster::Name(Selected),M.Definition().Name,M.Health,M.MaxHealth(),
+					Map->Riding ? (M.ClassId ? TEXT("Shoot / Aim   Up / Down switch") : TEXT("Strike / Guard   Up / Down switch")) : TEXT(""),
+					*Key,Map->Riding ? TEXT("Release") : TEXT("Bind"));
+			}
+			else if (Members.Num()>1) Hint = TEXT("Click a soldier or choose a name   /   F to bind");
+			Frame(384,667,672,53,FLinearColor::FromSRGBColor(FColor(20,21,22,238)),Ice);
+			Label(Hint,720,694,24,Ice,642,true);
+			if (Map->Riding && Map->NextWaveAt>0.) DrawForecast(*Map,38);
+			DrawField(*Map,*Ledger);
+		}
 		return;
 	}
 	if (!Mouse(CursorX, CursorY)) CursorX = CursorY = -1.f;
@@ -428,7 +620,7 @@ void AVillageHUD::DrawHUD()
 	}
 	// A recruit crossing the doorway can briefly obscure the service point.
 	// Keep the panel open. ServerOrder still validates range on every purchase.
-	if (OpenSite == EVillageSite::None && Entered != EVillageSite::None && InsideSite != Entered)
+	if (!bFreeCursor && OpenSite == EVillageSite::None && Entered != EVillageSite::None && InsideSite != Entered)
 		Open(Entered, *Ledger);
 	InsideSite = Entered;
 	SetMenuInput(OpenSite != EVillageSite::None);
@@ -437,7 +629,7 @@ void AVillageHUD::DrawHUD()
 		DrawPanel(*Map, *Ledger);
 		ShownRevision = Ledger->GetRoster().Revision;
 	}
-	else DrawGuide(*Map, *Ledger, Nearby);
+	else { DrawGuide(*Map, *Ledger, Nearby); DrawField(*Map,*Ledger); }
 }
 
 USoundWave* AVillageHUD::Recording(FName Sound)
@@ -490,6 +682,16 @@ void AVillageHUD::UpdateScore(const ABlackthornSurvey& Map)
 	{
 		AnnouncedWave = Map.Wave;
 		Cue(TEXT("Alarm"),.62f);
+	}
+	if (Map.Wave>StartedWave && !Map.bPreparingWave && Map.BastionHP)
+	{
+		StartedWave = Map.Wave;
+		if (!ShowingTitle())
+		{
+			WaveStartTime = Now;
+			const bool Fifth = StartedWave%5==0;
+			Cue(Fifth ? TEXT("WarHornFifth") : TEXT("WarHorn"),Fifth ? 1.f : .78f);
+		}
 	}
 	const bool bBattle = !ShowingTitle() && Map.Wave > 0 && !Map.bPreparingWave;
 	const FName Desired = Map.BastionHP ? FName(bBattle ? TEXT("AshMarch") : TEXT("Lanterns")) : NAME_None;

@@ -20,7 +20,7 @@ struct FBlackthornSkin
 
 	bool Bind(USceneComponent* Parent, USkeletalMesh* Asset, UMaterialInterface* Finish, bool bFirstPerson = false);
 	void Show(bool bVisible);
-	void Pose(const HollowPose::Bones& Joints, const FTransform& Root, bool bArmsOnly = false);
+	void Pose(const HollowPose::Bones& Joints, const FTransform& Root, bool bArmsOnly = false, bool bCivilian = false);
 	void Clear();
 
 private:

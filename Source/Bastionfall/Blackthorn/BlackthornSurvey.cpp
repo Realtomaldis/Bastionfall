@@ -6,6 +6,7 @@
 #include "Misc/Paths.h"
 #include "Blackthorn/VillageCycle.h"
 #include "Blackthorn/VillageHUD.h"
+#include "Blackthorn/VillageGuard.h"
 #include "Blackthorn/VillageLedger.h"
 #include "Camera/CameraComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -133,7 +134,8 @@ ABlackthornSurvey::ABlackthornSurvey()
 		{TEXT("Guard"), EKeys::RightMouseButton}, {TEXT("Run"), EKeys::LeftShift},
 		{TEXT("Confirm"), EKeys::Enter}, {TEXT("Menu"), EKeys::P}, {TEXT("Select"), EKeys::LeftMouseButton},
 		{TEXT("Previous"), EKeys::Up}, {TEXT("Next"), EKeys::Down},
-		{TEXT("Interact"), EKeys::F}, {TEXT("GuideSite"), EKeys::M},
+		{TEXT("Interact"), EKeys::F}, {TEXT("GuideSite"), EKeys::H},
+		{TEXT("Chart"), EKeys::M}, {TEXT("Kit"), EKeys::I}, {TEXT("Wheel"), EKeys::R}, {TEXT("Cursor"), EKeys::LeftAlt},
 		{TEXT("BuyFirst"), EKeys::One}, {TEXT("BuySecond"), EKeys::Two},
 		{TEXT("AdvanceTime"), EKeys::Y}, {TEXT("AdvanceWeather"), EKeys::U},
 		{TEXT("View"), EKeys::Tab}, {TEXT("Weather"), EKeys::T}, {TEXT("Guide"), EKeys::V},
@@ -226,7 +228,10 @@ void ABlackthornSurvey::BeginPlay()
 	if (!ServicePoints.IsEmpty())
 	{
 		const auto& Defaults = GetDefault<ABlackthornSurvey>()->ReviewKeys;
-		for (const FName Key : {FName(TEXT("Confirm")), FName(TEXT("Menu")), FName(TEXT("Select")),
+		if (!ReviewKeys.Contains(TEXT("Chart")) && ReviewKeys.FindRef(TEXT("GuideSite"))==EKeys::M)
+			ReviewKeys.Add(TEXT("GuideSite"),EKeys::H);
+		for (const FName Key : {FName(TEXT("Chart")), FName(TEXT("Kit")), FName(TEXT("Wheel")), FName(TEXT("Cursor")),
+			FName(TEXT("Confirm")), FName(TEXT("Menu")), FName(TEXT("Select")),
 			FName(TEXT("Guard")), FName(TEXT("Run")), FName(TEXT("Previous")), FName(TEXT("Next"))})
 		{
 			if (!ReviewKeys.Contains(Key)) ReviewKeys.Add(Key, Defaults.FindChecked(Key));
@@ -286,6 +291,24 @@ void ABlackthornSurvey::BeginPlay()
 		}
 	}
 
+	if (IsFirstLight())
+	{
+		// Low, cold light through suspended ash over the north road.
+		Sun->SetRelativeRotation(FRotator(-33., 145., 0.));
+		Sun->SetLightColor(FLinearColor(.89f,.88f,.83f));
+		Sun->SetIntensity(3.6f);
+		Fill->SetIntensity(2.f);
+		Mist->SetStartDistance(185.f);
+		Mist->SetFogDensity(.28f);
+		Mist->SetFogHeightFalloff(.045f);
+		Mist->SetFogMaxOpacity(.94f);
+		Mist->SetFogInscatteringColor(FLinearColor(.48f,.54f,.62f));
+		if (auto* Volume = FindComponentByClass<UPostProcessComponent>())
+		{
+			Volume->Settings.bOverride_ColorSaturation = true;
+			Volume->Settings.ColorSaturation = FVector4(1.,1.,1.,.73);
+		}
+	}
 	if (bLivingVillage) PlaceResidents();
 	if (GetNetMode() == NM_DedicatedServer) return;
 	if (bLivingVillage)
@@ -370,6 +393,7 @@ void ABlackthornSurvey::AttachControls(APlayerController* Player, ABastionfallCh
 	{
 		for (const FName Name : {FName(TEXT("Interact")), FName(TEXT("GuideSite")), FName(TEXT("BuyFirst")),
 			FName(TEXT("BuySecond")), FName(TEXT("TurnLeft")), FName(TEXT("TurnRight")),
+			FName(TEXT("Chart")), FName(TEXT("Kit")), FName(TEXT("Wheel")), FName(TEXT("Cursor")),
 			FName(TEXT("Confirm")), FName(TEXT("Menu")), FName(TEXT("Select")), FName(TEXT("Previous")), FName(TEXT("Next"))})
 		{
 			if (const auto* Action = Held.Find(Name))
@@ -402,6 +426,60 @@ void ABlackthornSurvey::RegisterVisitors()
 
 void ABlackthornSurvey::VillageKey(FName Name)
 {
+	if (Viewer.IsValid())
+		if (auto* UI = Cast<AVillageHUD>(Viewer->GetHUD()); UI && UI->OverlayInput(Name,*this)) return;
+	if (bOrbit && Viewer.IsValid() && Viewer->GetViewTarget()==this)
+	{
+		auto* Book = Viewer->FindComponentByClass<UVillageLedger>();
+		if (!Book) return;
+		auto* UI = Cast<AVillageHUD>(Viewer->GetHUD());
+		if (UI && UI->CommandAction(Name,*this,*Book)) return;
+		if (Book->BoundSlot || Riding)
+		{
+			if (Name==TEXT("Next") || Name==TEXT("Previous"))
+			{
+				const int32 Count = Book->Recruits.Num();
+				for (int32 Offset=1; Offset<Count; ++Offset)
+				{
+					const int32 I = (Riding+Count+(Name==TEXT("Next") ? Offset : -Offset))%Count;
+					if (!I || !IsValid(Book->Recruits[I]) || Book->Recruits[I]->bDown) continue;
+					Book->ServerBind(I);
+					break;
+				}
+			}
+			else if (Name==TEXT("Confirm")) StartWave();
+			else if (Name==TEXT("Interact")) ReleaseView();
+			else if (Name==TEXT("Select") && Riding) Book->ServerStrike(Riding,BindingLook);
+			return;
+		}
+		if (Name==TEXT("Select"))
+		{
+			float X,Y;
+			if (!Viewer->GetMousePosition(X,Y)) return;
+			Chosen = 0;
+			double Best = 52.;
+			for (int32 I=1; I<Book->Recruits.Num(); ++I)
+			{
+				auto* Guard = Book->Recruits[I].Get();
+				FVector2D P;
+				if (!IsValid(Guard) || Guard->bDown ||
+					!Viewer->ProjectWorldLocationToScreen(Guard->GetActorLocation(),P)) continue;
+				const double Gap = FMath::Min(FVector2D::Distance(P,FVector2D(X,Y)),
+					FVector2D::Distance(P,FVector2D(X,Y+24.*(UI ? UI->Unit : 1.f))));
+				if (Gap<Best) { Chosen=I; Best=Gap; }
+			}
+		}
+		if (Name==TEXT("Next") || Name==TEXT("Previous"))
+		{
+			const int32 N = Book->Recruits.Num();
+			for (int32 I=0; I<N; ++I)
+			{
+				Chosen = (Chosen+N+(Name==TEXT("Next") ? 1 : -1))%N;
+				if (IsValid(Book->Recruits[Chosen]) && !Book->Recruits[Chosen]->bDown) break;
+			}
+		}
+		if (Name==TEXT("Interact") && Chosen) Book->ServerBind(Chosen);
+	}
 	if (bOrbit && Name == TEXT("Confirm") && Viewer.IsValid() && Viewer->GetViewTarget() == this)
 	{
 		StartWave();
@@ -434,7 +512,11 @@ void ABlackthornSurvey::Inspect()
 {
 	if (Viewer.IsValid() && Character.IsValid())
 	{
+		// Retain the ash veil without obscuring the entire valley from above.
+		if (IsFirstLight()) Mist->SetFogMaxOpacity(bOrbit ? .28f : .94f);
 		Character->DisableInput(Viewer.Get());
+		CommandCursor(bOrbit);
+		if (auto* Book = Viewer->FindComponentByClass<UVillageLedger>()) Book->ServerCommand(bOrbit);
 		// Keep bookmarked comparisons clear even if the pawn is standing at the lens.
 		Character->GetMesh()->SetVisibility(bOrbit, true);
 		Viewer->SetViewTarget(this);
@@ -444,8 +526,11 @@ void ABlackthornSurvey::Inspect()
 void ABlackthornSurvey::Walk()
 {
 	bOrbit = false;
+	if (IsFirstLight()) Mist->SetFogMaxOpacity(.94f);
 	if (Viewer.IsValid() && Character.IsValid())
 	{
+		CommandCursor(false);
+		if (auto* Book = Viewer->FindComponentByClass<UVillageLedger>()) Book->ServerCommand(false);
 		Character->EnableInput(Viewer.Get());
 		Character->GetMesh()->SetVisibility(false, true);
 		Viewer->SetViewTarget(Character.Get());
@@ -458,8 +543,104 @@ bool ABlackthornSurvey::ShowingTitle() const
 	return HUD && HUD->ShowingTitle();
 }
 
+void ABlackthornSurvey::CommandCursor(bool bShow)
+{
+	if (!Viewer.IsValid() || ServicePoints.IsEmpty()) return;
+	Viewer->bShowMouseCursor = bShow;
+	if (bShow)
+	{
+		FInputModeGameAndUI Mode;
+		Mode.SetHideCursorDuringCapture(false);
+		Viewer->SetInputMode(Mode);
+	}
+	else Viewer->SetInputMode(FInputModeGameOnly());
+}
+
+bool ABlackthornSurvey::ReleaseView()
+{
+	if (!bOrbit || !Viewer.IsValid()) return false;
+	auto* Book = Viewer->FindComponentByClass<UVillageLedger>();
+	if (!Book || (!Riding && !Book->BoundSlot)) return false;
+	Book->ServerBind(0);
+	return true;
+}
+
+void ABlackthornSurvey::UpdateBinding(UVillageLedger& Book, float Seconds)
+{
+	const int32 Slot = Book.BoundSlot;
+	auto* Unit = Slot && Book.Recruits.IsValidIndex(Slot) ? Book.Recruits[Slot].Get() : nullptr;
+	const bool Active = IsValid(Unit) && Book.Roster.Defenders.IsValidIndex(Slot);
+	if (Active && Riding!=Slot)
+	{
+		if (Riding)
+		{
+			Viewer->HiddenActors.Remove(HiddenGuard.Get());
+			Dive = .62f;
+		}
+		Riding = Chosen = Slot;
+		BindingLook = Unit->GetActorRotation();
+		CommandCursor(false);
+		HiddenGuard = Unit;
+		Viewer->HiddenActors.AddUnique(Unit);
+		SendIn = 0.f;
+	}
+	if (!Active && Riding)
+	{
+		Viewer->HiddenActors.Remove(HiddenGuard.Get());
+		HiddenGuard.Reset();
+		Riding = 0;
+		Book.PoseHands(false,false,Seconds);
+		CommandCursor(true);
+	}
+	if (Active)
+	{
+		float X,Y;
+		Viewer->GetInputMouseDelta(X,Y);
+		if (Viewer->bShowMouseCursor) X=Y=0.f;
+		BindingLook.Yaw = FRotator::NormalizeAxis(BindingLook.Yaw+X*.15);
+		BindingLook.Pitch = FMath::Clamp(BindingLook.Pitch-Y*.15,-72.,72.);
+		auto Down = [this](FName Key)
+		{
+			if (Viewer->bShowMouseCursor) return false;
+			const auto* A = Held.Find(Key);
+			return A && Controls->GetBoundActionValue(A->Get()).Get<bool>();
+		};
+		SendIn -= Seconds;
+		if (SendIn<=0.f)
+		{
+			Book.ServerSteer(Slot,FVector2D(int(Down(TEXT("Forward")))-Down(TEXT("Back")),
+				int(Down(TEXT("Right")))-Down(TEXT("Left"))),BindingLook,Down(TEXT("Guard")),Down(TEXT("Run")));
+			SendIn = .025f;
+		}
+		EyePoint = Unit->GetActorLocation()+FVector(0,0,57);
+		Lens->SetFieldOfView(Unit->bArcher && Down(TEXT("Guard")) ? HorizontalFov*.68f : HorizontalFov);
+	}
+	else Lens->SetFieldOfView(HorizontalFov);
+	Dive = FMath::FInterpConstantTo(Dive,Active ? 1.f : 0.f,Seconds,4.f);
+	if (Dive>0.f)
+	{
+		const float T = FMath::SmoothStep(0.f,1.f,Dive);
+		Lens->SetWorldLocationAndRotation(FMath::Lerp(Lens->GetComponentLocation(),EyePoint,T),
+			FQuat::Slerp(Lens->GetComponentQuat(),BindingLook.Quaternion(),T));
+	}
+}
+
 void ABlackthornSurvey::ToggleView()
 {
+	if (ShowingTitle()) return;
+	if (Viewer.IsValid())
+		if (auto* UI=Cast<AVillageHUD>(Viewer->GetHUD()); UI && (!UI->Overlay.IsNone() || UI->bFreeCursor))
+		{
+			UI->SetOverlay(NAME_None,*this);
+			return;
+		}
+	if (ReleaseView()) return;
+	if (Viewer.IsValid() && bOrbit)
+		if (auto* UI = Cast<AVillageHUD>(Viewer->GetHUD()); UI && UI->Shopping())
+		{
+			UI->HandleKey(TEXT("Interact"));
+			return;
+		}
 	if (Viewer.IsValid() && Viewer->GetViewTarget() == this)
 	{
 		Walk();
@@ -473,7 +654,7 @@ void ABlackthornSurvey::ToggleView()
 void ABlackthornSurvey::Overlook()
 {
 	const auto* UI = Viewer.IsValid() ? Cast<AVillageHUD>(Viewer->GetHUD()) : nullptr;
-	if (UI && UI->BlocksRun()) return;
+	if ((UI && (UI->BlocksRun() || UI->Shopping())) || ReleaseView()) return;
 	Focus = FVector::ZeroVector;
 	const FRotator Heading = (-OverviewView).Rotation();
 	Yaw = Heading.Yaw;
@@ -487,7 +668,7 @@ void ABlackthornSurvey::Overlook()
 void ABlackthornSurvey::FrameNorth()
 {
 	const auto* UI = Viewer.IsValid() ? Cast<AVillageHUD>(Viewer->GetHUD()) : nullptr;
-	if (UI && UI->BlocksRun()) return;
+	if ((UI && (UI->BlocksRun() || UI->Shopping())) || ReleaseView()) return;
 	bOrbit = false;
 	Lens->SetWorldLocationAndRotation(NorthView, FRotator(6.66, 180, 0));
 	Inspect();
@@ -496,7 +677,7 @@ void ABlackthornSurvey::FrameNorth()
 void ABlackthornSurvey::FrameGate()
 {
 	const auto* UI = Viewer.IsValid() ? Cast<AVillageHUD>(Viewer->GetHUD()) : nullptr;
-	if (UI && UI->BlocksRun()) return;
+	if ((UI && (UI->BlocksRun() || UI->Shopping())) || ReleaseView()) return;
 	bOrbit = false;
 	Lens->SetWorldLocationAndRotation(GateView, FRotator(14, 0, 0));
 	Inspect();
@@ -512,7 +693,17 @@ void ABlackthornSurvey::ZoomIn()
 {
 	if (bOrbit)
 	{
-		Distance = FMath::Max(4400.f, Distance * .86f);
+		if (!Viewer.IsValid() || Riding || Viewer->IsLookInputIgnored()) return;
+		const auto* UI = Cast<AVillageHUD>(Viewer->GetHUD());
+		if (UI && (UI->Shopping() || UI->BlocksRun())) return;
+		const float Closer = FMath::Max(850.f,Distance*.84f);
+		FVector Origin, Ray;
+		if (Viewer->DeprojectMousePositionToWorld(Origin,Ray) && Ray.Z<-.1)
+		{
+			const FVector Ground = Origin-Ray*(Origin.Z/Ray.Z);
+			Focus = FMath::Lerp(Focus,Ground,1.f-Closer/Distance).GetClampedToMaxSize(7600.);
+		}
+		Distance = Closer;
 	}
 }
 
@@ -520,12 +711,15 @@ void ABlackthornSurvey::ZoomOut()
 {
 	if (bOrbit)
 	{
-		Distance = FMath::Min(MaxDistance, Distance / .86f);
+		if (!Viewer.IsValid() || Riding || Viewer->IsLookInputIgnored()) return;
+		const auto* UI = Cast<AVillageHUD>(Viewer->GetHUD());
+		if (!UI || (!UI->Shopping() && !UI->BlocksRun())) Distance = FMath::Min(MaxDistance, Distance / .84f);
 	}
 }
 
 void ABlackthornSurvey::ToggleGuide()
 {
+	if (ShowingTitle()) return;
 	bGuideVisible = !bGuideVisible;
 	for (ABlackthornBatch* Guide : Guides)
 	{
@@ -630,13 +824,13 @@ void ABlackthornSurvey::Tick(float DeltaSeconds)
 			Book->LocalImpact(7,float(EyeFacing.Yaw+90.));
 			UE_LOG(LogTemp,Display,TEXT("BHCombat preview active marks=%d"),Marks.Num());
 		}
-		Book->PoseHands(bOnFoot, Block && Controls->GetBoundActionValue(Block->Get()).Get<bool>(), DeltaSeconds);
+		if (!Riding) Book->PoseHands(bOnFoot, Block && Controls->GetBoundActionValue(Block->Get()).Get<bool>(), DeltaSeconds);
 	}
 	Character->SetVillageRun(RunAction && !bOrbit && Viewer->GetViewTarget() == Character.Get()
 		&& (!VillageUI || !VillageUI->BlocksRun()) && !Viewer->IsMoveInputIgnored()
 		&& Controls->GetBoundActionValue(RunAction->Get()).Get<bool>());
 
-	if (bOrbit)
+	if (bOrbit && !Riding && Dive==0.f && (!VillageUI || (!VillageUI->Shopping() && !VillageUI->BlocksRun())))
 	{
 		auto Down = [this](FName Name) -> float
 		{
@@ -648,8 +842,23 @@ void ABlackthornSurvey::Tick(float DeltaSeconds)
 		Pitch = FMath::Clamp(Pitch + Tilt * 36.f * DeltaSeconds, -82.f, -39.f);
 		const FVector Pan(Down(TEXT("Forward")) - Down(TEXT("Back")), Down(TEXT("Right")) - Down(TEXT("Left")), 0);
 		Focus += FRotator(0, Yaw, 0).RotateVector(Pan.GetSafeNormal()) * Distance * DeltaSeconds * .54;
-		Focus = Focus.GetClampedToMaxSize(6200.);
+		Focus = Focus.GetClampedToMaxSize(7600.);
+		if (ServicePoints.IsEmpty()) PositionCamera();
+	}
+	if (bOrbit && !ServicePoints.IsEmpty())
+	{
 		PositionCamera();
+		if (auto* Book = Viewer->FindComponentByClass<UVillageLedger>())
+		{
+			if (BastionHP && Wave && !Book->LeaderMove.IsNearlyZero())
+				Character->AddMovementInput(Book->LeaderMove,.65f,true);
+			UpdateBinding(*Book,DeltaSeconds);
+			if (Riding)
+			{
+				const auto* GuardKey = Held.Find(TEXT("Guard"));
+				Book->PoseHands(false,GuardKey && Controls->GetBoundActionValue(GuardKey->Get()).Get<bool>(),DeltaSeconds);
+			}
+		}
 	}
 	UpdateWeather(DeltaSeconds);
 }
@@ -662,6 +871,7 @@ void ABlackthornSurvey::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 	DOREPLIFETIME(ABlackthornSurvey, BastionHP);
 	DOREPLIFETIME(ABlackthornSurvey, Remaining);
 	DOREPLIFETIME(ABlackthornSurvey, bPreparingWave);
+	DOREPLIFETIME(ABlackthornSurvey, NextWaveAt);
 	DOREPLIFETIME(ABlackthornSurvey, IncomingRoads);
 	DOREPLIFETIME(ABlackthornSurvey, OpenDoors);
 	DOREPLIFETIME(ABlackthornSurvey, WeatherId);
@@ -694,6 +904,7 @@ void ABlackthornSurvey::SkipTime()
 
 void ABlackthornSurvey::ToggleStorm()
 {
+	if (ShowingTitle() || IsFirstLight()) return;
 	if (!bLivingVillage) bStorm = !bStorm;
 	else ChangeWeather(HollowCycle::Events[WeatherId].Rain > 0.f ? HollowCycle::Clear : HollowCycle::Squall);
 }

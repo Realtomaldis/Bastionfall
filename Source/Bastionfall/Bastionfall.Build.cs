@@ -28,7 +28,7 @@ public class Bastionfall : ModuleRules
 		{
 			PrivateDependencyModuleNames.AddRange(new[] { "UnrealEd", "AssetTools", "AnimGraph", "BlueprintGraph", "Kismet", "KismetCompiler", "AssetRegistry", "MeshDescription", "StaticMeshDescription" });
 		}
-		PrivateDependencyModuleNames.Add("SlateCore");
+		PrivateDependencyModuleNames.AddRange(new[] { "SlateCore", "MediaAssets", "AudioMixer" });
 		RuntimeDependencies.Add("$(ProjectDir)/Resources/Village/*", StagedFileType.UFS);
 
 		PublicIncludePaths.AddRange(new string[] {

@@ -4,10 +4,12 @@
 #include "Blackthorn/EndlessRules.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Blackthorn/VillageLedger.h"
+#include "Blackthorn/VillageGuard.h"
 #include "Engine/Canvas.h"
 #include "Engine/Font.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 
@@ -18,18 +20,18 @@ namespace
 		return FLinearColor::FromSRGBColor(FColor(R, G, B, A));
 	}
 
-	const FLinearColor Milk = VillageColour(255, 250, 242);
-	const FLinearColor Saffron = VillageColour(255, 191, 74);
-	const FLinearColor Brass = VillageColour(153, 115, 59);
-	const FLinearColor Night = VillageColour(3, 0, 23);
-	const FLinearColor Glass = VillageColour(3, 0, 23, 232);
-	const FLinearColor Cloth = VillageColour(25, 24, 46);
-	const FLinearColor Pewter = VillageColour(70, 68, 82);
-	const FLinearColor Silver = VillageColour(196, 196, 209);
-	const FLinearColor HealthGreen = VillageColour(112, 219, 73);
-	const FLinearColor Chilli = VillageColour(215, 54, 46);
-	const FLinearColor Coral = VillageColour(255, 152, 130);
-	const FLinearColor Ice = VillageColour(96, 187, 251);
+	const FLinearColor Milk = VillageColour(242,239,229);
+	const FLinearColor Saffron = VillageColour(245,185,20);
+	const FLinearColor Brass = VillageColour(183,143,45);
+	const FLinearColor Night = VillageColour(20,21,22);
+	const FLinearColor Glass = VillageColour(20,21,22,241);
+	const FLinearColor Cloth = VillageColour(57,69,72,235);
+	const FLinearColor Pewter = VillageColour(102,122,127);
+	const FLinearColor Silver = VillageColour(165,188,194);
+	const FLinearColor HealthGreen = VillageColour(22,200,121);
+	const FLinearColor Chilli = VillageColour(200,50,50);
+	const FLinearColor Coral = VillageColour(255,114,103);
+	const FLinearColor Ice = VillageColour(38,157,184);
 	const FLinearColor ClearTint(1.f, 1.f, 1.f, 1.f);
 
 	FString KeyLabel(const ABlackthornSurvey& Map, FName Action)
@@ -73,34 +75,28 @@ void AVillageHUD::Trim(float X, float Y, float W, float H, int32 U, int32 V, int
 
 void AVillageHUD::Frame(float X, float Y, float W, float H, FLinearColor Fill, FLinearColor Border, float Radius)
 {
-	// Nine-slice the scalloped corners so long and short panels keep the same trim.
-	if (!Ornament)
+	// Dry paint runs past the box, keeping the text and hit target inside the solid area.
+	if (!Brush)
 	{
-		DrawRect(Fill, Left + X * Unit, Top + Y * Unit, W * Unit, H * Unit);
+		DrawRect(Fill,Left+X*Unit,Top+Y*Unit,W*Unit,H*Unit);
 		return;
 	}
-	const int32 UV[] = {4, 40, 88, 124};
-	const float PX[] = {X, X + Radius, X + W - Radius, X + W};
-	const float PY[] = {Y, Y + Radius, Y + H - Radius, Y + H};
-	for (int32 Layer = 0; Layer < 2; ++Layer)
+	const float Bleed = FMath::Clamp(Radius*.45f,2.f,7.f);
+	DrawTexture(Brush,Left+(X-Bleed)*Unit,Top+(Y-2)*Unit,(W+2*Bleed)*Unit,(H+4)*Unit,
+		0,0,1,1,Fill);
+	if (H>28 && W>75)
 	{
-		for (int32 Row = 0; Row < 3; ++Row)
-		{
-			for (int32 Col = 0; Col < 3; ++Col)
-			{
-				if (Layer && Row == 1 && Col == 1) continue;
-				Trim(PX[Col], PY[Row], PX[Col+1] - PX[Col], PY[Row+1] - PY[Row],
-					128 * Layer + UV[Col], 256 + UV[Row], UV[Col+1] - UV[Col], UV[Row+1] - UV[Row],
-					Layer ? Border : Fill);
-			}
-		}
+		Border.A *= Border==Saffron ? .98f : .52f;
+		DrawTexture(Brush,Left+(X+6)*Unit,Top+(Y+H-4)*Unit,(W-12)*Unit,
+			(Border.A>.8f ? 4 : 2)*Unit,0,0,1,1,Border);
 	}
 }
 
 void AVillageHUD::Icon(int32 Index, float X, float Y, float Size)
 {
+	const auto Tint = Index==7 ? Chilli : Index==6 || Index==15 ? Saffron : Milk;
 	if (Icons) DrawTexture(Icons, Left + (X - Size / 2) * Unit, Top + (Y - Size / 2) * Unit,
-		Size * Unit, Size * Unit, (Index % 4) * .25f, (Index / 4) * .25f, .25f, .25f);
+		Size * Unit, Size * Unit, (Index % 4) * .25f, (Index / 4) * .25f, .25f, .25f,Tint);
 }
 
 void AVillageHUD::Portrait(int32 ClassId, float X, float Y, float Size)
@@ -123,10 +119,17 @@ void AVillageHUD::Button(FName Action, const FString& Text, float X, float Y, fl
 	const bool bHover = bEnabled && Control(Action, X, Y, W, 52);
 	const bool bGold = bEnabled && bActive;
 	const FLinearColor Colour = bGold ? Night : bHover ? Saffron : bEnabled ? Milk : Silver;
-	Frame(X, Y, W, 52, bGold ? Saffron : bHover ? Cloth : Night, bEnabled ? Saffron : Pewter, 10);
-	if (bGold) Frame(X + 3, Y + 3, W - 6, 46, bHover ? VillageColour(255, 214, 116) : Saffron, Night, 8);
-	for (float CX : {X + 18, X + W - 18})
-		Trim(CX - 6, Y + 19, 12, 14, 112, 423, 32, 51, Colour);
+	Frame(X, Y, W, 52, bGold ? Saffron : bHover ? Cloth : Night, bGold || bHover ? Saffron : Pewter, 10);
+	if (bGold || bHover)
+	{
+		const float AX = Left+(X+21)*Unit, AY = Top+(Y+26)*Unit;
+		for (float Side : {-1.f,1.f})
+		{
+			DrawLine(AX,AY-11*Unit,AX+Side*7*Unit,AY,Colour,2*Unit);
+			DrawLine(AX,AY+11*Unit,AX+Side*7*Unit,AY,Colour,2*Unit);
+		}
+		DrawLine(AX,AY-15*Unit,AX,AY+15*Unit,Colour,1.5f*Unit);
+	}
 	Label(Text, X + W / 2, Y + 25, 31, Colour, W - 62, true, true);
 }
 
@@ -152,16 +155,20 @@ void AVillageHUD::DrawTitle(const ABlackthornSurvey& Map)
 	{
 		Icon(14, 296, 78, 68);
 		Label(TEXT("Bastionfall"), 298, 171, 123, Night, 510, true, true);
-		Label(TEXT("Bastionfall"), 296, 167, 123, Milk, 510, true, true);
+		Label(TEXT("Bastionfall"), 296, 167, 123, Saffron, 510, true, true);
 		Label(TEXT("THE  SEVENTEENTH  WINTER"), 296, 235, 30, Saffron, 424, true, true);
-		Trim(166, 235, 260, 82, 0, 384, 255, 127, Brass);
+		Frame(125,266,342,5,Saffron,Saffron);
 
+		if (Map.bEndlessReady && !Map.Wave && !bEntered && GetNetMode() == NM_Standalone)
+			Button(TEXT("Story"), TEXT("Story Mode"), 78, 359, 330, MenuIndex == 4);
 		Button(TEXT("EnterVillage"), bEntered ? TEXT("Resume") : TEXT("Enter village"), 78, 427, 330, MenuIndex == 0);
 		Button(TEXT("GuidePage"), TEXT("Field guide"), 78, 495, 330, MenuIndex == 1);
 		Button(TEXT("CreditsPage"), TEXT("Credits"), 78, 563, 330, MenuIndex == 2);
 		if (Map.bEndlessReady && Map.HasAuthority() && !Map.Wave)
 			Button(TEXT("Endless"), TEXT("Endless"), 78, 631, 330, MenuIndex == 3);
-		Label(TEXT("Blackthorn Hollow"), 80, 738, 32, Milk, 386, false, true);
+		if (Map.IsFirstLight())
+			Button(TEXT("ReturnVillage"), TEXT("Main menu"), 78, 631, 330, MenuIndex == 3);
+		Label(Map.IsFirstLight() ? TEXT("First Light") : TEXT("Blackthorn Hollow"), 80, 738, 32, Milk, 386, false, true);
 		Frame(974, 726, 432, 52, Glass, Pewter);
 		Label(FString::Printf(TEXT("%s / %s   Navigate       %s   Select"), *KeyLabel(Map, TEXT("TurnLeft")),
 			*KeyLabel(Map, TEXT("TurnRight")), *KeyLabel(Map, TEXT("Confirm"))), 1190, 752, 24, Milk, 391, true);
@@ -171,7 +178,7 @@ void AVillageHUD::DrawTitle(const ABlackthornSurvey& Map)
 	const bool bGuide = Page == EPage::Guide;
 	Frame(304, 129, 832, 548, Glass, Brass, 18);
 	Label(bGuide ? TEXT("Field guide") : TEXT("Credits"), 720, 191, 55, Milk, 640, true, true);
-	Trim(626, 203, 188, 66, 0, 384, 255, 127, Saffron);
+	Frame(620,226,200,5,Saffron,Saffron);
 	auto Row = [this](int32 Index, const FString& Keys, const FString& Meaning)
 	{
 		const float Y = 276 + Index * 48;
@@ -183,7 +190,7 @@ void AVillageHUD::DrawTitle(const ABlackthornSurvey& Map)
 	{
 		auto Key = [&Map](FName Name){ return KeyLabel(Map, Name); };
 		Row(0, TEXT("W A S D  /  Mouse"), FString::Printf(TEXT("Walk and look    /    Hold %s to run"), *Key(TEXT("Run"))));
-		Row(1, Key(TEXT("GuideSite")), TEXT("Cycle destinations or hide the guide"));
+		Row(1, TEXT("M   /   I   /   R   /   H"), TEXT("Map   /   Equipment   /   Gear wheel   /   Guide"));
 		Row(2, Key(TEXT("Interact")), TEXT("Use a counter or close its panel"));
 		Row(3, FString::Printf(TEXT("%s / %s"), *Key(TEXT("TurnLeft")), *Key(TEXT("TurnRight"))), TEXT("Change defender or compare recruits"));
 		Row(4, FString::Printf(TEXT("%s / %s    %s"), *Key(TEXT("BuyFirst")), *Key(TEXT("BuySecond")), *Key(TEXT("Confirm"))),
@@ -198,7 +205,7 @@ void AVillageHUD::DrawTitle(const ABlackthornSurvey& Map)
 		Row(0, TEXT("World"), TEXT("Bastionfall   /   Blackthorn Hollow"));
 		Row(1, TEXT("Engine"), TEXT("Unreal Engine 5   /   Epic Games"));
 		Row(2, TEXT("Art"), TEXT("Blackthorn buildings, guards and insignia"));
-		Row(3, TEXT("UI reference"), TEXT("Becastled Game UX/UI Design   /   Behance"));
+		Row(3, TEXT("Interface"), TEXT("Blackthorn   /   Painted field guide"));
 		Row(4, TEXT("Titles"), TEXT("Alegreya SC   /   The Alegreya Project Authors"));
 		Row(5, TEXT("Text"), TEXT("Andika   /   SIL International"));
 		Row(6, TEXT("Fonts"), TEXT("SIL Open Font License 1.1"));
@@ -210,24 +217,34 @@ void AVillageHUD::DrawForecast(const ABlackthornSurvey& Map, float Y)
 {
 	if (!Map.bPreparingWave || !Map.BastionHP || Map.IncomingRoads.IsEmpty()) return;
 	const TCHAR* Names[] = {TEXT("North"),TEXT("East"),TEXT("South"),TEXT("West")};
-	const float Width = 480.f / Map.IncomingRoads.Num();
+	const float Width = 86.f;
+	const bool Timed = Map.NextWaveAt>0.;
+	const float Extra = Timed ? 148.f : 0.f;
+	const float Half = (244.f + Extra + Width * Map.IncomingRoads.Num()) * .5f;
 	const double ForecastYaw = PlayerOwner->PlayerCameraManager ?
 		PlayerOwner->PlayerCameraManager->GetCameraRotation().Yaw : PlayerOwner->GetControlRotation().Yaw;
-	Frame(299,Y-23,842,46,Night,Brass);
-	Label(TEXT("Incoming"),320,Y,23,Saffron,112,false,true);
+	Frame(720-Half,Y-18,Half*2,36,Glass,Brass);
+	Label(TEXT("Incoming"),733-Half,Y,19,Saffron,78,false,true);
 	for (int32 I=0; I<Map.IncomingRoads.Num(); ++I)
 	{
 		const int32 Road = Map.IncomingRoads[I];
 		if (Road < 0 || Road >= 4) continue;
-		const float X = 449.f + Width*I;
+		const float X = 822.f-Half + Width*I;
 		const double Angle = FMath::DegreesToRadians(90.*Road-ForecastYaw);
 		const float DX = float(FMath::Sin(Angle)), DY = -float(FMath::Cos(Angle));
 		for (float Side : {-1.f,1.f})
-			DrawLine(Left+(X+9*DX)*Unit,Top+(Y+9*DY)*Unit,
-				Left+(X-6*DX+Side*DY*7)*Unit,Top+(Y-6*DY-Side*DX*7)*Unit,Chilli,3*Unit);
-		Label(FString::Printf(TEXT("%d. %s"),I+1,Names[Road]),X+17,Y,23,Milk,90);
+			DrawLine(Left+(X+6*DX)*Unit,Top+(Y+6*DY)*Unit,
+				Left+(X-4*DX+Side*DY*5)*Unit,Top+(Y-4*DY-Side*DX*5)*Unit,Chilli,2*Unit);
+		Label(FString::Printf(TEXT("%d. %s"),I+1,Names[Road]),X+12,Y,18,Milk,65);
 	}
-	Label(FString::Printf(TEXT("Clear   +%d crowns"),Endless::Reward(Map.Wave)),927,Y,22,Saffron,197);
+	Label(FString::Printf(TEXT("Clear   +%d crowns"),Endless::Reward(Map.Wave)),720+Half-139-Extra,Y,18,Saffron,126);
+	if (Timed)
+	{
+		const int32 Seconds=FMath::Clamp(FMath::CeilToInt(Map.NextWaveAt-Map.Clock()),0,60);
+		FString Countdown=FString::Printf(TEXT("%d:%02d"),Seconds/60,Seconds%60);
+		if (Map.HasAuthority()) Countdown+=FString::Printf(TEXT("   [%s] Start"),*KeyLabel(Map,TEXT("Confirm")));
+		Label(Countdown,720+Half-147,Y,18,Seconds<=10 ? Coral : Milk,136);
+	}
 }
 
 void AVillageHUD::DrawGuide(const ABlackthornSurvey& Map, const UVillageLedger& Ledger, EVillageSite Nearby)
@@ -243,36 +260,32 @@ void AVillageHUD::DrawGuide(const ABlackthornSurvey& Map, const UVillageLedger& 
 				720,436,27,Milk,560,true);
 			return;
 		}
-		const int32 HP = Roster.Defenders[0].Health;
-		const FString State = !HP ? FString(TEXT("Downed   /   Recovering")) :
-			Map.bPreparingWave ? (Map.HasAuthority()
-				? FString::Printf(TEXT("[%s] Start wave"), *KeyLabel(Map, TEXT("Confirm")))
-				: FString(TEXT("Waiting for host"))) :
-			FString::Printf(TEXT("%d enemies   /   %d HP"), Map.Remaining, HP);
-		Frame(391,104,658,48,Glass,Brass);
-		DrawForecast(Map,181);
-		Label(FString::Printf(TEXT("Endless   /   Wave %d     Bastion %d / 500     %s"), Map.Wave, Map.BastionHP, *State),
-			720,128,25,Saffron,630,true);
+		DrawForecast(Map,38);
 	}
-	Frame(35, 30, 254, 60, Glass, Brass);
-	Price(Roster.Crowns, 99, 60);
-	Icon(14, 183, 59, 31);
-	Label(FString::FromInt(Roster.Defenders.Num()), 206, 60, 24, Milk, 76);
+	const bool Forecast = Map.bPreparingWave && Map.Wave && !Map.IncomingRoads.IsEmpty();
+	Frame(26,20,160,36,Glass,Brass);
+	Icon(6,47,38,22);
+	Label(FString::FromInt(Roster.Crowns),65,38,20,Saffron,54);
+	Icon(14,128,38,21);
+	Label(FString::FromInt(Roster.Defenders.Num()),146,38,19,Milk,31);
 	if (Map.bLivingVillage)
 	{
 		const int32 Minutes = Map.MinuteOfDay();
 		const int32 Sky = Map.CurrentWeather();
 		const TCHAR* Weather[] = {TEXT("Clear"), TEXT("Cloudy"), TEXT("Fog"), TEXT("Showers"), TEXT("Storm")};
-		Frame(1151, 30, 254, 60, Glass, Brass);
-		Icon(Sky ? 9 + Sky : (Minutes < 360 || Minutes >= 1080 ? 9 : 8), 1189, 60, 38);
-		Label(Weather[Sky], 1221, 60, 26, Milk, 88);
-		Label(FString::Printf(TEXT("%02d:%02d"), Minutes / 60, Minutes % 60), 1320, 60, 26, Saffron, 70);
+		Frame(1238,20,176,36,Glass,Brass);
+		Icon(Sky ? 9 + Sky : (Minutes < 360 || Minutes >= 1080 ? 9 : 8),1259,38,23);
+		Label(Weather[Sky],1279,38,18,Milk,64);
+		Label(FString::Printf(TEXT("%02d:%02d"),Minutes/60,Minutes%60),1351,38,19,Saffron,53);
 	}
 	if (Map.InCommandView())
 	{
-		Frame(485, 30, 470, 60, Glass, Brass);
-		Label(TEXT("Command view"), 526, 60, 33, Saffron, 206, false, true);
-		Label(FString::Printf(TEXT("[%s]   Return on foot"), *KeyLabel(Map, TEXT("View"))), 751, 60, 24, Milk, 181);
+		if (!Forecast)
+		{
+			Frame(566,20,308,36,Glass,Brass);
+			Label(TEXT("Command view"),582,38,20,Saffron,133,false,true);
+			Label(FString::Printf(TEXT("[%s] Return on foot"),*KeyLabel(Map,TEXT("View"))),720,38,18,Milk,141);
+		}
 		Frame(35, 729, 587, 49, Glass, Brass);
 		Label(FString::Printf(TEXT("%s %s %s %s   Pan       %s / %s   Rotate       %s / %s   Tilt"),
 			*KeyLabel(Map, TEXT("Forward")), *KeyLabel(Map, TEXT("Left")), *KeyLabel(Map, TEXT("Back")),
@@ -288,19 +301,15 @@ void AVillageHUD::DrawGuide(const ABlackthornSurvey& Map, const UVillageLedger& 
 		const double Angle = FMath::DegreesToRadians(Offset.Rotation().Yaw - PlayerOwner->GetControlRotation().Yaw);
 		const float DX = static_cast<float>(FMath::Sin(Angle));
 		const float DY = -static_cast<float>(FMath::Cos(Angle));
-		Frame(510, 30, 420, 60, Glass, Brass);
-		for (float Side : {-1.f, 1.f})
-		{
-			DrawLine(Left + (546 + DX * 11) * Unit, Top + (60 + DY * 11) * Unit,
-				Left + (546 - DX * 8 + Side * DY * 9) * Unit, Top + (60 - DY * 8 - Side * DX * 9) * Unit, Saffron, 3 * Unit);
-		}
-		Label(FString::Printf(TEXT("%s    /    %.0f m"), UVillageLedger::Title(Destination), Offset.Size2D() / 100.),
-			575, 60, 28, Milk, 211, false, true);
-		Label(FString::Printf(TEXT("[%s]  Next"), *GuideKey), 809, 60, 23, Saffron, 105);
+		const float Y = Forecast ? 80.f : 38.f;
+		Frame(550,Y-18,340,36,Glass,Brass);
+		for (float Side : {-1.f,1.f})
+			DrawLine(Left+(579+DX*8)*Unit,Top+(Y+DY*8)*Unit,
+				Left+(579-DX*6+Side*DY*6)*Unit,Top+(Y-DY*6-Side*DX*6)*Unit,Saffron,2*Unit);
+		Label(FString::Printf(TEXT("%s    /    %.0f m"),UVillageLedger::Title(Destination),Offset.Size2D()/100.),
+			604,Y,20,Milk,174,false,true);
+		Label(FString::Printf(TEXT("[%s] Next"),*GuideKey),799,Y,18,Saffron,78);
 	}
-	Frame(35, 729, 314, 49, Glass, Brass);
-	Label(FString::Printf(TEXT("[%s]  Village guide      [%s]  Menu"), *GuideKey, *KeyLabel(Map, TEXT("Menu"))),
-		192, 753, 23, Milk, 276, true);
 	if (Nearby != EVillageSite::None)
 	{
 		Frame(454, 692, 532, 74, Glass, Saffron);
@@ -319,11 +328,15 @@ void AVillageHUD::Stats(const FVillageDefender& Member, float X, float Y)
 {
 	auto Row = [this, X](int32 Symbol, const TCHAR* Name, float CY, int32 Value, int32 Limit, FLinearColor Colour)
 	{
-		Icon(Symbol, X + 12, CY, 25);
+		if (Symbol!=7) Icon(Symbol, X + 12, CY, 25);
 		Label(Name, X + 35, CY, 25, Milk, 88);
+		if (Symbol==7) Hearts(X+127,CY-11,Value,Limit,23);
 		const float Width = 134 * Unit;
-		DrawRect(Night, Left + (X + 127) * Unit, Top + (CY - 5) * Unit, Width, 10 * Unit);
-		DrawRect(Colour, Left + (X + 127) * Unit, Top + (CY - 5) * Unit, Width * Value / Limit, 10 * Unit);
+		if (Symbol!=7)
+		{
+			DrawRect(Night, Left + (X + 127) * Unit, Top + (CY - 5) * Unit, Width, 10 * Unit);
+			DrawRect(Colour, Left + (X + 127) * Unit, Top + (CY - 5) * Unit, Width * Value / Limit, 10 * Unit);
+		}
 		const FString Amount = Symbol == 7 ? FString::Printf(TEXT("%d/%d"), Value, Limit) : FString::FromInt(Value);
 		Label(Amount, X + 308, CY, 25, Milk, 80, true);
 	};
@@ -343,7 +356,7 @@ void AVillageHUD::DrawOffer(const ABlackthornSurvey& Map, const FVillageRoster& 
 	const bool bHover = Control(Key, X, 236, 412, 380);
 	const bool bSelected = Choice == Index;
 	Frame(X, 236, 412, 380, Cloth, bSelected ? Saffron : bHover ? Milk : Pewter, 15);
-	if (bSelected) Frame(X + 4, 240, 404, 372, Cloth, Brass, 11);
+	if (bSelected) Frame(X+12,238,388,6,Saffron,Saffron);
 	Frame(X + 18, 253, 44, 39, bSelected ? Saffron : Night, Brass, 8);
 	Label(KeyLabel(Map, Key), X + 40, 272, 28, bSelected ? Night : Milk, 32, true, true);
 	if (Offer.Price) Price(Offer.Price, X + 349, 272);
@@ -460,13 +473,13 @@ void AVillageHUD::DrawPanel(const ABlackthornSurvey& Map, const UVillageLedger& 
 {
 	const FVillageRoster& Roster = Ledger.GetRoster();
 	const int32 Count = Roster.Defenders.Num();
-	DrawRect(VillageColour(3, 0, 23, 113), 0, 0, Canvas->SizeX, Canvas->SizeY);
+	DrawRect(VillageColour(20,21,22,138), 0, 0, Canvas->SizeX, Canvas->SizeY);
 	Frame(248, 64, 944, 652, Glass, Brass, 20);
 	DrawForecast(Map,34);
 	Price(Roster.Crowns, 344, 115);
-	Label(UVillageLedger::Title(OpenSite), 720, 114, 54, Milk, 478, true, true);
-	Trim(407, 86, 118, 58, 0, 384, 255, 127, Brass);
-	Trim(915, 86, 118, 58, 0, 384, 255, 127, Brass);
+	Label(UVillageLedger::Title(OpenSite), 720, 114, 54, Saffron, 478, true, true);
+	Frame(562,141,316,4,Saffron,Saffron);
+
 	const bool bClose = Control(TEXT("Interact"), 1044, 93, 104, 44);
 	Frame(1044, 93, 104, 44, bClose ? Chilli : Cloth, bClose ? Milk : Pewter, 8);
 	Label(FString::Printf(TEXT("%s   Exit"), *KeyLabel(Map, TEXT("Interact"))), 1096, 115, 23, Milk, 84, true);
@@ -526,4 +539,315 @@ void AVillageHUD::DrawPanel(const ABlackthornSurvey& Map, const UVillageLedger& 
 	Frame(525, 756, 390, 38, Glass, Pewter, 7);
 	Label(FString::Printf(TEXT("[%s / %s]   Select       [%s]   Confirm"), *KeyLabel(Map, TEXT("BuyFirst")),
 		*KeyLabel(Map, TEXT("BuySecond")), *KeyLabel(Map, TEXT("Confirm"))), 720, 775, 24, Milk, 352, true);
+}
+
+// The chart and equipment screens are local overlays. Combat continues on the host.
+void AVillageHUD::SetOverlay(FName Mode, ABlackthornSurvey& Map)
+{
+	const bool WasOpen = !Overlay.IsNone() || bFreeCursor;
+	bFreeCursor = Mode==TEXT("Cursor");
+	Overlay = bFreeCursor ? NAME_None : Mode;
+	const bool Opened = !Mode.IsNone();
+	if (Opened!=WasOpen)
+	{
+		if (APawn* Pawn=PlayerOwner->GetPawn())
+		{
+			if (Opened) Pawn->DisableInput(PlayerOwner);
+			else if (PlayerOwner->GetViewTarget()==Pawn) Pawn->EnableInput(PlayerOwner);
+		}
+		Map.CommandCursor(Opened || (Map.InCommandView() && !Map.Riding));
+	}
+	Controls.Reset();
+	Cue(Opened ? TEXT("Page") : TEXT("Close"),.28f);
+}
+
+bool AVillageHUD::OverlayInput(FName Key, ABlackthornSurvey& Map)
+{
+	if (ShowingTitle() || Shopping() || !Map.BastionHP ||
+		(!Map.InCommandView() && PlayerOwner->GetViewTarget()!=PlayerOwner->GetPawn())) return false;
+	if (Key==TEXT("Chart") || Key==TEXT("Kit") || Key==TEXT("Wheel"))
+	{
+		SetOverlay(Overlay==Key ? NAME_None : Key,Map);
+		return true;
+	}
+	if (Key==TEXT("Cursor") && Overlay.IsNone() && (!Map.InCommandView() || Map.Riding))
+	{
+		SetOverlay(bFreeCursor ? NAME_None : Key,Map);
+		return true;
+	}
+	if (Key==TEXT("Select"))
+	{
+		float X,Y;
+		if (Mouse(X,Y))
+		{
+			if (Overlay.IsNone() && X>=1258 && X<=1414 && Y>=612 && Y<=786)
+			{
+				SetOverlay(TEXT("Chart"),Map);
+				return true;
+			}
+			if (Overlay==TEXT("Kit"))
+			{
+				for (int32 I=0; I<8; ++I)
+				{
+					const float U=512+116*(I%3), V=245+116*(I/3);
+					if (X>=U && X<U+106 && Y>=V && Y<V+106)
+					{
+						GearIndex=I;
+						return true;
+					}
+				}
+			}
+			if (Overlay==TEXT("Wheel"))
+			{
+				SetOverlay(TEXT("Kit"),Map);
+				return true;
+			}
+		}
+	}
+	if (Overlay.IsNone() && !bFreeCursor) return false;
+	if (Key==TEXT("Next") || Key==TEXT("Previous"))
+		GearIndex=(GearIndex+(Key==TEXT("Next") ? 1 : 7))%8;
+	if (Key==TEXT("Menu") || Key==TEXT("Interact") || Key==TEXT("Select") || Key==TEXT("Confirm"))
+		SetOverlay(NAME_None,Map);
+	return true;
+}
+
+void AVillageHUD::Hearts(float X,float Y,int32 HP,int32 Max,float Size)
+{
+	if (!Icons || Max<=0) return;
+	for (int32 I=0; I<5; ++I)
+	{
+		const float Ratio=FMath::Clamp(5.f*HP/Max-I,0.f,1.f);
+		const float U=Left+(X+I*Size*1.1f)*Unit,V=Top+Y*Unit,S=Size*Unit;
+		DrawTexture(Icons,U,V,S,S,.75f,.25f,.25f,.25f,VillageColour(112,125,128));
+		if (Ratio>0.f) DrawTexture(Icons,U,V,S*Ratio,S,.75f,.25f,.25f*Ratio,.25f,Chilli);
+	}
+}
+
+void AVillageHUD::DrawField(const ABlackthornSurvey& Map,const UVillageLedger& Ledger)
+{
+	const auto& Members=Ledger.GetRoster().Defenders;
+	const int32 Who=Map.Riding ? Map.Riding : Map.InCommandView() ? Map.Chosen : 0;
+	const int32 Index=Members.IsValidIndex(Who) ? Who : 0;
+	const auto& Member=Members[Index];
+	if (!Overlay.IsNone())
+	{
+		DrawRect(VillageColour(20,21,22,168),0,0,Canvas->SizeX,Canvas->SizeY);
+		if (Overlay==TEXT("Chart")) DrawChart(Map,Ledger,true);
+		else DrawEquipment(Member,Index,Ledger.GetRoster().Spent);
+		return;
+	}
+	const bool Above=Map.InCommandView() && !Map.Riding;
+	const float X=26, Y=Above ? 654 : 728;
+	Frame(X,Y,186,58,Glass,Pewter);
+	Label(FVillageRoster::Name(Index),X+12,Y+16,19,Saffron,86,false,true);
+	Label(Member.Definition().Name,X+100,Y+16,16,Silver,76);
+	Hearts(X+11,Y+29,Member.Health,Member.MaxHealth(),19);
+	Label(FString::Printf(TEXT("%d/%d"),Member.Health,Member.MaxHealth()),X+122,Y+39,16,Milk,58);
+	DrawChart(Map,Ledger,false);
+}
+
+void AVillageHUD::DrawChart(const ABlackthornSurvey& Map,const UVillageLedger& Ledger,bool Large)
+{
+	const float X=Large ? 563 : 1265, Y=Large ? 90 : 619, S=Large ? 620 : 142;
+	static constexpr int Symbols[]={14,4,0,2,5};
+	if (Large)
+	{
+		Frame(241,76,958,658,Glass,Brass);
+		Label(TEXT("Blackthorn"),273,147,53,Saffron,266,false,true);
+		Label(TEXT("HOLLOW   /   FIELD MAP"),276,197,21,Milk,245);
+		Frame(274,222,232,5,Saffron,Saffron);
+		Label(TEXT("Your position"),307,276,23,Saffron,197);
+		Label(TEXT("Garrison"),307,319,23,Ice,197);
+		Label(TEXT("Raiders"),307,362,23,Coral,197);
+		Label(TEXT("Locations"),274,428,30,Milk,228,false,true);
+		for (int I=0; I<5; ++I)
+		{
+			if (Map.IsFirstLight() && !Map.ServicePoints.Contains(FName(UVillageLedger::Title(EVillageSite(I))))) continue;
+			Icon(Symbols[I],285,471+36*I,24);
+			Label(UVillageLedger::Title(EVillageSite(I)),308,471+36*I,21,Silver,210);
+		}
+		Label(TEXT("[M]   Return to battle"),274,689,23,Saffron,246);
+	}
+	else Frame(1258,612,156,174,Glass,Brass);
+	if (Chart) DrawTexture(Chart,Left+X*Unit,Top+Y*Unit,S*Unit,S*Unit,0,0,1,1);
+	auto Plot=[=](FVector P)
+	{
+		return FVector2D(X+S*(.5+FMath::Clamp(P.Y/16000.,-.48,.48)),
+			Y+S*(.5-FMath::Clamp(P.X/16000.,-.48,.48)));
+	};
+	auto Mark=[this](FVector2D P,float R,FLinearColor Tint)
+	{
+		const float A=Left+P.X*Unit,B=Top+P.Y*Unit;
+		DrawRect(Night,A-(R+2)*Unit,B-(R+2)*Unit,2*(R+2)*Unit,2*(R+2)*Unit);
+		DrawRect(Tint,A-R*Unit,B-R*Unit,2*R*Unit,2*R*Unit);
+	};
+	if (Large)
+	{
+		Mark({285,276},6,Saffron); Mark({285,319},5,Ice); Mark({285,362},5,Chilli);
+	}
+	for (int I=0; I<5; ++I)
+	{
+		const FVector* Door=Map.ServicePoints.Find(FName(UVillageLedger::Title(EVillageSite(I))));
+		if (!Door) continue;
+		const auto P=Plot(*Door);
+		Mark(P,Large ? 13 : 2,Large ? Night : Milk);
+		if (Large) Icon(Symbols[I],P.X,P.Y,23);
+	}
+	FVector Player=PlayerOwner->GetPawn()->GetActorLocation();
+	if (Map.Riding) Mark(Plot(Player),Large ? 5 : 2,Ice);
+	for (int32 I=1; I<Ledger.Recruits.Num(); ++I)
+	{
+		const auto* Soldier=Ledger.Recruits[I].Get();
+		if (!IsValid(Soldier) || !Ledger.GetRoster().Defenders.IsValidIndex(I) || !Ledger.GetRoster().Defenders[I].Health) continue;
+		if (I==Map.Riding) Player=Soldier->GetActorLocation();
+		else Mark(Plot(Soldier->GetActorLocation()),Large ? 4 : 2,Ice);
+	}
+	if (Map.HasAuthority())
+	{
+		for (const auto& Entry: Map.Raiders)
+			if (Entry.IsValid() && Entry->LiveRaider()) Mark(Plot(Entry->GetActorLocation()),Large ? 4 : 2,Chilli);
+	}
+	else
+	{
+		for (TActorIterator<AVillageGuard> It(GetWorld()); It; ++It)
+			if (It->LiveRaider()) Mark(Plot(It->GetActorLocation()),Large ? 4 : 2,Chilli);
+	}
+	const auto Point=Plot(Player);
+	Mark(Point,Large ? 6 : 3,Saffron);
+	const float A=FMath::DegreesToRadians(float(PlayerOwner->PlayerCameraManager->GetCameraRotation().Yaw));
+	const FVector2D Ray(FMath::Sin(A),-FMath::Cos(A));
+	for (float Side : {-1.f,1.f})
+	{
+		const FVector2D Tip=Point+(Ray*1.7+FVector2D(-Ray.Y,Ray.X)*Side)*(Large ? 14. : 7.);
+		DrawLine(Left+Point.X*Unit,Top+Point.Y*Unit,Left+Tip.X*Unit,Top+Tip.Y*Unit,Saffron,1.6f*Unit);
+	}
+	Label(TEXT("N"),X+S*.5f,Y+14,Large ? 27 : 17,Milk,32,true,true);
+	if (!Large) Label(Map.InCommandView() && !Map.Riding ? TEXT("[M]   Map") : TEXT("M  Map   /   Alt  Cursor"),1336,773,17,Saffron,145,true);
+}
+
+void AVillageHUD::DrawEquipment(const FVillageDefender& M,int32 Index,int32 Spent)
+{
+	const bool Bow=M.ClassId==1;
+	const TCHAR* Names[]={Bow ? TEXT("Longbow") : TEXT("Sword"),TEXT("Armour"),TEXT("Iron locket"),
+		TEXT("Hearthstone"),TEXT("Rye loaf"),TEXT("Hearth stew"),TEXT("Vitality"),TEXT("Crowns spent")};
+	const TCHAR* Descriptions[]={Bow ? TEXT("Aim and loose at range") : TEXT("Strike at close range"),
+		TEXT("Protection from attacks"),TEXT("Adds 20 maximum health"),TEXT("Improves food healing"),
+		TEXT("Healing at the food shop"),TEXT("Healing at the food shop"),TEXT("Current and maximum health"),
+		TEXT("Your garrison investment")};
+	const int Symbols[]={4,5,2,3,0,1,7,6};
+	const FString Details[]={FString::Printf(TEXT("Tier %d   /   %d power"),M.Weapon,M.Power()),
+		FString::Printf(TEXT("Tier %d   /   %d armour"),M.Gear,M.Armour()),
+		FString(M.bLocket ? TEXT("Equipped") : TEXT("Available at the chapel")),
+		FString(M.bHearthstone ? TEXT("Equipped") : TEXT("Available at the chapel")),
+		FString::Printf(TEXT("+%d health"),M.Healing(0)),FString::Printf(TEXT("+%d health"),M.Healing(1)),
+		FString::Printf(TEXT("%d / %d"),M.Health,M.MaxHealth()),FString::FromInt(Spent)};
+	float MX,MY;
+	const bool Hover=Mouse(MX,MY);
+	auto Tile = [&](int I,float X,float Y,float Size,bool Selected)
+	{
+		const auto Tint=Selected ? Night : Milk;
+		if (I==0 && Armoury)
+			DrawTexture(Armoury,Left+X*Unit,Top+Y*Unit,Size*Unit,Size*Unit,Bow ? .5f : 0.f,.5f,.5f,.5f,Tint);
+		else if (Icons)
+			DrawTexture(Icons,Left+X*Unit,Top+Y*Unit,Size*Unit,Size*Unit,
+				(Symbols[I]%4)*.25f,(Symbols[I]/4)*.25f,.25f,.25f,Tint);
+	};
+	if (Overlay==TEXT("Wheel"))
+	{
+		if (Hover)
+		{
+			const float A=MX-720,B=MY-405;
+			const float Radius=FMath::Sqrt(A*A+B*B);
+			if (Radius>144 && Radius<287)
+				GearIndex=(FMath::RoundToInt(FMath::Atan2(A,-B)*4.f/PI)+8)%8;
+		}
+		Frame(576,265,288,280,Glass,Pewter);
+		for (int I=0; I<8; ++I)
+		{
+			const float Angle=PI*.25f*I;
+			if (Arc) DrawTexture(Arc,Left+440*Unit,Top+125*Unit,560*Unit,560*Unit,0,0,1,1,
+				I==GearIndex ? Saffron : Glass,BLEND_Translucent,1,false,45.f*I,FVector2D(.5,.5));
+			const float X=720+208*FMath::Sin(Angle),Y=405-208*FMath::Cos(Angle);
+			Tile(I,X-26,Y-26,52,I==GearIndex);
+			const FVector2D Axis(FMath::Sin(Angle),-FMath::Cos(Angle));
+			const FVector2D Rim=FVector2D(720,405)+Axis*252.;
+			for (float Sign : {-1.f,1.f})
+			{
+				const FVector2D Tip=Rim+Axis*7.+FVector2D(Axis.Y,-Axis.X)*Sign*6.;
+				DrawLine(Left+Rim.X*Unit,Top+Rim.Y*Unit,Left+Tip.X*Unit,Top+Tip.Y*Unit,
+					I==GearIndex ? Night : Brass,2*Unit);
+			}
+		}
+		Label(Names[GearIndex],720,367,36,Saffron,230,true,true);
+		Label(Details[GearIndex],720,410,23,Milk,230,true);
+		Label(Descriptions[GearIndex],720,448,20,Silver,240,true);
+		Label(TEXT("Click to inspect     /     R to close"),720,726,24,Milk,430,true);
+		return;
+	}
+	Frame(144,130,1152,550,Glass,Pewter);
+	Label(TEXT("Equipment"),194,186,54,Saffron,460,false,true);
+	Frame(188,222,242,5,Saffron,Saffron);
+	Portrait(M.ClassId,326,374,229);
+	Label(FVillageRoster::Name(Index),326,535,40,Milk,260,true,true);
+	Label(M.Definition().Name,326,576,24,Silver,230,true);
+	Hearts(232,602,M.Health,M.MaxHealth(),35);
+	for (int I=0; I<8; ++I)
+	{
+		const float X=512+116*(I%3),Y=245+116*(I/3);
+		const bool Hot=Hover && MX>=X && MX<X+106 && MY>=Y && MY<Y+106;
+		const bool Active=I==GearIndex;
+		Frame(X,Y,106,106,Active ? Saffron : Cloth,Hot ? Saffron : Pewter);
+		Tile(I,X+23,Y+23,60,Active);
+	}
+	Frame(884,242,360,348,Cloth,Pewter);
+	if (!GearIndex && Armoury)
+		DrawTexture(Armoury,Left+982*Unit,Top+247*Unit,164*Unit,164*Unit,Bow ? .5f : 0.f,0,.5f,.5f);
+	else Icon(Symbols[GearIndex],1064,331,108);
+	Label(Names[GearIndex],1064,424,38,Saffron,320,true,true);
+	Label(Details[GearIndex],1064,481,26,HealthGreen,320,true);
+	Label(Descriptions[GearIndex],1064,527,22,Milk,316,true);
+	Label(TEXT("R   Gear wheel     /     I   Close"),1054,624,23,Silver,352,true);
+}
+
+void AVillageHUD::DrawWaveCall(double Age)
+{
+	const float Alpha = WaveOpacity(Age);
+	if (Alpha<=0.f) return;
+	const bool Fifth = StartedWave%5==0;
+	const FString Text = FString::Printf(TEXT("Wave %d"),StartedWave);
+	auto Fade = [Alpha](FLinearColor Colour)
+	{
+		Colour.A *= Alpha;
+		return Colour;
+	};
+	const auto Ink = Fade(Fifth ? VillageColour(235,46,42) : Saffron);
+	const auto Shadow = Fade(VillageColour(9,7,6,218));
+	if (Brush)
+		DrawTexture(Brush,Left+510*Unit,Top+153*Unit,420*Unit,106*Unit,0,0,1,1,Fade(VillageColour(16,15,14,198)));
+	if (Fifth)
+	{
+		// Keep each spatter fixed as the letters fade.
+		FRandomStream Paint(StartedWave*7919);
+		for (int32 I=0; I<88; ++I)
+		{
+			const float Side = I%2 ? 1.f : -1.f;
+			const float X = 720+Side*Paint.FRandRange(108,242);
+			const float Y = 207+Paint.FRandRange(-54,54);
+			const float R = Paint.FRandRange(1,5);
+			const auto Blood = Fade(I%3 ? VillageColour(133,11,16) : Chilli);
+			DrawLine(Left+X*Unit,Top+Y*Unit,Left+(X+Side*R*1.5f)*Unit,Top+(Y-R)*Unit,Blood,R*Unit);
+		}
+		for (int32 I=0; I<11; ++I)
+		{
+			const float X = 720+Paint.FRandRange(-123,123);
+			const float End = 243+Paint.FRandRange(5,32);
+			const float R = Paint.FRandRange(1,3);
+			DrawLine(Left+X*Unit,Top+242*Unit,Left+X*Unit,Top+End*Unit,Ink,R*Unit);
+			DrawLine(Left+X*Unit,Top+(End-4)*Unit,Left+X*Unit,Top+End*Unit,Ink,1.6f*R*Unit);
+		}
+	}
+	Frame(585,240,270,5,Ink,Ink);
+	Label(Text,722,205,91,Shadow,340,true,true);
+	Label(Text,720,202,91,Ink,340,true,true);
 }

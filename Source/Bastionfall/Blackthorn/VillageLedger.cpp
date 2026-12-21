@@ -2,6 +2,7 @@
 
 #include "Blackthorn/BlackthornSurvey.h"
 #include "Blackthorn/VillageHUD.h"
+#include "BastionfallCharacter.h"
 #include "Blackthorn/VillageGuard.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
@@ -18,6 +19,8 @@ UVillageLedger::UVillageLedger()
 void UVillageLedger::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(UVillageLedger, LeaderMove, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(UVillageLedger, BoundSlot, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(UVillageLedger, Roster, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(UVillageLedger, Recruits, COND_OwnerOnly);
 }
@@ -26,6 +29,7 @@ void UVillageLedger::EndPlay(const EEndPlayReason::Type Reason)
 {
 	if (GetOwner() && GetOwner()->HasAuthority())
 	{
+		ReleaseGuard();
 		for (AVillageGuard* Guard : Recruits)
 		{
 			if (IsValid(Guard)) Guard->Destroy();
@@ -34,6 +38,85 @@ void UVillageLedger::EndPlay(const EEndPlayReason::Type Reason)
 	ArmRig.Clear();
 	for (UStaticMeshComponent* Part : Hands) if (IsValid(Part)) Part->DestroyComponent();
 	Super::EndPlay(Reason);
+}
+
+void UVillageLedger::ReleaseGuard()
+{
+	if (BoundSlot && Recruits.IsValidIndex(BoundSlot))
+	{
+		if (auto* Unit = Recruits[BoundSlot].Get(); IsValid(Unit))
+		{
+			Unit->bDirected = Unit->bBraced = false;
+			Unit->StrikeUntil = Unit->InputUntil = 0.;
+			Unit->Steering = FVector2D::ZeroVector;
+			Unit->Route.clear();
+			Unit->bResumePatrol = !Unit->bForming && Unit->Destination != INDEX_NONE;
+			Unit->PauseLeft = Unit->WalkSpeed = 0.f;
+			Unit->EngageUntil = 0.;
+			Unit->Opponent.Reset();
+			Unit->ForceNetUpdate();
+		}
+	}
+	BoundSlot = 0;
+}
+
+void UVillageLedger::ServerCommand_Implementation(bool bEnabled)
+{
+	auto* PC = CastChecked<APlayerController>(GetOwner());
+	auto* Pawn = Cast<ABastionfallCharacter>(PC->GetPawn());
+	if (!bEnabled) ReleaseGuard();
+	if (bCommanding == bEnabled || !Pawn) return;
+	bCommanding = bEnabled;
+	Rally = Pawn->GetActorLocation();
+	GuardFacing = Pawn->GetActorForwardVector();
+	LeaderMove = FVector::ZeroVector;
+	Duel.Block(false,GetWorld()->GetTimeSeconds());
+	Pawn->ShowGuard(false,0.);
+	PC->ForceNetUpdate();
+}
+
+void UVillageLedger::ServerBind_Implementation(int32 Slot)
+{
+	if (!Slot) { ReleaseGuard(); return; }
+	if (!bCommanding || !Recruits.IsValidIndex(Slot) || !Roster.Defenders.IsValidIndex(Slot) ||
+		Roster.Defenders[Slot].Health <= 0 || !GetSurvey() || !GetSurvey()->BastionHP) return;
+	auto* Unit = Recruits[Slot].Get();
+	if (!IsValid(Unit) || Unit->GetOwner()!=GetOwner() || Unit->RosterSlot!=Slot ||
+		Unit->EnemyKind || Unit->bDown || Unit->bDirected) return;
+	// Validate the replacement before releasing the previous soldier.
+	ReleaseGuard();
+	BoundSlot = Slot;
+	Unit->bDirected = true;
+	Unit->AimView = Unit->GetActorRotation();
+	Unit->bBraced = false;
+	Unit->Route.clear();
+	Unit->Footwork = {};
+	Unit->Partner.Reset();
+	Unit->StrikeUntil = 0.;
+	GetOwner()->ForceNetUpdate();
+}
+
+void UVillageLedger::ServerSteer_Implementation(int32 Slot, FVector2D Axis, FRotator Look, bool bDefend, bool bSprint)
+{
+	if (!Slot || Slot!=BoundSlot || Axis.ContainsNaN() || Look.ContainsNaN()) return;
+	auto* Unit = Recruits[Slot].Get();
+	if (!IsValid(Unit) || Unit->bDown) { ReleaseGuard(); return; }
+	Unit->Steering = Axis.GetSafeNormal();
+	Unit->AimView = Look.GetNormalized();
+	Unit->InputUntil = GetWorld()->GetTimeSeconds()+.28;
+	Unit->bBraced = bDefend && !Unit->bArcher && !Unit->ContactAt && Unit->Stamina >= 8.f;
+	Unit->bSprintHeld = bSprint;
+}
+
+void UVillageLedger::ServerStrike_Implementation(int32 Slot, FRotator Look)
+{
+	if (!Slot || Slot!=BoundSlot || Look.ContainsNaN()) return;
+	auto* Unit = Recruits[Slot].Get();
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (!IsValid(Unit) || Unit->bDown || Unit->bBraced || Unit->ContactAt ||
+		Now < Unit->AttackAt || Now < Unit->HoldUntil) return;
+	Unit->AimView = Look.GetNormalized();
+	Unit->StrikeUntil = Now+.24;
 }
 
 const TCHAR* UVillageLedger::ActivityFor(int32 Slot) const
@@ -102,7 +185,7 @@ EVillageSite UVillageLedger::Nearby()
 
 void UVillageLedger::ServerOrder_Implementation(uint8 Site, int32 Choice, int32 Slot, int32 Revision)
 {
-	if (!Roster.Defenders[0].Health ||
+	if (BoundSlot || !Roster.Defenders[0].Health ||
 		(Roster.Defenders.IsValidIndex(Slot) && !Roster.Defenders[Slot].Health && Site != uint8(EVillageSite::Barracks)))
 	{
 		ClientReceipt(TEXT("Wait for the defender to recover."), false, TEXT("Denied"));
@@ -112,7 +195,10 @@ void UVillageLedger::ServerOrder_Implementation(uint8 Site, int32 Choice, int32 
 	const FVillageOffer Item = Roster.Quote(Requested, Choice, Slot);
 	// Validate against a copy so a blocked yard never spends money or consumes a slot.
 	FVillageRoster Pending = Roster;
-	const TCHAR* Error = Pending.Purchase(Nearby(), Requested, Choice, Slot, Revision);
+	const auto* Village = GetSurvey();
+	const bool bRemote = bCommanding && Village && Village->BastionHP > 0 &&
+		Site < uint8(EVillageSite::None) && Village->ServicePoints.Contains(FName(Title(Requested)));
+	const TCHAR* Error = Pending.Purchase(bRemote ? Requested : Nearby(), Requested, Choice, Slot, Revision);
 	if (Error)
 	{
 		ClientReceipt(Error, false, TEXT("Denied"));

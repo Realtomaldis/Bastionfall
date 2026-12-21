@@ -192,6 +192,6 @@ void ABlackthornSurvey::PoseResidents(double Seconds, float DeltaSeconds)
 			Stand.SetRotation(FRotator(0.,FacingAngle,0.).Quaternion());
 		}
 		Residents[I].Pose(Animate(I,Seconds,Motion.Phase,Motion.Speed,Motion.Greeting),
-			Stand.GetRelativeTransform(GetActorTransform()));
+			Stand.GetRelativeTransform(GetActorTransform()),false,true);
 	}
 }

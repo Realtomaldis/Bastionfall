@@ -30,9 +30,20 @@ public:
 	void UpdateOutfit(const FVillageDefender& Member);
 	int32 GetRosterSlot() const { return RosterSlot; }
 	const TCHAR* Status() const;
+	bool LiveRaider() const { return EnemyKind!=0 && Life>0; }
 
 private:
 	friend class ABlackthornSurvey;
+	friend class UVillageLedger;
+	friend class FBindingTransferTest;
+	bool bDirected = false;
+	bool bResumePatrol = false;
+	FVector2D Steering = FVector2D::ZeroVector;
+	FRotator AimView = FRotator::ZeroRotator;
+	double InputUntil = 0.;
+	double StrikeUntil = 0.;
+	bool bSprintHeld = false;
+	void Drive(float Seconds);
 	bool AnimateCompany(float DeltaSeconds, float Pace, const FTransform& Placement);
 	UPROPERTY(Transient)
 	TObjectPtr<USkeletalMeshComponent> CompanyMesh;

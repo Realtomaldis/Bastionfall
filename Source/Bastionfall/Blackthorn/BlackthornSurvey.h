@@ -92,6 +92,7 @@ class BASTIONFALL_API ABlackthornSurvey : public AActor
 
 public:
 	ABlackthornSurvey();
+	bool IsFirstLight() const { return ActorHasTag(TEXT("FirstLight")); }
 	UPROPERTY(VisibleAnywhere, Category="Village")
 	TMap<FName, FCompanyAppearance> Company;
 
@@ -144,6 +145,8 @@ public:
 	int32 Remaining = 0;
 	UPROPERTY(Replicated)
 	bool bPreparingWave = false;
+	UPROPERTY(Replicated)
+	double NextWaveAt = 0.;
 	UPROPERTY(Replicated)
 	TArray<int32> IncomingRoads;
 	void StartEndless();
@@ -253,6 +256,8 @@ private:
 	int32 UploadedDust = 0;
 	friend class AVillageGuard;
 	friend class AVillageHUD;
+	friend class FBindingTransferTest;
+	friend class FFieldScreens;
 	TArray<TWeakObjectPtr<AVillageGuard>> Raiders;
 	TArray<TWeakObjectPtr<AVillageGuard>> FallenRaiders;
 	float SiegeClock = 0.f;
@@ -345,6 +350,17 @@ private:
 	float Wetness = 0.f;
 	float Fall = 0.f;
 	bool bOrbit = false;
+	friend class UVillageLedger;
+	int32 Chosen = 0;
+	int32 Riding = 0;
+	FRotator BindingLook = FRotator::ZeroRotator;
+	float Dive = 0.f;
+	float SendIn = 0.f;
+	FVector EyePoint = FVector::ZeroVector;
+	TWeakObjectPtr<AVillageGuard> HiddenGuard;
+	bool ReleaseView();
+	void UpdateBinding(class UVillageLedger& Book, float Seconds);
+	void CommandCursor(bool bShow);
 	bool bStorm = false;
 	bool bGuideVisible = false;
 };

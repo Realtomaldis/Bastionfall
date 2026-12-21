@@ -10,6 +10,9 @@ class UVillageLedger;
 class UTexture2D;
 class USoundWave;
 class UAudioComponent;
+class UMediaPlayer;
+class UMediaTexture;
+class UMediaSoundComponent;
 class UFont;
 
 /** Local interface for service maps. Only the ledger can issue a purchase on the host. */
@@ -23,7 +26,7 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void DrawHUD() override;
 	void HandleKey(FName Action);
-	bool BlocksRun() const { return ShowingTitle() || bMenuInput; }
+	bool BlocksRun() const { return ShowingTitle() || bMenuInput || Overlay!=NAME_None; }
 	void Cue(FName Sound, float Volume = .55f);
 	void Threat(FVector Origin, double Remaining, bool bSpell);
 	void ConfirmContact(int32 Kind, float Bearing);
@@ -31,7 +34,47 @@ public:
 	bool ShowingTitle() const { return Page != EPage::Village; }
 
 private:
-	enum class EPage : uint8 { Title, Guide, Credits, Village };
+	friend class ABlackthornSurvey;
+	friend class FFieldScreens;
+	bool Shopping() const { return OpenSite!=EVillageSite::None; }
+	bool CommandAction(FName Action, ABlackthornSurvey& Map, UVillageLedger& Ledger);
+	void DrawCommand(const ABlackthornSurvey& Map, const UVillageLedger& Ledger);
+	int32 RosterPage = 0;
+	FName Overlay;
+	int32 GearIndex = 0;
+	bool bFreeCursor = false;
+	bool OverlayInput(FName Key, ABlackthornSurvey& Map);
+	void SetOverlay(FName Mode, ABlackthornSurvey& Map);
+	void DrawField(const ABlackthornSurvey& Map,const UVillageLedger& Ledger);
+	void DrawChart(const ABlackthornSurvey& Map,const UVillageLedger& Ledger,bool Large);
+	void DrawEquipment(const FVillageDefender& Member,int32 Index,int32 Spent);
+	void Hearts(float X,float Y,int32 HP,int32 Max,float Size);
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> Brush;
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> Chart;
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> Arc;
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> Armoury;
+	enum class EPage : uint8 { Title, Guide, Credits, Village, Prologue };
+	void BeginFirstLight();
+	void DrawFirstLight();
+	void CloseFirstLight();
+	void EnterRuins();
+	UFUNCTION()
+	void IntroEnded();
+	UPROPERTY(Transient)
+	TObjectPtr<UMediaPlayer> IntroPlayer;
+	UPROPERTY(Transient)
+	TObjectPtr<UMediaTexture> IntroScreen;
+	UPROPERTY(Transient)
+	TObjectPtr<UMediaSoundComponent> IntroSound;
+	bool bIntroFinished = false;
+	double IntroProgressAt = 0.;
+	double IntroSeconds = 0.;
+	double RuinsAt = -1.;
+	bool bIntroStarted = false;
 	struct FControl
 	{
 		FName Action;
@@ -95,6 +138,13 @@ private:
 	float DamageBearing = 0.f;
 	int32 LastHP = INDEX_NONE;
 	int32 AnnouncedWave = 0;
+	int32 StartedWave = 0;
+	double WaveStartTime = -10.;
+	void DrawWaveCall(double Age);
+	static float WaveOpacity(double Age)
+	{
+		return Age<0. ? 0.f : float(FMath::Clamp((2.5-Age)/1.5,0.,1.));
+	}
 	double NextCrack = 0.;
 	float Unit = 1.f;
 	float Left = 0.f;
