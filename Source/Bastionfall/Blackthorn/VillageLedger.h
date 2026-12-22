@@ -24,6 +24,7 @@ public:
 
 	static const TCHAR* Title(EVillageSite Site);
 	ABlackthornSurvey* GetSurvey();
+	TWeakObjectPtr<class UStaticMeshComponent> FallenSword;
 	EVillageSite Nearby();
 	const FVillageRoster& GetRoster() const { return Roster; }
 	const TCHAR* ActivityFor(int32 Slot) const;

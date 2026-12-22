@@ -15,6 +15,10 @@
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 #include "TimerManager.h"
+#include "Blackthorn/VillagePose.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 
 namespace FirstLight
 {
@@ -95,6 +99,31 @@ void AVillageHUD::EnterRuins()
 	CloseFirstLight();
 	Page = EPage::Village;
 	bEntered = true;
+	RuinsAt = GetWorld()->GetTimeSeconds();
+	Cue(TEXT("FarCries"), .19f);
+	auto* Book = PlayerOwner->FindComponentByClass<UVillageLedger>();
+	auto* Survey = Book ? Book->GetSurvey() : nullptr;
+	if (Survey && Survey->TroopShapes.IsValidIndex(HollowPose::KitBlade) && Survey->HarnessMaterial)
+	{
+		if (auto* Blade = Survey->TroopShapes[HollowPose::KitBlade].Get())
+		{
+			FVector Ground(2360.,-445.,0.);
+			FHitResult Hit;
+			if (GetWorld()->LineTraceSingleByChannel(Hit,Ground+FVector(0,0,120),Ground-FVector(0,0,150),ECC_Visibility))
+				Ground = Hit.ImpactPoint;
+			auto* Sword = NewObject<UStaticMeshComponent>(Survey);
+			Sword->SetStaticMesh(Blade);
+			Sword->SetMaterial(0,Survey->HarnessMaterial);
+			Sword->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			const FBox Bounds = Blade->GetBoundingBox();
+			const FVector Scale = FVector(3.,10.,110.)/Bounds.GetSize();
+			const FQuat Rotation = FRotationMatrix::MakeFromZX(FVector(-.6,.8,0),FVector::UpVector).ToQuat();
+			Sword->SetWorldTransform(FTransform(Rotation,Ground+FVector(0,0,6)-Rotation.RotateVector(Bounds.GetCenter()*Scale),Scale));
+			Sword->RegisterComponent();
+			Book->FallenSword = Sword;
+			UE_LOG(LogTemp,Display,TEXT("First Light sword at %s"),*Ground.ToString());
+		}
+	}
 	PlayerOwner->FlushPressedKeys();
 	SetMenuInput(false);
 	APlayerCameraManager* Camera = PlayerOwner->PlayerCameraManager;
@@ -103,21 +132,21 @@ void AVillageHUD::EnterRuins()
 	{
 		FScreenshotRequest::RequestScreenshot(TEXT("OnFoot.png"),false,false);
 		FTimerHandle Review, Finish;
-		GetWorldTimerManager().SetTimer(Finish, FTimerDelegate::CreateWeakLambda(this, [this]() { PlayerOwner->ConsoleCommand(TEXT("quit")); }),6.5f,false);
+		GetWorldTimerManager().SetTimer(Finish, FTimerDelegate::CreateWeakLambda(this, [this]() { PlayerOwner->ConsoleCommand(TEXT("quit")); }),13.5f,false);
 		FTimerHandle Command, View;
 		GetWorldTimerManager().SetTimer(Command, FTimerDelegate::CreateWeakLambda(this, [this]() {
 			if (auto* Book = PlayerOwner->FindComponentByClass<UVillageLedger>())
 				if (auto* Map = Book->GetSurvey()) Map->ToggleView();
-		}),2.f,false);
+		}),9.f,false);
 		GetWorldTimerManager().SetTimer(View, FTimerDelegate::CreateWeakLambda(this, []() {
 			FScreenshotRequest::RequestScreenshot(TEXT("RuinsOverview.png"),false,false);
-		}),5.f,false);
+		}),12.f,false);
 		const FVector Start = PlayerOwner->GetPawn()->GetActorLocation();
 		GetWorldTimerManager().SetTimer(Review, FTimerDelegate::CreateWeakLambda(this, [this, Start]()
 		{
 			UE_LOG(LogTemp, Display, TEXT("FirstLight audit movement %.1f cm"), FVector::Distance(Start, PlayerOwner->GetPawn()->GetActorLocation()));
 			FScreenshotRequest::RequestScreenshot(TEXT("AfterWalk.png"),false,false);
-		}),1.5f,false);
+		}),8.f,false);
 		PlayerOwner->GetPawn()->AddMovementInput(FirstLight::Look.Vector(),1.f);
 	}
 #endif
@@ -175,4 +204,40 @@ void AVillageHUD::DrawFirstLight()
 	if (IntroScreen->GetResource() && Time > 0.)
 		DrawTexture(IntroScreen,(W-Width)*.5f,(H-Height)*.5f,Width,Height,0,0,1,1,
 			FLinearColor(1,1,1,Opacity));
+}
+
+void AVillageHUD::DrawSilence(float Age)
+{
+	if (Age < 95.f && Age >= NextBreath)
+	{
+		const float Recovery = FMath::SmoothStep(0.f,95.f,Age);
+		Cue(TEXT("Winded"), .57f*(1.f-Recovery));
+		NextBreath = Age + 2.25 + 2.4*Recovery + FMath::FRandRange(0.f,.38f);
+	}
+	if (Age >= NextRaven)
+	{
+		Cue(TEXT("Rook"), FMath::FRandRange(.10f,.17f));
+		NextRaven = Age + FMath::FRandRange(31.f,54.f);
+	}
+	// Project windblown motes in world space so turning leaves them behind.
+	const FVector EyePos = PlayerOwner->PlayerCameraManager->GetCameraLocation();
+	FRandomStream Dust(737);
+	for (int32 I=0; I<620; ++I)
+	{
+		FVector P(Dust.FRand()*1800.,Dust.FRand()*1800.,Dust.FRand()*1800.);
+		P += FVector(28.*Age,12.*Age+14.*FMath::Sin(Age+I),-Age*Dust.FRandRange(12.f,33.f));
+		P -= EyePos;
+		for (int32 K=0; K<3; ++K) P[K] -= 1800.*FMath::FloorToDouble(P[K]/1800.+.5);
+		const float D = P.Size();
+		FVector2D Pixel;
+		if (D<45 || D>900 || !PlayerOwner->ProjectWorldLocationToScreen(EyePos+P,Pixel,true)) continue;
+		const float S = Unit*FMath::Clamp(710.f/D,1.f,3.f);
+		DrawRect(FLinearColor(.7f,.64f,.56f,.72f*(1.f-D/900.f)),Pixel.X,Pixel.Y,S,.72f*S);
+	}
+	if (Age>5 && Age<18)
+	{
+		auto GoldText = FLinearColor::FromSRGBColor(FColor(245,185,20));
+		GoldText.A = FMath::SmoothStep(5.f,7.f,Age)*(1.f-FMath::SmoothStep(15.f,18.f,Age));
+		Label(TEXT("Search for survivors"),720,162,29,GoldText,600,true,true);
+	}
 }

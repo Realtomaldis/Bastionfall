@@ -445,6 +445,13 @@ void AVillageHUD::DrawHUD()
 	Unit = FMath::Min(Canvas->SizeX / 1440.f, Canvas->SizeY / 810.f);
 	Left = (Canvas->SizeX - 1440.f * Unit) * .5f;
 	Top = (Canvas->SizeY - 810.f * Unit) * .5f;
+	if (Map->IsFirstLight() && RuinsAt >= 0 && Page == EPage::Village && Overlay.IsNone() &&
+		PlayerOwner->GetViewTarget() == PlayerOwner->GetPawn() && !Shopping())
+	{
+		SetMenuInput(false);
+		DrawSilence(float(Now-RuinsAt));
+		if (Now-RuinsAt < 150.) return;
+	}
 	// Paint over every local view, including an open map or shop.
 	ON_SCOPE_EXIT
 	{
@@ -517,7 +524,7 @@ void AVillageHUD::DrawHUD()
 			{
 				DrawRect(Ice,Canvas->SizeX*.5-2,Canvas->SizeY*.5-2,4,4);
 			}
-			FString Hint = Map->IsFirstLight() ? TEXT("Survey the ruins of Blackthorn Hollow") :
+			FString Hint = Map->IsFirstLight() ? TEXT("Search for survivors") :
 				TEXT("Select Barracks to recruit a Footman or Archer");
 			if (Selected && Members.IsValidIndex(Selected) && Members[Selected].Health)
 			{

@@ -74,6 +74,8 @@ private:
 	double IntroProgressAt = 0.;
 	double IntroSeconds = 0.;
 	double RuinsAt = -1.;
+	double NextBreath = 0., NextRaven = 17.;
+	void DrawSilence(float Age);
 	bool bIntroStarted = false;
 	struct FControl
 	{

@@ -116,6 +116,16 @@ void UVillageLedger::PoseHands(bool bVisible, bool bHeld, float DeltaSeconds)
 	const int32 Slot = Map ? Map->Riding : 0;
 	auto* Unit = Slot && Recruits.IsValidIndex(Slot) ? Recruits[Slot].Get() : nullptr;
 	const bool Bound = IsValid(Unit) && Roster.Defenders.IsValidIndex(Slot) && Map->Dive >= 1.f;
+	if (!Bound && FallenSword.IsValid())
+	{
+		const APawn* Hero = CastChecked<APlayerController>(GetOwner())->GetPawn();
+		if (Hero && !bCommanding && FVector::DistSquared(Hero->GetActorLocation(), FallenSword->GetComponentLocation()) < 155.*155.)
+		{
+			FallenSword->DestroyComponent();
+			FallenSword.Reset();
+		}
+		else bVisible = false;
+	}
 	bVisible |= Bound;
 	const bool bBlock = bVisible && bHeld && (!Bound || !Unit->bArcher);
 	if (!Bound && bRequestedGuard != bBlock)
