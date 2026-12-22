@@ -352,7 +352,7 @@ void AVillageHUD::DrawCommand(const ABlackthornSurvey& Map, const UVillageLedger
 {
 	const auto Ink=FLinearColor::FromSRGBColor(FColor(20,21,22,244));
 	const auto Gold=FLinearColor::FromSRGBColor(FColor(245,185,20));
-	const auto Ice=FLinearColor::FromSRGBColor(FColor(242,239,229));
+	const auto PanelInk=FLinearColor::FromSRGBColor(FColor(242,239,229));
 	auto Chip = [&](FName Action,const FString& Text,float X,float Y,float W,bool Selected,FLinearColor Tint)
 	{
 		const bool Hot = Control(Action,X,Y,W,34);
@@ -386,15 +386,15 @@ void AVillageHUD::DrawCommand(const ABlackthornSurvey& Map, const UVillageLedger
 	}
 	const auto& Members = Ledger.GetRoster().Defenders;
 	RosterPage = FMath::Clamp(RosterPage,0,(Members.Num()-1)/10);
-	Label(TEXT("GARRISON"),1170,133,19,Ice,230);
+	Label(TEXT("GARRISON"),1170,133,19,PanelInk,230);
 	for (int32 I=RosterPage*10; I<FMath::Min(RosterPage*10+10,Members.Num()); ++I)
 	{
 		const auto& M = Members[I];
 		const FString Name = FVillageRoster::Name(I);
 		const FString Row = FString::Printf(TEXT("%s   /   %s   %d"),*Name,I ? M.Definition().Name : TEXT("Leader"),M.Health);
-		Chip(FName(*Name),Row,1170,156+39*(I%10),235,I && I==Map.Chosen,M.Health ? Ice : FLinearColor::Gray);
+		Chip(FName(*Name),Row,1170,156+39*(I%10),235,I && I==Map.Chosen,M.Health ? PanelInk : FLinearColor::Gray);
 	}
-	if (Members.Num()>10) Chip(TEXT("MoreTroops"),TEXT("Next page  >"),1170,546,235,false,Ice);
+	if (Members.Num()>10) Chip(TEXT("MoreTroops"),TEXT("Next page  >"),1170,546,235,false,PanelInk);
 }
 
 void AVillageHUD::DrawHUD()
@@ -501,7 +501,7 @@ void AVillageHUD::DrawHUD()
 		// The north and gate bookmarks remain unobstructed for visual comparisons.
 		if (Map->InCommandView() && PlayerOwner->GetViewTarget() == Map)
 		{
-			const auto Ice=FLinearColor::FromSRGBColor(FColor(245,185,20));
+			const auto PanelInk=FLinearColor::FromSRGBColor(FColor(245,185,20));
 			const int32 Selected = Map->Riding ? Map->Riding : Map->Chosen;
 			const auto& Members = Ledger->GetRoster().Defenders;
 			if (!Map->Riding)
@@ -515,14 +515,14 @@ void AVillageHUD::DrawHUD()
 						!PlayerOwner->ProjectWorldLocationToScreen(Soldier->GetActorLocation(),P)) continue;
 					const float W = Unit*(I==Selected ? 44.f : 25.f);
 					DrawRect(FLinearColor::Black,P.X-W/2-1,P.Y-24*Unit-1,W+2,5*Unit+2);
-					DrawRect(I==Selected ? Ice : FLinearColor(.8f,.56f,.23f),P.X-W/2,P.Y-24*Unit,
+					DrawRect(I==Selected ? PanelInk : FLinearColor(.8f,.56f,.23f),P.X-W/2,P.Y-24*Unit,
 						W*Members[I].Health/Members[I].MaxHealth(),5*Unit);
 				}
 				DrawCommand(*Map,*Ledger);
 			}
 			else
 			{
-				DrawRect(Ice,Canvas->SizeX*.5-2,Canvas->SizeY*.5-2,4,4);
+				DrawRect(PanelInk,Canvas->SizeX*.5-2,Canvas->SizeY*.5-2,4,4);
 			}
 			FString Hint = Map->IsFirstLight() ? TEXT("Search for survivors") :
 				TEXT("Select Barracks to recruit a Footman or Archer");
@@ -536,8 +536,8 @@ void AVillageHUD::DrawHUD()
 					*Key,Map->Riding ? TEXT("Release") : TEXT("Bind"));
 			}
 			else if (Members.Num()>1) Hint = TEXT("Click a soldier or choose a name   /   F to bind");
-			Frame(384,667,672,53,FLinearColor::FromSRGBColor(FColor(20,21,22,238)),Ice);
-			Label(Hint,720,694,24,Ice,642,true);
+			Frame(384,667,672,53,FLinearColor::FromSRGBColor(FColor(20,21,22,238)),PanelInk);
+			Label(Hint,720,694,24,PanelInk,642,true);
 			if (Map->Riding && Map->NextWaveAt>0.) DrawForecast(*Map,38);
 			DrawField(*Map,*Ledger);
 		}
